@@ -34,8 +34,8 @@ function addSite(s: GameState, k: HexKey, owner: number): Site {
     bar: 0, debt: 0, trouble: 0, unpaid: false, buildings: [], defunded: false, cooldown: 0, lastPay: null, wreck: 0, secededFrom: null,
   });
 }
-const say = (s: GameState, kind: EventKind, players: number[], text: string, hex?: HexKey) =>
-  s.events.push({ turn: s.turn, kind, players: players.filter((p) => p >= 0), text, hex });
+const say = (s: GameState, kind: EventKind, players: number[], text: string, hex?: HexKey, marks?: [string, string][]) =>
+  s.events.push({ turn: s.turn, kind, players: players.filter((p) => p >= 0), text, hex, ...(marks ? { marks } : {}) });
 /** The map never changes, so it is shared rather than copied. */
 const copy = (s: GameState): GameState => ({ ...structuredClone({ ...s, map: null }), map: s.map }) as GameState;
 
@@ -193,13 +193,15 @@ function attack(s: GameState, army: Army, to: HexKey, choice: "occupy" | "sack")
     return;
   }
   const o = R.outcome(site, army.unity, choice, p);
+  const working = { name: site.name, luxury: site.tier === "city" ? site.bar - o.luxuryAfter : 0, unity: army.unity - o.armyUnity, before: army.unity };
+  const won: [string, string][] = o.culture > 0 ? [[`${Math.round(o.culture)} Culture`, `calc:won:${s.stats.conquests.length}`]] : [];
   army.unity = o.armyUnity;
   me.culture += o.culture;
   me.cultureFromConquest += o.culture;
   if (site.tier === "city" && choice === "sack") {
     Object.assign(site, { bar: o.luxuryAfter, wreck: C.conquest.repairTurns, buildings: [], defunded: false, cooldown: 0, lastPay: null });
-    s.stats.conquests.push({ turn: s.turn, owner: p, from: victim, kind: "sack", culture: o.culture });
-    say(s, "sack", [p, victim], `${me.name} sacked ${site.name} for ${Math.round(o.culture)} Culture and left it in ruins.`, to);
+    s.stats.conquests.push({ turn: s.turn, owner: p, from: victim, kind: "sack", culture: o.culture, ...working });
+    say(s, "sack", [p, victim], `${me.name} sacked ${site.name} for ${Math.round(o.culture)} Culture and left it in ruins.`, to, won);
     return;
   }
   const city = site.tier === "city";
@@ -208,8 +210,8 @@ function attack(s: GameState, army: Army, to: HexKey, choice: "occupy" | "sack")
   Object.assign(site, { owner: p, defunded: false, cooldown: 0, trouble: 0, unpaid: false, lastPay: null, secededFrom: null });
   army.hex = to;
   rehome(s);
-  s.stats.conquests.push({ turn: s.turn, owner: p, from: victim, kind: city ? "occupy" : "seize", culture: o.culture });
-  say(s, "occupy", [p, victim], `${me.name} took ${site.name} from ${them}.`, to);
+  s.stats.conquests.push({ turn: s.turn, owner: p, from: victim, kind: city ? "occupy" : "seize", culture: o.culture, ...working });
+  say(s, "occupy", [p, victim], `${me.name} took ${site.name} from ${them}${o.culture > 0 ? `, for ${Math.round(o.culture)} Culture` : ""}.`, to, won);
 }
 
 /** Armies whose home was lost answer to the nearest free Community or City, or scatter. */
@@ -286,7 +288,8 @@ export function resolveTurn(prev: GameState): GameState {
     const words = x.tier === "settlement"
       ? ["A gallery slumped at", "Workers downed tools at", "A collapse buried the works at", "Riots broke out at"]
       : ["Old families quarrelled in", "A blood feud split", "Strangers were stoned in", "Clans took up arms in"];
-    say(s, "trouble", [x.owner], `${words[Math.min(3, Math.floor((n - 1) / 3))]} ${x.name}. Cost ${F.troubleCost(n)} ${x.tier === "settlement" ? "materials" : "grain"}, output down ${Math.round(100 * F.troubleCut(n, false))}%.`, x.key);
+    say(s, "trouble", [x.owner], `${words[Math.min(3, Math.floor((n - 1) / 3))]} ${x.name}. Cost ${F.troubleCost(n)} ${x.tier === "settlement" ? "materials" : "grain"}, output down ${Math.round(100 * F.troubleCut(n, false))}%.`, x.key,
+      [[`${F.troubleCost(n)} ${x.tier === "settlement" ? "materials" : "grain"}`, `calc:trouble:${n}:${x.tier}:0`], [`${Math.round(100 * F.troubleCut(n, false))}%`, `calc:trouble:${n}:${x.tier}:0`]]);
   }
 
   // Bars

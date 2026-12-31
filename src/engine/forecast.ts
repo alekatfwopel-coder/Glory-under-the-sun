@@ -20,6 +20,10 @@ export interface Path {
   goldBill: number;
   bills: number[];
   cultures: number[];
+  /** The site at the start of each turn, for showing the working. */
+  bars: number[];
+  debts: number[];
+  outputs: number[];
 }
 const HORIZON = 80;
 
@@ -30,9 +34,10 @@ export function advanced(x: Site): Site {
 export function project(s: GameState, k: HexKey, advanceIn: number): Path {
   let x: Site = { ...s.sites[k] };
   const from = x.tier, cut = pollutionCut(s, k), seep = seepInto(s, k);
-  const p: Path = { advanceIn, barAtAdvance: 0, debtClear: null, firstArmy: null, nextGate: null, output: 0, troubleCost: 0, culture: 0, goldBill: 0, bills: [], cultures: [] };
+  const p: Path = { advanceIn, barAtAdvance: 0, debtClear: null, firstArmy: null, nextGate: null, output: 0, troubleCost: 0, culture: 0, goldBill: 0, bills: [], cultures: [], bars: [], debts: [], outputs: [] };
   for (let t = 0; t < HORIZON; t++) {
     if (t === advanceIn) { p.barAtAdvance = x.bar; x = advanced(x); }
+    p.bars.push(x.bar); p.debts.push(x.debt); p.outputs.push(F.siteOutput(x, cut));
     if (t < C.forecast.outputWindow) { p.output += F.siteOutput(x, cut); p.troubleCost += F.troubleCost(x.trouble); }
     if (t < C.forecast.cityWindow) {
       const bill = x.tier === "city" ? F.luxuryBill(x.bar) : 0, cul = F.cityCulture(x, cut);

@@ -3,7 +3,7 @@ import { aiTurn } from "../ai/ai.ts";
 import { act, newGame, resolveTurn, whyNot } from "../engine/game.ts";
 import * as R from "../engine/rules.ts";
 import { centre } from "../engine/hex.ts";
-import type { Action, GameState, HexKey, Personality } from "../engine/types.ts";
+import type { Action, GameEvent, GameState, HexKey, Personality } from "../engine/types.ts";
 import { mountChart } from "./chart.ts";
 import { drawLand, drawPieces, viewBox } from "./map.ts";
 import * as P from "./panels.ts";
@@ -47,6 +47,8 @@ function draw() {
   render();
   coach();
 }
+/** An event as news, with its figures opening their own working. */
+const tell = (e: GameEvent): P2 => ({ hex: e.hex, text: (e.marks ?? []).reduce((t, [words, key]) => t.replace(words, `<span data-tip="${key}">${words}</span>`), esc(e.text)) });
 /** Links up the names and terms in freshly drawn panels. */
 function link(root: Element | null) {
   enrich(root);
@@ -167,7 +169,7 @@ function perform(a: Action) {
   const from = game.events.length;
   game = act(game, ME, a);
   if (a.type === "attack") {
-    news = game.events.slice(from).map(({ text, hex }) => ({ text: esc(text), hex }));
+    news = game.events.slice(from).map(tell);
     const alive = game.armies.find((x) => x.id === a.army);
     army = null; sel = alive ? a.to : null; view = "map";
     toast(news.map((x) => x.text).join(" "));
@@ -184,11 +186,11 @@ function endTurn() {
   let s = game;
   if (!tut) for (const p of s.players) if (!p.human) s = aiTurn(s, p.id);
   s = resolveTurn(s);
-  news = s.events.slice(from).filter((e) => e.players.includes(ME)).map(({ text, hex }) => ({ text: esc(text), hex }));
+  news = s.events.slice(from).filter((e) => e.players.includes(ME)).map(tell);
   game = s; army = null; view = "map";
   store(); draw();
   if (s.over) dialog(P.endDialog(s, ME, charts));
-  else { const hit = s.events.slice(from).filter((e) => e.players.includes(ME) && ["sack", "occupy", "secede", "battle"].includes(e.kind)); if (hit.length) toast(hit.map((e) => esc(e.text)).join(" ")); }
+  else { const hit = s.events.slice(from).filter((e) => e.players.includes(ME) && ["sack", "occupy", "secede", "battle"].includes(e.kind)); if (hit.length) toast(hit.map((e) => tell(e).text).join(" ")); }
 }
 let toastTimer = 0;
 function toast(html: string) {

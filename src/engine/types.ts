@@ -80,11 +80,15 @@ export interface Player {
 export type EventKind =
   | "advance" | "found" | "trouble" | "flood" | "battle" | "occupy" | "sack"
   | "defund" | "secede" | "army" | "build" | "repair" | "end";
-export interface GameEvent { turn: number; kind: EventKind; players: number[]; hex?: HexKey; text: string }
+export interface GameEvent { turn: number; kind: EventKind; players: number[]; hex?: HexKey; text: string;
+  /** Figures in the text that can show their working: the words, and the tooltip behind them. */
+  marks?: [string, string][] }
 
 export interface Stats {
   advances: { turn: number; owner: number; to: "community" | "city"; bar: number; type: SiteType }[];
-  conquests: { turn: number; owner: number; from: number; kind: "seize" | "occupy" | "sack"; culture: number }[];
+  conquests: { turn: number; owner: number; from: number; kind: "seize" | "occupy" | "sack"; culture: number;
+    /** For showing the working: the site, the Luxury destroyed, the Unity spent and the Unity before. Older saves lack these. */
+    name?: string; luxury?: number; unity?: number; before?: number }[];
   secessions: { turn: number; owner: number }[];
   cityTurns: number[];
   forcedTurns: number[];

@@ -49,3 +49,4 @@ Reasons given by the designer. Keep in-game text consistent with them.
 - **Extraction debt is spoiled land.** A polluted place is hard to live around, so a Community is slow to form.
 - **Unity debt is parochialism.** Exclusive local loyalty resists the openness to many peoples that a great City needs. It has to loosen before Luxury can flourish.
 - **Every proper noun is a link** to its hex, and every term or worked-out number has a tooltip whose own terms open further tooltips (`src/ui/glossary.ts`, `src/ui/tips.ts`).
+- **Every figure shows its working**: the parts of the sum, the total, and why the rule is so (`src/ui/working.ts`). `tests/working.test.ts` plays whole matches and checks that each tooltip contains the figure it explains.
