@@ -1,0 +1,77 @@
+/**
+ * Plays the AI personalities against each other without the interface and prints a report.
+ *   npm run balance            200 matches per pairing
+ *   npm run balance -- 20      a quick look
+ */
+import { CONFIG as C } from "../src/config.ts";
+import { playRound } from "../src/ai/ai.ts";
+import { newGame } from "../src/engine/game.ts";
+import type { GameState, Personality } from "../src/engine/types.ts";
+
+const N = Number(process.argv[2] ?? 200);
+const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
+const f = (x: number, d = 1) => (Number.isNaN(x) ? "-" : x.toFixed(d));
+const pc = (a: number, b: number) => (b ? `${((100 * a) / b).toFixed(0)}%` : "-");
+
+export function play(seed: number, who: Personality[], truce = false): GameState {
+  let s = newGame({ seed, players: who.map((personality) => ({ human: false, personality })) });
+  // The first mover rotates so that no seat has an edge.
+  while (!s.over) {
+    const order = who.map((_, i) => (i + s.turn + seed) % who.length);
+    s = playRound(s, order, { truce });
+  }
+  return s;
+}
+
+interface Row {
+  games: number; wins: number; culture: number[]; conquest: number[]; toCommunity: number[]; toCity: number[];
+  barCommunity: number[]; barCity: number[]; firstCity: number[]; cities: number[]; cityTurns: number; forced: number; unpaid: number;
+  secessions: number; sacks: number; occupied: number; seized: number; eliminated: number; decided: number[];
+}
+const row = (): Row => ({
+  games: 0, wins: 0, culture: [], conquest: [], toCommunity: [], toCity: [], barCommunity: [], barCity: [], firstCity: [], cities: [],
+  cityTurns: 0, forced: 0, unpaid: 0, secessions: 0, sacks: 0, occupied: 0, seized: 0, eliminated: 0, decided: [],
+});
+function tally(rows: Record<string, Row>, s: GameState) {
+  for (const p of s.players) {
+    const r = (rows[p.personality] ??= row()), st = s.stats;
+    r.games++; if (s.winner === p.id) { r.wins++; r.decided.push(s.turn); }
+    r.culture.push(p.culture); r.conquest.push(p.cultureFromConquest);
+    const adv = st.advances.filter((a) => a.owner === p.id);
+    for (const a of adv) { (a.to === "city" ? r.toCity : r.toCommunity).push(a.turn); (a.to === "city" ? r.barCity : r.barCommunity).push(a.bar); }
+    const c = adv.filter((a) => a.to === "city");
+    if (c.length) r.firstCity.push(c[0].turn);
+    r.cities.push(c.length);
+    r.cityTurns += st.cityTurns[p.id]; r.forced += st.forcedTurns[p.id]; r.unpaid += st.unpaidTurns[p.id];
+    r.secessions += st.secessions.filter((x) => x.owner === p.id).length;
+    for (const q of st.conquests) if (q.owner === p.id) r[q.kind === "sack" ? "sacks" : q.kind === "occupy" ? "occupied" : "seized"]++;
+    if (!p.alive) r.eliminated++;
+  }
+}
+function report(title: string, rows: Record<string, Row>) {
+  console.log(`\n## ${title}\n`);
+  console.log("| | Win rate | Culture | of it, conquest | Extraction at advance | Unity at advance | First City (turn) | Cities founded | City-turns forced to defund | City-turns unpaid | Secessions / game | Sacks / game | Cities occupied / game | Lesser sites seized / game | Wiped out |");
+  console.log("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+  for (const [k, r] of Object.entries(rows)) {
+    const g = (x: number) => f(x / r.games, 2);
+    console.log(`| ${k} | ${pc(r.wins, r.games)} | ${f(mean(r.culture), 0)} | ${f(mean(r.conquest), 0)} | ${f(mean(r.barCommunity), 0)} | ${f(mean(r.barCity), 0)} | ${f(mean(r.firstCity), 0)} | ${f(mean(r.cities))} | ${pc(r.forced, r.cityTurns)} | ${pc(r.unpaid, r.cityTurns)} | ${g(r.secessions)} | ${g(r.sacks)} | ${g(r.occupied)} | ${g(r.seized)} | ${pc(r.eliminated, r.games)} |`);
+  }
+}
+const pair = (a: Personality, b: Personality, truce = false) => {
+  const rows: Record<string, Row> = {};
+  for (let i = 0; i < N; i++) tally(rows, play(1000 + i, i % 2 ? [a, b] : [b, a], truce));
+  report(`${a} v ${b}${truce ? " (truce: neither may attack)" : ""}`, rows);
+};
+
+const t0 = performance.now();
+console.log(`# Balance report\n\n${N} matches per pairing, ${C.match.turns} turns each.`);
+pair("raider", "builder");
+pair("balanced", "raider");
+pair("builder", "balanced");
+pair("builder", "balanced", true);
+{
+  const rows: Record<string, Row> = {}, seats: Personality[] = ["builder", "raider", "balanced"];
+  for (let i = 0; i < N; i++) tally(rows, play(5000 + i, seats.map((_, j) => seats[(i + j) % 3])));
+  report("All three together", rows);
+}
+console.error(`\n${((performance.now() - t0) / 1000).toFixed(0)}s`);

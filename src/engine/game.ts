@@ -192,7 +192,7 @@ function attack(s: GameState, army: Army, to: HexKey, choice: "occupy" | "sack")
     say(s, "battle", [p, victim], `The ${army.name} of ${me.name} destroyed the ${foe!.name} in the open desert.`, to);
     return;
   }
-  const o = R.outcome(site, army.unity, choice);
+  const o = R.outcome(site, army.unity, choice, p);
   army.unity = o.armyUnity;
   me.culture += o.culture;
   me.cultureFromConquest += o.culture;

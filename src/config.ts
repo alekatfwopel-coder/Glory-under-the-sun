@@ -117,8 +117,8 @@ export const CONFIG = {
     luck: 0.15, //            [guess] each side's strength varies by up to this share
     lossExponent: 1.5, //     [guess] winner's losses = (loser / winner) ^ exponent × lossScale
     lossScale: 0.6, //        [guess]
-    siteDefence: { settlement: 3, community: 5, city: 8 }, // [guess] before any garrison
-    seizeUnityLoss: 0.3, //   [guess] share of army Unity lost taking a Settlement or Community
+    siteDefence: { settlement: 12, community: 14, city: 18 }, // [guess] before any garrison; the strongest lever on the triangle
+    seizeUnityLoss: 1, //     [guess] taking a Settlement or Community costs the same as Occupy
     seizedCommunityUnityLoss: 0.5, // [guess] share of its Unity a conquered Community loses
   },
 
@@ -132,6 +132,7 @@ export const CONFIG = {
     repairTurns: 8, //        [guess] a wrecked City needs this many paid repairs
     repairCost: 10, //        [guess] materials each
     formerOwnerMaySack: false, // [guess] closes the secede-then-sack loophole
+    formerOwnerPayout: false, // [guess] no Culture for retaking a City that seceded from you
   },
 
   slots: {
@@ -155,6 +156,70 @@ export const CONFIG = {
 
   map: {
     radius: 6, //             [guess] 127 hexes
+  },
+
+  /**
+   * AI personalities. These change only what a rival chooses to do: every rival plays by the
+   * same rules as the player, through the same actions, with no bonuses. All [guess].
+   */
+  ai: {
+    builder: {
+      extractionTarget: 55,     // advance a Settlement at this Extraction
+      unityTarget: 75,          // advance a Community at this Unity
+      settlementShare: 0.6,     // keep at least this share of sites as Settlements
+      keepMines: 1,             // working mines to keep, short of serious trouble
+      oasisPatience: 0,         // extra Extraction it waits for before giving up a gold source
+      maxCities: 9,             // won't choose to found more than this
+      lookahead: 40,            // turns ahead it checks a new City's bill against its gold
+      armyShare: 1,             // share of Communities and Cities that keep an army
+      attackChance: 0.9,        // only attack at or above this chance to win
+      searchRange: 0,           // how far from home it looks for victims
+      marchUnity: 100,          // Unity an army needs before leaving on campaign
+      sackBias: 0.5,            // above 1 prefers Sack, below 1 prefers Occupy
+      goldNeed: 0.25,           // the mix of sites it wants
+      grainNeed: 0.25,
+      materialsNeed: 0.35,
+      build: { settlement: [], community: ["companytown"], city: ["monument"] },
+    },
+    raider: {
+      extractionTarget: 35,
+      unityTarget: 40,
+      settlementShare: 0.3,
+      maxCities: 1,
+      keepMines: 2,
+      oasisPatience: 35,
+      lookahead: 40,
+      armyShare: 1,
+      attackChance: 0.62,
+      searchRange: 9,
+      marchUnity: 20,
+      sackBias: 2.2,
+      goldNeed: 0.25,
+      grainNeed: 0.4,
+      materialsNeed: 0.35,
+      build: { settlement: ["sideworks", "tending"], community: ["barracks", "companytown"], city: ["festival", "monument"] },
+    },
+    balanced: {
+      extractionTarget: 55,
+      unityTarget: 55,
+      settlementShare: 0.5,
+      maxCities: 3,
+      keepMines: 1,
+      oasisPatience: 0,
+      lookahead: 60,
+      armyShare: 0.8,
+      attackChance: 0.65,
+      searchRange: 5,
+      marchUnity: 10,
+      sackBias: 1.3,
+      goldNeed: 0.35,
+      grainNeed: 0.25,
+      materialsNeed: 0.33,
+      build: { settlement: ["sideworks", "tending"], community: ["barracks", "companytown"], city: ["monument"] },
+    },
+    keepSettlements: 4, //     never thin out working Settlements below this
+    keepWorking: { grain: 1, gold: 2 }, // Settlements of each good to keep, short of serious trouble
+    reserve: { grain: 30, materials: 30 }, // kept back before selling surplus
   },
 
   forecast: {

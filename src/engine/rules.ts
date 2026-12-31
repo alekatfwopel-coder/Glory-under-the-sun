@@ -125,14 +125,15 @@ export interface BattlePreview {
   site: Site | null; canOccupy: boolean; canSack: boolean; sackBan: string | null;
   occupy: Outcome | null; sack: Outcome | null;
 }
-export function outcome(site: Site, unity: number, choice: "occupy" | "sack"): Outcome {
+export function outcome(site: Site, unity: number, choice: "occupy" | "sack", p: number): Outcome {
   if (site.tier !== "city") {
     return { culture: 0, armyUnity: unity * (1 - C.combat.seizeUnityLoss), luxuryAfter: 0 };
   }
   const k = C.conquest;
   const lux = site.bar * (choice === "sack" ? k.sackLuxuryLoss : k.occupyLuxuryLoss);
   const lost = unity * (choice === "sack" ? k.sackUnityLoss : k.occupyUnityLoss);
-  return { culture: F.conquestCulture(lux, lost), armyUnity: unity - lost, luxuryAfter: site.bar - lux };
+  const paid = site.secededFrom !== p || k.formerOwnerPayout;
+  return { culture: paid ? F.conquestCulture(lux, lost) : 0, armyUnity: unity - lost, luxuryAfter: site.bar - lux };
 }
 export function sackBan(site: Site, p: number): string | null {
   if (site.tier !== "city") return "Only Cities can be sacked.";
@@ -149,8 +150,8 @@ export function previewBattle(s: GameState, a: Army, to: HexKey): BattlePreview 
   return {
     from, attack, defence, chance: winChance(attack, defence), healthAfter: a.health * (1 - battleLoss(defence, attack)),
     site, canOccupy: !!site, canSack: !!site && !ban, sackBan: ban,
-    occupy: site ? outcome(site, a.unity, "occupy") : null,
-    sack: site && !ban ? outcome(site, a.unity, "sack") : null,
+    occupy: site ? outcome(site, a.unity, "occupy", a.owner) : null,
+    sack: site && !ban ? outcome(site, a.unity, "sack", a.owner) : null,
   };
 }
 
