@@ -1,0 +1,190 @@
+import "./style.css";
+import { aiTurn } from "../ai/ai.ts";
+import { act, newGame, resolveTurn, whyNot } from "../engine/game.ts";
+import * as R from "../engine/rules.ts";
+import { centre } from "../engine/hex.ts";
+import type { Action, GameState, HexKey, Personality } from "../engine/types.ts";
+import { mountChart } from "./chart.ts";
+import { drawLand, drawPieces, viewBox } from "./map.ts";
+import * as P from "./panels.ts";
+import { barWord, esc, TIER, TYPE } from "./text.ts";
+
+const ME = 0, KEY = "glory-under-the-sun:1";
+const $ = <T extends HTMLElement>(q: string, root: ParentNode = document) => root.querySelector(q) as T | null;
+const app = $("#app")!, layer = $("#layer")!, tip = $("#tip")!;
+
+interface Saved { v: 1; game: GameState; news: P2[] }
+type P2 = { text: string; hex?: HexKey };
+let game: GameState | null = null, saved: Saved | null = null;
+let news: P2[] = [], sel: HexKey | null = null, army: number | null = null, view: "map" | "ledger" = "map";
+let choices: P.Choices = { rivals: ["balanced"], seed: String(1 + Math.floor(Math.random() * 99999)) };
+let charts: P.Charts = {};
+
+// ---------- saving: this browser only, plus a hand-over when a new version of the page loads ----------
+const hot = (window as unknown as { claude?: { hot?: { snapshot?(f: () => unknown): void; ready?(f: (d: unknown) => void): void; data?: unknown } } }).claude?.hot;
+const store = () => { if (game) { saved = { v: 1, game, news }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* storage may be off */ } } };
+const valid = (d: unknown): d is Saved => !!d && (d as Saved).v === 1 && !!(d as Saved).game?.map;
+function boot(data: unknown) {
+  try { const t = localStorage.getItem(KEY), d = t ? JSON.parse(t) : null; if (valid(d)) saved = d; } catch { /* none */ }
+  if (valid(data)) { saved = data; ({ game, news } = saved); }
+  draw();
+}
+
+// ---------- drawing ----------
+function draw() {
+  tip.hidden = true;
+  charts = {};
+  if (!game) {
+    document.body.className = "poster-page";
+    app.innerHTML = P.startScreen(choices, !!saved && !saved.game.over);
+    return;
+  }
+  document.body.className = "playing";
+  if (!$(".board")) {
+    app.innerHTML = `<div class="top"></div><div class="alert" role="status" hidden></div><div class="field"><div class="board"><svg viewBox="${viewBox(game)}" aria-label="Map"><g class="land">${drawLand(game)}</g><g class="live"></g></svg></div><aside></aside></div>`;
+    // On a small screen the map is wider than the window, so start over the player's own land.
+    const b = $(".board")!, home = R.sitesOf(game, ME)[0];
+    if (home) { const [x] = centre(home.key), r = game.map.radius; b.scrollLeft = b.scrollWidth * (0.5 + x / (2 * Math.sqrt(3) * (r + 0.6))) - b.clientWidth / 2; }
+  }
+  const s = game, focus = document.activeElement as HTMLElement | null;
+  const again = focus?.dataset.do ? `[data-do="${focus.dataset.do}"][data-arg="${CSS.escape(focus.dataset.arg ?? "")}"]` : focus?.dataset.hex ? `[data-hex="${focus.dataset.hex}"]` : null;
+  if (army !== null && !s.armies.some((a) => a.id === army && a.owner === ME)) army = null;
+  $(".top")!.innerHTML = P.topBar(s, ME);
+  const w = s.over ? [] : P.warnings(s, ME), alert = $(".alert")!;
+  alert.hidden = !w.length;
+  alert.innerHTML = w.map((t) => `<p>${esc(t)}</p>`).join("") + `<button data-do="ledger">Ledger</button>`;
+  const foundMode = s.players[ME].goods.materials >= R.foundingCost(s, ME) && army === null;
+  $(".live")!.innerHTML = drawPieces(s, { selected: sel, army, me: ME, foundMode });
+  const side = $("aside")!, cmd = s.armies.find((a) => a.id === army) ?? null;
+  const tag = `${view}|${sel}|${army}`, keep = side.dataset.tag === tag ? side.scrollTop : 0;
+  side.innerHTML = view === "ledger" ? P.ledgerPanel(s, ME) : sel ? P.hexPanel(s, ME, sel, cmd, charts) : P.overview(s, ME, news);
+  side.dataset.tag = tag;
+  side.scrollTop = keep;
+  mount(side);
+  if (again) ($(again) as HTMLElement | null)?.focus({ preventScroll: true });
+}
+const mount = (root: ParentNode) => root.querySelectorAll<HTMLElement>("[data-chart]").forEach((el) => mountChart(el, charts[el.dataset.chart!], tip));
+let wide = innerWidth;
+addEventListener("resize", () => { if (innerWidth !== wide) { wide = innerWidth; mount(document); } });
+
+function dialog(html: string) {
+  layer.innerHTML = `<dialog>${html}</dialog>`;
+  const d = layer.firstElementChild as HTMLDialogElement;
+  d.addEventListener("close", () => { if (layer.contains(d)) layer.innerHTML = ""; });
+  // Start on the heading, so a stray Enter can't launch an attack.
+  const h = d.querySelector("h1");
+  if (h) { h.tabIndex = -1; h.autofocus = true; }
+  d.showModal();
+  mount(d);
+}
+const closeDialog = () => ($("dialog", layer) as HTMLDialogElement | null)?.close();
+
+// ---------- playing ----------
+function perform(a: Action) {
+  if (!game || whyNot(game, ME, a)) return;
+  const from = game.events.length;
+  game = act(game, ME, a);
+  if (a.type === "attack") {
+    news = game.events.slice(from).map(({ text, hex }) => ({ text: esc(text), hex }));
+    const alive = game.armies.find((x) => x.id === a.army);
+    army = null; sel = alive ? a.to : null; view = "map";
+    toast(news.map((x) => x.text).join(" "));
+  }
+  if (a.type === "move") sel = a.to;
+  if (a.type === "disband") army = null;
+  store(); draw();
+  if (game.over) { const h = P.endDialog(game, ME, charts); dialog(h); }
+}
+function endTurn() {
+  if (!game || game.over) return;
+  const from = game.events.length;
+  let s = game;
+  for (const p of s.players) if (!p.human) s = aiTurn(s, p.id);
+  s = resolveTurn(s);
+  news = s.events.slice(from).filter((e) => e.players.includes(ME)).map(({ text, hex }) => ({ text: esc(text), hex }));
+  game = s; army = null; view = "map";
+  store(); draw();
+  if (s.over) dialog(P.endDialog(s, ME, charts));
+  else { const hit = s.events.slice(from).filter((e) => e.players.includes(ME) && ["sack", "occupy", "secede", "battle"].includes(e.kind)); if (hit.length) toast(hit.map((e) => esc(e.text)).join(" ")); }
+}
+let toastTimer = 0;
+function toast(html: string) {
+  $(".toast")?.remove();
+  $(".field")?.insertAdjacentHTML("beforeend", `<div class="toast" role="status">${html}</div>`);
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => $(".toast")?.remove(), 7000);
+}
+function pickHex(k: HexKey) {
+  if (!game) return;
+  view = "map";
+  const a = game.armies.find((x) => x.id === army);
+  if (a && k !== a.hex && !game.over) {
+    if (R.targets(game, a).has(k)) { sel = k; draw(); dialog(P.battleDialog(game, a, k)); return; }
+    if (R.reachable(game, a).has(k)) { perform({ type: "move", army: a.id, to: k }); return; }
+  }
+  army = null;
+  const here = R.armyAt(game, k);
+  if (here?.owner === ME && !game.sites[k]) army = here.id;
+  sel = sel === k && army === null ? null : k;
+  draw();
+}
+function pickArmy(id: number) {
+  const a = game?.armies.find((x) => x.id === id);
+  if (!a) return;
+  if (a.owner !== ME) { pickHex(a.hex); return; }
+  view = "map"; army = army === id ? null : id; sel = a.hex; draw();
+}
+
+const verbs: Record<string, (arg: string) => void> = {
+  act: (arg) => { closeDialog(); perform(JSON.parse(arg)); },
+  end: () => { if (!game) return; const w = P.warnings(game, ME); if (w.length && !game.over) dialog(P.warnDialog(w)); else endTurn(); },
+  endNow: () => { closeDialog(); endTurn(); },
+  ledger: () => { closeDialog(); view = view === "ledger" ? "map" : "ledger"; draw(); if (matchMedia("(max-width:900px)").matches && view === "ledger") $("aside")?.scrollIntoView(); },
+  select: (k) => { sel = k; army = null; view = "map"; draw(); },
+  close: () => { if (view === "ledger") view = "map"; else sel = null; army = null; draw(); },
+  army: (id) => { if (id) pickArmy(Number(id)); else { army = null; draw(); } },
+  menu: () => { if (game) dialog(P.menu(game)); },
+  help: () => dialog(P.help()),
+  closeDialog,
+  leave: () => { closeDialog(); game = null; sel = army = null; news = []; choices.seed = String(1 + Math.floor(Math.random() * 99999)); app.innerHTML = ""; draw(); },
+  resume: () => { if (saved) { ({ game, news } = saved); draw(); } },
+  start: () => {
+    readChoices();
+    const seed = Number(choices.seed) || 1;
+    game = newGame({ seed, players: [{ human: true, personality: "balanced" }, ...choices.rivals.map((personality) => ({ human: false, personality }))] });
+    news = []; sel = null; army = null; view = "map"; app.innerHTML = "";
+    store(); draw(); scrollTo(0, 0);
+  },
+};
+function readChoices() {
+  const a = $<HTMLSelectElement>("#r1"), b = $<HTMLSelectElement>("#r2"), c = $<HTMLInputElement>("#seed");
+  if (!a || !b || !c) return;
+  choices = { rivals: [a.value, b.value].filter(Boolean) as Personality[], seed: c.value.replace(/\D/g, "") };
+}
+document.addEventListener("click", (e) => {
+  const t = e.target as Element, b = t.closest<HTMLElement>("[data-do]");
+  if (b) { verbs[b.dataset.do!]?.(b.dataset.arg ?? ""); return; }
+  const a = t.closest<SVGElement>("[data-army]"), h = t.closest<SVGElement>("[data-hex]");
+  if (a) pickArmy(Number(a.dataset.army)); else if (h) pickHex(h.dataset.hex!);
+});
+document.addEventListener("input", (e) => { if ((e.target as Element).closest(".form")) { readChoices(); $("#who")!.innerHTML = P.rivalText(choices); } });
+document.addEventListener("keydown", (e) => {
+  if (!game || $("dialog", layer) || e.metaKey || e.ctrlKey || e.altKey) return;
+  const t = e.target as Element;
+  if ((e.key === "Enter" || e.key === " ") && t.closest("[data-hex],[data-army]")) { e.preventDefault(); t.dispatchEvent(new MouseEvent("click", { bubbles: true })); }
+  else if (e.key === "Escape") verbs.close("");
+  else if (e.key.toLowerCase() === "e") verbs.end("");
+  else if (e.key.toLowerCase() === "l") verbs.ledger("");
+});
+document.addEventListener("pointermove", (e) => {
+  if (!game || e.pointerType !== "mouse" || (e.target as Element).closest?.(".chart")) return;
+  const k = (e.target as Element).closest?.<SVGElement>("[data-hex]")?.dataset.hex, x = k && game.sites[k], spot = k && game.map.hexes[k].spot;
+  if (!k || (!x && !spot)) { tip.hidden = true; return; }
+  tip.innerHTML = x ? `<b>${x.name}</b><span>${x.owner < 0 ? "Free" : x.owner === ME ? "Your" : esc(game.players[x.owner].name)} ${TIER[x.tier]}, ${barWord(x)}</span>` : `<b>Unclaimed ${TYPE[(spot as { type: "mine" }).type]}</b><span>${esc(whyNot(game, ME, { type: "found", site: k }) ?? `Found for ${R.foundingCost(game, ME)} materials`)}</span>`;
+  tip.hidden = false;
+  tip.style.left = `${Math.min(e.clientX + 16, innerWidth - tip.offsetWidth - 8)}px`;
+  tip.style.top = `${Math.min(e.clientY + 18, innerHeight - tip.offsetHeight - 8)}px`;
+});
+
+hot?.snapshot?.(() => (game ? { v: 1, game, news } : null));
+if (hot?.ready) hot.ready(boot); else boot(hot?.data);

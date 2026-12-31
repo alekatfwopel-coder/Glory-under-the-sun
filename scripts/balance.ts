@@ -3,6 +3,7 @@
  *   npm run balance            200 matches per pairing
  *   npm run balance -- 20      a quick look
  */
+import { spawn } from "node:child_process";
 import { CONFIG as C } from "../src/config.ts";
 import { playRound } from "../src/ai/ai.ts";
 import { newGame } from "../src/engine/game.ts";
@@ -50,11 +51,11 @@ function tally(rows: Record<string, Row>, s: GameState) {
 }
 function report(title: string, rows: Record<string, Row>) {
   console.log(`\n## ${title}\n`);
-  console.log("| | Win rate | Culture | of it, conquest | Extraction at advance | Unity at advance | First City (turn) | Cities founded | City-turns forced to defund | City-turns unpaid | Secessions / game | Sacks / game | Cities occupied / game | Lesser sites seized / game | Wiped out |");
+  console.log("| | Win rate | Culture | of it, conquest | Settlement to Community: turn, Extraction | Community to City: turn, Unity | First City (turn) | Cities founded | City-turns forced to defund | City-turns unpaid | Secessions / game | Sacks / game | Cities occupied / game | Lesser sites seized / game | Wiped out |");
   console.log("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
   for (const [k, r] of Object.entries(rows)) {
     const g = (x: number) => f(x / r.games, 2);
-    console.log(`| ${k} | ${pc(r.wins, r.games)} | ${f(mean(r.culture), 0)} | ${f(mean(r.conquest), 0)} | ${f(mean(r.barCommunity), 0)} | ${f(mean(r.barCity), 0)} | ${f(mean(r.firstCity), 0)} | ${f(mean(r.cities))} | ${pc(r.forced, r.cityTurns)} | ${pc(r.unpaid, r.cityTurns)} | ${g(r.secessions)} | ${g(r.sacks)} | ${g(r.occupied)} | ${g(r.seized)} | ${pc(r.eliminated, r.games)} |`);
+    console.log(`| ${k} | ${pc(r.wins, r.games)} | ${f(mean(r.culture), 0)} | ${f(mean(r.conquest), 0)} | ${f(mean(r.toCommunity), 0)}, ${f(mean(r.barCommunity), 0)}% | ${f(mean(r.toCity), 0)}, ${f(mean(r.barCity), 0)}% | ${f(mean(r.firstCity), 0)} | ${f(mean(r.cities))} | ${pc(r.forced, r.cityTurns)} | ${pc(r.unpaid, r.cityTurns)} | ${g(r.secessions)} | ${g(r.sacks)} | ${g(r.occupied)} | ${g(r.seized)} | ${pc(r.eliminated, r.games)} |`);
   }
 }
 const pair = (a: Personality, b: Personality, truce = false) => {
@@ -63,15 +64,26 @@ const pair = (a: Personality, b: Personality, truce = false) => {
   report(`${a} v ${b}${truce ? " (truce: neither may attack)" : ""}`, rows);
 };
 
-const t0 = performance.now();
-console.log(`# Balance report\n\n${N} matches per pairing, ${C.match.turns} turns each.`);
-pair("raider", "builder");
-pair("balanced", "raider");
-pair("builder", "balanced");
-pair("builder", "balanced", true);
-{
-  const rows: Record<string, Row> = {}, seats: Personality[] = ["builder", "raider", "balanced"];
-  for (let i = 0; i < N; i++) tally(rows, play(5000 + i, seats.map((_, j) => seats[(i + j) % 3])));
-  report("All three together", rows);
+const sections: (() => void)[] = [
+  () => pair("raider", "builder"),
+  () => pair("balanced", "raider"),
+  () => pair("builder", "balanced"),
+  () => pair("builder", "balanced", true),
+  () => {
+    const rows: Record<string, Row> = {}, seats: Personality[] = ["builder", "raider", "balanced"];
+    for (let i = 0; i < N; i++) tally(rows, play(5000 + i, seats.map((_, j) => seats[(i + j) % 3])));
+    report("All three together", rows);
+  },
+];
+if (process.argv[3]) sections[Number(process.argv[3])]();
+else {
+  // One process per section, printed in order.
+  console.log(`# Balance report\n\n${N} matches per pairing, ${C.match.turns} turns each.`);
+  const parts = sections.map((_, i) => new Promise<string>((done, fail) => {
+    const p = spawn(process.execPath, [process.argv[1], String(N), String(i)], { stdio: ["ignore", "pipe", "inherit"] });
+    let out = "";
+    p.stdout.on("data", (d) => (out += d));
+    p.on("close", (code) => (code ? fail(new Error(`section ${i} failed`)) : done(out)));
+  }));
+  for (const part of parts) process.stdout.write(await part);
 }
-console.error(`\n${((performance.now() - t0) / 1000).toFixed(0)}s`);

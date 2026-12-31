@@ -1,0 +1,122 @@
+import { CONFIG as C } from "../config.ts";
+import { whyNot } from "../engine/game.ts";
+import { centre, parse } from "../engine/hex.ts";
+import * as R from "../engine/rules.ts";
+import type { GameState, HexKey, Site } from "../engine/types.ts";
+import { siteArt, smoke, unpaidMark, unrest, works } from "./art.ts";
+import { barWord, esc, n0, TIER, TYPE } from "./text.ts";
+
+const S = 42;
+/** Teal for the player, then vermilion and violet. Each also has its own flag shape in the panels. */
+export const MAP_COLOURS = ["#08827a", "#bd3f14", "#4f3fb8"];
+export const PANEL_COLOURS = ["#1fb5a5", "#e2703a", "#8f86f0"];
+export const BAR_COLOURS = { settlement: "#3b2620", community: "#cf2350", city: "#f7c62f" };
+const xy = (k: HexKey) => { const [x, y] = centre(k); return [x * S, y * S] as const; };
+const corners = (r: number) => Array.from({ length: 6 }, (_, i) => {
+  const a = (Math.PI / 180) * (60 * i - 30);
+  return `${(r * Math.cos(a)).toFixed(1)},${(r * Math.sin(a)).toFixed(1)}`;
+}).join(" ");
+const HEX = corners(S), INNER = corners(S - 3);
+const noise = (k: HexKey, i = 0) => { const [q, r] = parse(k); const v = Math.sin(q * 127.1 + r * 311.7 + i * 74.7) * 43758.5; return v - Math.floor(v); };
+
+/** A smooth line through hex centres. */
+function curve(keys: HexKey[]): string {
+  const p = keys.map(xy);
+  let d = `M${p[0][0]} ${p[0][1]}`;
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], e = p[Math.min(p.length - 1, i + 2)];
+    d += `C${b[0] + (c[0] - a[0]) / 6} ${b[1] + (c[1] - a[1]) / 6} ${c[0] - (e[0] - b[0]) / 6} ${c[1] - (e[1] - b[1]) / 6} ${c[0]} ${c[1]}`;
+  }
+  return d;
+}
+function arc(r: number, share: number): string {
+  if (share <= 0) return "";
+  const a = Math.min(0.9999, share) * Math.PI * 2;
+  return `M0 ${-r}A${r} ${r} 0 ${a > Math.PI ? 1 : 0} 1 ${r * Math.sin(a)} ${-r * Math.cos(a)}`;
+}
+
+/** Land never changes during a match, so it is drawn once. */
+export function drawLand(s: GameState): string {
+  const keys = Object.keys(s.map.hexes);
+  const at = (k: HexKey) => `translate(${xy(k).map((v) => v.toFixed(1)).join(" ")})`;
+  const sands = ["#eec583", "#ebbd78", "#f1cb8d", "#e8b76f"];
+  let base = "", detail = "";
+  for (const k of keys) {
+    const t = s.map.hexes[k].terrain;
+    const fill = t === "river" ? "#b9bf6c" : t === "hills" ? "#d59a5c" : t === "mountain" ? "#c98a56" : sands[Math.floor(noise(k) * 4)];
+    base += `<polygon points="${HEX}" transform="${at(k)}" fill="${fill}" stroke="${fill}"/>`;
+    if (t === "sand" && !s.map.hexes[k].spot) {
+      const x = -20 + noise(k, 1) * 12, y = -10 + noise(k, 2) * 20;
+      detail += `<g transform="${at(k)}" fill="none" stroke="#cf9850" stroke-width="1.6" stroke-linecap="round" opacity=".75"><path d="M${x} ${y}q9 -9 18 -1q7 5 14 -2"/>${noise(k, 3) > 0.5 ? `<path d="M${x + 6} ${y + 11}q8 -7 15 -1"/>` : ""}</g>`;
+    }
+    if (t === "mountain") detail += `<g transform="${at(k)}" stroke="#4a2024" stroke-width="1.2" stroke-linejoin="round"><path d="M-34 18L-14 -20L4 18z" fill="#a9643c"/><path d="M-14 -20L4 18H-10z" fill="#6f3629"/><path d="M-10 21L12 -28L34 21z" fill="#bd7546"/><path d="M12 -28L34 21H16L8 -4z" fill="#7a3c2c"/><path d="M12 -28l-6 13l5 -2l4 5l3 -3z" fill="#ffe6bd" stroke="none"/></g>`;
+    if (t === "hills" && !s.map.hexes[k].spot) detail += `<path transform="${at(k)}" d="M-24 10q10 -18 22 0q8 -12 20 0" fill="none" stroke="#9b5c33" stroke-width="2"/>`;
+  }
+  const aquifers = new Map<number, HexKey[]>();
+  for (const k of keys) { const a = s.map.hexes[k].spot?.aquifer; if (a !== undefined) aquifers.set(a, [...(aquifers.get(a) ?? []), k]); }
+  let water = "";
+  for (const ks of aquifers.values()) {
+    const pts = ks.map((k) => xy(k).join(" ")), d = `M${pts.join("L")}${pts.length > 2 ? "z" : ""}`;
+    water += `<g fill="#58b3b8" stroke-linejoin="round" stroke-linecap="round"><path d="${d}" stroke="#58b3b8" stroke-width="72" opacity=".3"/><path d="${d}" fill="none" stroke="#1d7f88" stroke-width="2.2" stroke-dasharray="1 8"/></g>`;
+  }
+  const rivers = s.map.rivers.map((r) => {
+    const d = curve(r);
+    return `<path d="${d}" stroke="#6f8f3f" stroke-width="25"/><path d="${d}" stroke="#23878f" stroke-width="17"/><path d="${d}" stroke="#4fb6ba" stroke-width="11"/><path d="${d}" stroke="#bfece4" stroke-width="1.5" stroke-dasharray="14 22"/>`;
+  }).join("");
+  const canals = s.map.canals.map((c) => `<path d="${curve(c)}" stroke="#1d6f78" stroke-width="9"/><path d="${curve(c)}" stroke="#62c1c3" stroke-width="5"/>` +
+    c.slice(1).map((k, i) => { const [ax, ay] = xy(c[i]), [bx, by] = xy(k), a = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
+      return `<path transform="translate(${(ax + bx) / 2} ${(ay + by) / 2}) rotate(${a})" d="M-5 -7L4 0L-5 7" stroke="#0c4d56" stroke-width="3"/>`; }).join("")).join("");
+  const grid = keys.map((k) => `<polygon points="${HEX}" transform="${at(k)}"/>`).join("");
+  return `<g>${base}</g><g>${water}</g><g>${detail}</g><g fill="none" stroke-linecap="round" stroke-linejoin="round">${canals}${rivers}</g><g fill="none" stroke="#8a4f2a" stroke-opacity=".22">${grid}</g>`;
+}
+export function viewBox(s: GameState): string {
+  const w = Math.sqrt(3) * S * (s.map.radius + 0.6), h = 1.5 * S * s.map.radius + S + 6;
+  return `${-w} ${-h} ${2 * w} ${2 * h}`;
+}
+
+export interface View { selected: HexKey | null; army: number | null; me: number; foundMode: boolean }
+
+const ring = (x: Site) => {
+  const r = 32, c = BAR_COLOURS[x.tier];
+  const gate = x.tier === "city" ? "" : `<path d="M0 ${-r - 4}V${-r + 4}" transform="rotate(${C.advance.minimumBar * 3.6})" stroke="#fff3da" stroke-width="2.2"/>`;
+  return `<circle r="${r}" fill="#fff3da" fill-opacity=".38" stroke="#fff3da" stroke-width="5.5"/><path d="${arc(r, x.bar / 100)}" fill="none" stroke="${c}" stroke-width="5.5"/>${gate}` +
+    (x.debt > 0 ? `<path d="${arc(r - 5.2, x.debt / 100)}" fill="none" stroke="${x.tier === "community" ? BAR_COLOURS.settlement : BAR_COLOURS.community}" stroke-width="3.2" stroke-dasharray="2.5 1.8"/>` : "");
+};
+
+export function drawPieces(s: GameState, v: View): string {
+  const at = (k: HexKey) => `translate(${xy(k).map((n) => n.toFixed(1)).join(" ")})`;
+  let land = "", stains = "", pieces = "", marks = "", hits = "";
+  const army = s.armies.find((a) => a.id === v.army && a.owner === v.me);
+  const reach = army ? R.reachable(s, army) : null, strike = army ? R.targets(s, army) : null;
+
+  for (const [k, h] of Object.entries(s.map.hexes)) {
+    const x = s.sites[k], a = R.armyAt(s, k);
+    if (x) {
+      const c = x.owner < 0 ? "#fff3da" : MAP_COLOURS[x.owner];
+      land += `<polygon points="${INNER}" transform="${at(k)}" fill="${c}" fill-opacity=".34" stroke="${c}" stroke-width="4.5" stroke-linejoin="round"/>`;
+      const cut = R.pollutionCut(s, k);
+      if (cut > 0.01) stains += `<g transform="${at(k)}" opacity="${(0.25 + cut * 0.7).toFixed(2)}"><ellipse cx="-14" cy="16" rx="19" ry="9" fill="#3b2620"/><ellipse cx="15" cy="-14" rx="16" ry="8" fill="#3b2620"/><ellipse cx="10" cy="21" rx="14" ry="6" fill="#3b2620"/></g>`;
+      const hot = R.extractionIn(x) > C.pollution.threshold && x.type !== "oasis";
+      const troubled = x.trouble > 0, broke = x.owner === v.me ? x.lastPay === "forced" || x.lastPay === "unpaid" || x.defunded : false;
+      pieces += `<g transform="${at(k)}">${ring(x)}${hot ? smoke : ""}<g transform="scale(${x.tier === "city" ? 1.12 : x.tier === "community" ? 1 : 0.94})">${siteArt(x, x.owner < 0 ? "#fff3da" : MAP_COLOURS[x.owner])}</g>` +
+        `${troubled ? unrest : broke ? unpaidMark : ""}<g transform="translate(0 28)"><rect x="-17" y="-8" width="34" height="16" rx="3" fill="#2c0f2b"/><text y="4.5" class="num">${barWord(x)}</text></g></g>`;
+    } else if (h.spot) {
+      const can = v.foundMode && !["Must", "An en"].some((w) => foundWhy(s, v.me, k).startsWith(w));
+      pieces += `<g transform="${at(k)}"><circle r="27" fill="#fff3da" fill-opacity="${can ? 0.75 : 0.28}" stroke="${can ? "#2c0f2b" : "#8a4f2a"}" stroke-width="${can ? 2.4 : 1.2}" stroke-dasharray="4 4"/><g transform="scale(.8) translate(0 1)" opacity="${can ? 1 : 0.62}">${works[h.spot.type]}</g></g>`;
+    }
+    if (reach?.has(k) && k !== army!.hex) marks += `<g transform="${at(k)}"><polygon points="${INNER}" fill="#1fb5a5" fill-opacity=".28" stroke="#fff3da" stroke-width="2.5" stroke-dasharray="6 5"/></g>`;
+    if (strike?.has(k)) marks += `<g transform="${at(k)}"><polygon points="${INNER}" fill="none" stroke="#c4102e" stroke-width="5"/></g>`;
+    if (k === v.selected) marks += `<polygon points="${INNER}" transform="${at(k)}" fill="none" stroke="#2c0f2b" stroke-width="4"/><polygon points="${corners(S - 6.5)}" transform="${at(k)}" fill="none" stroke="#fff" stroke-width="2"/>`;
+    if (a) {
+      const mine = a.owner === v.me, sel = a.id === v.army, pos = x ? "translate(-21 -17)" : "scale(1.5)";
+      const label = `${mine ? "Your" : esc(s.players[a.owner].name)} army, the ${a.name}, strength ${n0(R.strengthOf(s, a))}`;
+      pieces += `<g transform="${at(k)}"><g transform="${pos}" class="army${mine && a.moves ? " ready" : ""}" data-army="${a.id}" role="button" tabindex="${mine ? 0 : -1}" aria-label="${label}"><circle r="17" fill="transparent"/><path d="M-10 -12H10V2Q10 10 0 14Q-10 10 -10 2z" fill="${MAP_COLOURS[a.owner]}" stroke="${sel ? "#fff" : "#fff3da"}" stroke-width="${sel ? 3.4 : 1.8}"/><text y="4" class="str">${n0(R.strengthOf(s, a))}</text></g></g>`;
+    }
+    const what = x ? `${x.name}, ${x.owner < 0 ? "free" : s.players[x.owner].name} ${TIER[x.tier]}, ${barWord(x)}` : h.spot ? `Unclaimed ${TYPE[h.spot.type]}` : h.terrain;
+    const useful = x || h.spot || reach?.has(k) || strike?.has(k);
+    hits += `<polygon points="${HEX}" transform="${at(k)}" data-hex="${k}"${useful ? ` role="button" tabindex="0" aria-label="${esc(what)}"` : ""}/>`;
+  }
+  // Click targets lie under the pieces' badges, but the pieces ignore the pointer except armies.
+  return `<g>${land}${stains}</g><g class="marks">${marks}</g><g class="hits">${hits}</g><g class="pieces">${pieces}</g>`;
+}
+const foundWhy = (s: GameState, p: number, k: HexKey) => whyNot(s, p, { type: "found", site: k }) ?? "";

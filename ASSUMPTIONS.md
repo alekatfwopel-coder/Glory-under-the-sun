@@ -1,0 +1,35 @@
+# Assumptions
+
+Everything here is a guess made while building, not a design decision. Every number is in
+[`src/config.ts`](src/config.ts), marked `[guess]`.
+
+## Accepted for testing
+- A site needs 20% on its current bar to advance.
+- Inherited Unity slows Luxury growth in a City.
+- Aim for a good player funding two or three Cities at once. Luxury and gold numbers are the spec's, unchanged.
+
+## Readings of the spec
+- **Aquifers:** each oasis gains Extraction every turn equal to 1.5% of the Extraction on every other site of its aquifer, whoever owns it. In a Community the seepage slows the debt's drain, never by more than half. In an oasis City it cuts Culture by 0.1% per point.
+- **Inherited Extraction is still Extraction.** A Community with a debt above 80 fouls its neighbours, and floods wash its debt away.
+- **Canals** run away from the river and foul canal sites up to two hexes downstream.
+- **Pollution** from several sources adds up, to at most 80%.
+- **Floods** come every 8 turns and strip 15, 25 or 35 Extraction.
+- **Garrison Unity** drains only while an army stands in a City. Marching it out stops the drain.
+- **Defunding** is set City by City. When gold runs short, the largest bill is defunded first, then goes unpaid first. City bills are paid before City armies.
+- **Buildings** are lost when a site advances.
+
+## Rules the spec did not cover
+- **Taking Settlements and Communities:** they can only be occupied, which costs the army all its Unity, as with a City. A conquered Community loses half its own Unity. This turns out to matter a great deal to the balance.
+- **Site defence without a garrison:** Settlement 12, Community 14 (raised by its Unity), City 15. A full-strength army is 10 to 17.5.
+- **Seceded Cities:** the former owner may retake one, but may not sack it and earns no Culture for taking it. Otherwise letting a City secede and retaking it is a Culture farm. A free City's Luxury stands still.
+- **Ruins:** 8 paid repairs of 10 materials, then Luxury starts again from nothing.
+- **Trouble at 100%:** costs 2 + 2n materials (grain in a Community) and cuts output 5% x n, where n is the turns spent there. Community feuds also wound its army.
+- **Armies:** one per Community or City, 25 grain or gold to raise, starting at half health, 2 hexes a turn. Away from home they lose health with distance, less with Unity, none at 90%.
+- **Battle:** strengths are compared after each swings by up to 15%. The loser is destroyed.
+- **Payout:** Culture = Luxury destroyed + a tenth of the Unity lost, for both Occupy and Sack.
+- **Founding:** 30 materials plus 10 per site owned, within 3 hexes of a site you own.
+- **Start:** three Settlements each (mine, canal, oasis) at 20% Extraction. Each player's land is an identical rotated copy.
+- **Winning:** highest Culture after 100 turns, or the last people left holding land.
+- **Ideas** are banked at Luxury / 20 a turn and do nothing yet.
+- "Ally two armies" (Barracks) became a 35% stronger army.
+- The company town, side works, pride work, festival, austere law and monument numbers are all guesses.

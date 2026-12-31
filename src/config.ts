@@ -117,7 +117,7 @@ export const CONFIG = {
     luck: 0.15, //            [guess] each side's strength varies by up to this share
     lossExponent: 1.5, //     [guess] winner's losses = (loser / winner) ^ exponent × lossScale
     lossScale: 0.6, //        [guess]
-    siteDefence: { settlement: 12, community: 14, city: 18 }, // [guess] before any garrison; the strongest lever on the triangle
+    siteDefence: { settlement: 12, community: 14, city: 15 }, // [guess] before any garrison; the strongest lever on the triangle
     seizeUnityLoss: 1, //     [guess] taking a Settlement or Community costs the same as Occupy
     seizedCommunityUnityLoss: 0.5, // [guess] share of its Unity a conquered Community loses
   },
@@ -147,7 +147,7 @@ export const CONFIG = {
       sideworks: { tier: "settlement", good: "materials", cost: 30, sideShare: 0.3 }, //    [guess]
       companytown: { tier: "community", good: "materials", cost: 40, outputMult: 2 }, //    [guess]
       pridework: { tier: "community", good: "materials", cost: 40, growthMult: 1.5 }, //    [guess]
-      barracks: { tier: "community", good: "materials", cost: 50, strengthMult: 1.5 }, //   [guess]
+      barracks: { tier: "community", good: "materials", cost: 50, strengthMult: 1.35 }, //   [guess]
       austerity: { tier: "city", good: "materials", cost: 60, growthMult: 0.5, cultureMult: 0.85, ideasMult: 0.5 }, // [guess] restraint
       festival: { tier: "city", good: "materials", cost: 60, growthMult: 2 }, //            [guess] double-down
       monument: { tier: "city", good: "gold", cost: 200, cultureLump: 12 }, //              [guess]
