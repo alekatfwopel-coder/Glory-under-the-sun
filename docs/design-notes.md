@@ -1,0 +1,42 @@
+# What the first build showed
+
+Numbers come from AI matches, so they show what these AIs can do, not what a good player can.
+The full table is in [balance-report.md](balance-report.md) (200 matches a pairing).
+The smaller tests below used 12 to 40 matches each, so treat them as directions.
+
+## Does the triangle hold?
+
+| Intended | Result |
+|---|---|
+| Raider beats Builder | Yes, 78% |
+| Balanced beats Raider | **No.** Raider wins 72% |
+| Builder beats Balanced when left alone | Yes, 89% with attacks turned off. With attacks on, Balanced wins 77% |
+
+**Likely cause:** Raider wins by taking undefended Settlements and Communities, about eight a match,
+more than by sacking Cities, about two. The design doc only prices the conquest of Cities.
+When lesser sites could not be taken at all, Balanced beat Raider 93% of the time, but Raider then
+beat Builder only 5% of the time, so sacking alone does not pay for a raiding empire.
+
+**Proposal, not applied:** make lesser sites harder to take (Settlement 12 to 15, Community 14 to 17)
+and double the Culture from a sack. In 40 matches each, Raider beat Builder 60% and Balanced beat
+Raider 53%. That is the right shape but still close to even.
+
+## Is the advance decision real?
+
+Partly. Playing Builder with attacks off and changing only when it advances its Settlements (12 matches each):
+
+| Advance at Extraction | 25 | 45 | 65 | 85 | 100 |
+|---|---|---|---|---|---|
+| Final Culture | 242 | 259 | 277 | 289 | 243 |
+
+There is a best moment, and both extremes lose. But the best moment is late, near the 80 pollution
+threshold, and the slope up to it is gentle. For Communities it is steeper: advancing at 20, 40, 60, 80
+and 100 Unity gave 201, 225, 264, 289 and 135.
+
+## What felt wrong
+
+- **Culture arrives very late.** AIs found their first City around turn 32 to 50, and most Culture lands in the last 40 turns. The first half of a match has almost no score to read.
+- **A last-turn sack is free.** Nothing punishes it, because the match ends.
+- **Low Unity is rarely worth cashing in.** A Community's flat 5 goods and growing army make waiting comfortable until about 80.
+- **The 20% minimum is an on/off gate**, which cuts against bars mattering at every level. It could become a cost that falls as the bar rises.
+- **Gold piles up before it is needed.** AIs often hold 1,000 to 2,500 gold by turn 50, then run dry near the end.
