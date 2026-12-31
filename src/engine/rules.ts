@@ -1,0 +1,229 @@
+import { CONFIG as C } from "../config.ts";
+import * as F from "./formulas.ts";
+import { distance, neighbours } from "./hex.ts";
+import type { Army, BuildingId, GameState, Good, Goods, HexKey, Site } from "./types.ts";
+
+// ---------- lookups ----------
+export const sitesOf = (s: GameState, p: number) => Object.values(s.sites).filter((x) => x.owner === p);
+export const armiesOf = (s: GameState, p: number) => s.armies.filter((a) => a.owner === p);
+export const armyAt = (s: GameState, k: HexKey) => s.armies.find((a) => a.hex === k);
+export const armyHomedAt = (s: GameState, k: HexKey) => s.armies.find((a) => a.home === k);
+/** The Extraction present in the ground: a Settlement's own bar or a Community's debt. */
+export const extractionIn = (x: Site) => (x.tier === "settlement" ? x.bar : x.tier === "community" ? x.debt : 0);
+
+// ---------- neighbour effects ----------
+export interface PollutionSource { from: HexKey; cut: number; via: "neighbour" | "canal" | "aquifer" }
+
+export function pollutionSources(s: GameState, k: HexKey): PollutionSource[] {
+  const out: PollutionSource[] = [];
+  const spot = s.map.hexes[k].spot!;
+  for (const src of Object.values(s.sites)) {
+    if (src.key === k) continue;
+    const over = extractionIn(src) - C.pollution.threshold;
+    const other = s.map.hexes[src.key].spot!;
+    if (src.type === "oasis") {
+      if (s.sites[k]?.tier === "city" && other.aquifer === spot.aquifer && spot.aquifer !== undefined) {
+        const cut = extractionIn(src) * C.aquifer.cityCultureCutPerPoint;
+        if (cut > 0) out.push({ from: src.key, cut, via: "aquifer" });
+      }
+    } else if (over > 0) {
+      if (src.type === "canal") {
+        const gap = (spot.order ?? -1) - other.order!;
+        if (spot.canal === other.canal && gap > 0 && gap <= C.pollution.canalReach) out.push({ from: src.key, cut: over * C.pollution.cutPerPoint, via: "canal" });
+      } else if (distance(src.key, k) === 1) {
+        out.push({ from: src.key, cut: over * C.pollution.cutPerPoint, via: "neighbour" });
+      }
+    }
+  }
+  return out;
+}
+export const pollutionCut = (s: GameState, k: HexKey) =>
+  Math.min(C.pollution.maxCut, pollutionSources(s, k).reduce((a, x) => a + x.cut, 0));
+
+/** Extraction pushed into an oasis each turn by the others on its aquifer. */
+export function seepInto(s: GameState, k: HexKey): number {
+  const a = s.map.hexes[k].spot?.aquifer;
+  if (a === undefined) return 0;
+  return Object.values(s.sites)
+    .filter((x) => x.key !== k && s.map.hexes[x.key].spot!.aquifer === a)
+    .reduce((t, x) => t + extractionIn(x) * C.aquifer.seepPerPoint, 0);
+}
+/** Turns until the river next floods; 0 means at the end of this turn. */
+export const turnsToFlood = (turn: number) => (C.flood.period - (turn % C.flood.period)) % C.flood.period;
+
+// ---------- armies ----------
+export const strengthOf = (s: GameState, a: Army) =>
+  C.army.baseStrength * a.health * F.armyMultiplier(a.unity) *
+  (s.sites[a.home]?.buildings.includes("barracks") ? C.slots.buildings.barracks.strengthMult : 1);
+export function siteDefence(x: Site): number {
+  const base = C.combat.siteDefence[x.tier];
+  return x.tier === "community" ? base * F.armyMultiplier(x.bar) : x.wreck ? base / 2 : base;
+}
+export function defenceAt(s: GameState, k: HexKey): number {
+  const a = armyAt(s, k), x = s.sites[k];
+  return (a ? strengthOf(s, a) : 0) + (x ? siteDefence(x) : 0);
+}
+export function attrition(s: GameState, a: Army): number {
+  if (s.sites[a.hex]?.owner === a.owner) return 0;
+  return distance(a.hex, a.home) * C.army.attritionPerHex * Math.max(0, 1 - a.unity / C.army.tirelessUnity);
+}
+export function armyPay(s: GameState, a: Army): { good: Good; amount: number } {
+  const home = s.sites[a.home];
+  return home.tier === "city"
+    ? { good: "gold", amount: C.army.cityPayBase + C.army.cityPayPerLuxury * home.bar }
+    : { good: "grain", amount: C.army.grainUpkeep };
+}
+
+const hostile = (s: GameState, p: number, k: HexKey) => {
+  const a = armyAt(s, k), x = s.sites[k];
+  return (a && a.owner !== p) || (x && x.owner !== p) || false;
+};
+/** Hexes an army can stand on this turn, with the moves used. */
+export function reachable(s: GameState, a: Army): Map<HexKey, number> {
+  const cost = new Map<HexKey, number>([[a.hex, 0]]);
+  let edge = [a.hex];
+  for (let m = 1; m <= a.moves; m++) {
+    const nextEdge: HexKey[] = [];
+    for (const k of edge) for (const n of neighbours(k)) {
+      const h = s.map.hexes[n];
+      if (!h || h.terrain === "mountain" || cost.has(n) || hostile(s, a.owner, n)) continue;
+      cost.set(n, m); nextEdge.push(n);
+    }
+    edge = nextEdge;
+  }
+  for (const k of [...cost.keys()]) if (k !== a.hex && armyAt(s, k)) cost.delete(k);
+  return cost;
+}
+/** Hostile hexes the army can strike this turn, with the hex it strikes from. */
+export function targets(s: GameState, a: Army): Map<HexKey, HexKey> {
+  const out = new Map<HexKey, HexKey>();
+  if (a.moves < 1) return out;
+  for (const [k, used] of [...reachable(s, a)].sort((x, y) => x[1] - y[1])) {
+    if (used >= a.moves) continue;
+    for (const n of neighbours(k)) if (s.map.hexes[n] && hostile(s, a.owner, n) && !out.has(n)) out.set(n, k);
+  }
+  return out;
+}
+
+// ---------- battle ----------
+export const battleLoss = (loser: number, winner: number) =>
+  Math.min(0.95, C.combat.lossScale * Math.pow(Math.min(1, loser / winner), C.combat.lossExponent));
+
+export function winChance(atk: number, def: number): number {
+  const n = 24, L = C.combat.luck;
+  let wins = 0;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const a = atk * (1 - L + (2 * L * (i + 0.5)) / n), d = def * (1 - L + (2 * L * (j + 0.5)) / n);
+    if (a > d) wins++;
+  }
+  return wins / (n * n);
+}
+
+export interface Outcome { culture: number; armyUnity: number; luxuryAfter: number }
+export interface BattlePreview {
+  from: HexKey; attack: number; defence: number; chance: number; healthAfter: number;
+  site: Site | null; canOccupy: boolean; canSack: boolean; sackBan: string | null;
+  occupy: Outcome | null; sack: Outcome | null;
+}
+export function outcome(site: Site, unity: number, choice: "occupy" | "sack"): Outcome {
+  if (site.tier !== "city") {
+    return { culture: 0, armyUnity: unity * (1 - C.combat.seizeUnityLoss), luxuryAfter: 0 };
+  }
+  const k = C.conquest;
+  const lux = site.bar * (choice === "sack" ? k.sackLuxuryLoss : k.occupyLuxuryLoss);
+  const lost = unity * (choice === "sack" ? k.sackUnityLoss : k.occupyUnityLoss);
+  return { culture: F.conquestCulture(lux, lost), armyUnity: unity - lost, luxuryAfter: site.bar - lux };
+}
+export function sackBan(site: Site, p: number): string | null {
+  if (site.tier !== "city") return "Only Cities can be sacked.";
+  if (site.owner === p) return "You can't sack your own City.";
+  if (site.secededFrom === p && !C.conquest.formerOwnerMaySack) return "It seceded from you, so you can retake it but not sack it.";
+  if (site.wreck) return "It is already in ruins.";
+  return null;
+}
+export function previewBattle(s: GameState, a: Army, to: HexKey): BattlePreview | null {
+  const from = targets(s, a).get(to);
+  if (!from) return null;
+  const attack = strengthOf(s, a), defence = defenceAt(s, to), site = s.sites[to] ?? null;
+  const ban = site ? sackBan(site, a.owner) : "There is no City here.";
+  return {
+    from, attack, defence, chance: winChance(attack, defence), healthAfter: a.health * (1 - battleLoss(defence, attack)),
+    site, canOccupy: !!site, canSack: !!site && !ban, sackBan: ban,
+    occupy: site ? outcome(site, a.unity, "occupy") : null,
+    sack: site && !ban ? outcome(site, a.unity, "sack") : null,
+  };
+}
+
+// ---------- the ledger: next turn's income and expenses ----------
+export interface Line { good: Good; amount: number; label: string; hex?: HexKey }
+export interface Ledger {
+  income: Line[]; expenses: Line[];
+  net: Goods; after: Goods;
+  culture: number; ideas: number;
+  cityPay: Record<HexKey, "full" | "defunded" | "forced" | "unpaid">;
+  unpaidArmies: number[]; unfedArmies: number[];
+  unpaidTrouble: HexKey[]; paidRepairs: HexKey[];
+}
+
+/** Exactly what the end of this turn will do to a player's stores. resolveTurn applies this same object. */
+export function ledger(s: GameState, p: number): Ledger {
+  const have: Goods = { ...s.players[p].goods };
+  const L: Ledger = {
+    income: [], expenses: [], net: { grain: 0, materials: 0, gold: 0 }, after: have, culture: 0, ideas: 0,
+    cityPay: {}, unpaidArmies: [], unfedArmies: [], unpaidTrouble: [], paidRepairs: [],
+  };
+  const earn = (l: Line) => { if (l.amount > 0) { L.income.push(l); have[l.good] += l.amount; L.net[l.good] += l.amount; } };
+  const pay = (l: Line) => { if (l.amount > 0) L.expenses.push(l); have[l.good] = Math.max(0, have[l.good] - l.amount); L.net[l.good] -= l.amount; };
+  const afford = (l: Line) => have[l.good] + 1e-9 >= l.amount;
+
+  const mine = sitesOf(s, p);
+  for (const x of mine) {
+    const T = C.siteTypes[x.type], out = siteOutputNow(s, x);
+    earn({ good: T.good, amount: out, label: x.name, hex: x.key });
+    if (x.buildings.includes("sideworks")) earn({ good: T.sideGood, amount: out * C.slots.buildings.sideworks.sideShare, label: `${x.name} side works`, hex: x.key });
+  }
+
+  // Cities first: the largest bill is defunded first when money runs short.
+  const cities = mine.filter((x) => x.tier === "city" && !x.wreck).sort((a, b) => b.bar - a.bar);
+  const due = (x: Site) => {
+    const st = L.cityPay[x.key];
+    return st === "full" ? F.luxuryBill(x.bar) : st === "unpaid" ? 0 : F.luxuryBill(x.bar) * C.defund.payShare;
+  };
+  for (const x of cities) L.cityPay[x.key] = x.defunded ? "defunded" : "full";
+  const total = () => cities.reduce((t, x) => t + due(x), 0);
+  for (const x of cities) if (total() > have.gold + 1e-9 && L.cityPay[x.key] === "full") L.cityPay[x.key] = "forced";
+  for (const x of cities) if (total() > have.gold + 1e-9) L.cityPay[x.key] = "unpaid";
+  for (const x of cities) {
+    const st = L.cityPay[x.key];
+    pay({ good: "gold", amount: due(x), label: `${x.name} ${st === "full" ? "Luxury" : "(defunded)"}`, hex: x.key });
+    if (st === "full") {
+      L.culture += F.cityCulture(x, pollutionCut(s, x.key));
+      L.ideas += x.bar * C.luxury.ideasPerLuxury * (x.buildings.includes("austerity") ? C.slots.buildings.austerity.ideasMult : 1);
+    }
+  }
+  for (const a of armiesOf(s, p)) {
+    const w = armyPay(s, a), line: Line = { ...w, label: a.name, hex: a.hex };
+    if (afford(line)) pay(line);
+    else (w.good === "gold" ? L.unpaidArmies : L.unfedArmies).push(a.id);
+  }
+  for (const x of mine) {
+    if (x.trouble > 0) {
+      const line: Line = { good: x.tier === "settlement" ? "materials" : "grain", amount: F.troubleCost(x.trouble), label: `${x.name} ${x.tier === "settlement" ? "repairs" : "feuds"}`, hex: x.key };
+      if (afford(line)) pay(line); else L.unpaidTrouble.push(x.key);
+    }
+    if (x.wreck > 0) {
+      const line: Line = { good: "materials", amount: C.conquest.repairCost, label: `${x.name} rebuilding`, hex: x.key };
+      if (afford(line)) { pay(line); L.paidRepairs.push(x.key); }
+    }
+  }
+  return L;
+}
+export const siteOutputNow = (s: GameState, x: Site) => F.siteOutput(x, x.tier === "city" ? 0 : pollutionCut(s, x.key));
+
+// ---------- costs ----------
+export const foundingCost = (s: GameState, p: number) => C.founding.baseCost + C.founding.costPerOwnedSite * sitesOf(s, p).length;
+export const slotsOpen = (x: Site) => C.slots.unlockAt[x.tier].filter((t) => x.bar >= t).length;
+export const buildingsFor = (x: Site) =>
+  (Object.keys(C.slots.buildings) as BuildingId[]).filter((b) => C.slots.buildings[b].tier === x.tier);
+export const inFoundingRange = (s: GameState, p: number, k: HexKey) =>
+  sitesOf(s, p).some((x) => distance(x.key, k) <= C.founding.range);

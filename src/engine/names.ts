@@ -1,0 +1,16 @@
+import { pick } from "./rng.ts";
+
+/** Invented names only: no real peoples, places or rulers. */
+export const PEOPLES = ["Ashuvari", "Temeshti", "Qorridim"];
+const START = ["Ash", "Bel", "Dor", "Hal", "Ish", "Kar", "Lem", "Mar", "Nim", "Or", "Qar", "Sab", "Tam", "Ur", "Yam", "Zan"];
+const MID = ["a", "e", "i", "o", "u", "ara", "eme", "ido"];
+const END = ["beth", "dun", "gar", "hesh", "kesh", "lat", "mun", "neth", "pesh", "rim", "shem", "tesh", "vath", "zur"];
+export function placeName(s: { rng: number }, used: Set<string>): string {
+  for (;;) {
+    const n = pick(s, START) + pick(s, MID) + pick(s, END);
+    if (!used.has(n)) { used.add(n); return n; }
+  }
+}
+const ARMY_A = ["Sunward", "Red", "Salt", "Long", "Brazen", "Quiet", "Hawk", "Jackal", "Reed", "Dust", "Cedar", "Ember"];
+const ARMY_B = ["Spears", "Riders", "Kin", "Shields", "Host", "Banner", "Bows", "Oath"];
+export const armyName = (s: { rng: number }) => `${pick(s, ARMY_A)} ${pick(s, ARMY_B)}`;

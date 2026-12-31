@@ -1,0 +1,120 @@
+export type Good = "grain" | "materials" | "gold";
+export type Tier = "settlement" | "community" | "city";
+export type SiteType = "mine" | "floodplain" | "canal" | "oasis";
+export type Terrain = "sand" | "hills" | "river" | "mountain";
+export type Personality = "builder" | "raider" | "balanced";
+export type BuildingId =
+  | "deepworks" | "tending" | "sideworks"
+  | "companytown" | "pridework" | "barracks"
+  | "austerity" | "festival" | "monument";
+export type HexKey = string; // "q,r"
+export type Goods = Record<Good, number>;
+
+export interface Spot {
+  type: SiteType;
+  /** Oases with the same aquifer id share ground water. */
+  aquifer?: number;
+  /** Position along a canal; larger numbers are further downstream. */
+  canal?: number;
+  order?: number;
+}
+export interface Hex { q: number; r: number; terrain: Terrain; spot?: Spot }
+export interface GameMap {
+  radius: number;
+  hexes: Record<HexKey, Hex>;
+  /** Ordered hex paths, for drawing. The river is one system and shares one flood. */
+  rivers: HexKey[][];
+  canals: HexKey[][];
+  starts: HexKey[][];
+}
+
+export interface Site {
+  key: HexKey;
+  name: string;
+  type: SiteType;
+  tier: Tier;
+  /** Player index, or -1 for an independent City. */
+  owner: number;
+  /** Current tier's bar: Extraction, Unity or Luxury. */
+  bar: number;
+  /** Inherited bar still draining: Extraction in a Community, Unity in a City. */
+  debt: number;
+  /** Consecutive turns spent at 100%. */
+  trouble: number;
+  /** Repairs or feud costs went unpaid last turn. */
+  unpaid: boolean;
+  buildings: BuildingId[];
+  defunded: boolean;
+  cooldown: number;
+  /** How last turn's City bill was met. */
+  lastPay: "full" | "defunded" | "forced" | "unpaid" | null;
+  /** Paid repairs still needed after a sack. */
+  wreck: number;
+  /** Set when a City secedes: this player may retake it but not sack it. */
+  secededFrom: number | null;
+}
+
+export interface Army {
+  id: number;
+  name: string;
+  owner: number;
+  home: HexKey;
+  hex: HexKey;
+  health: number; // 0..1
+  unity: number; // 0..100
+  moves: number;
+}
+
+export interface Player {
+  id: number;
+  name: string;
+  human: boolean;
+  personality: Personality;
+  goods: Goods;
+  culture: number;
+  cultureFromConquest: number;
+  ideas: number;
+  alive: boolean;
+}
+
+export type EventKind =
+  | "advance" | "found" | "trouble" | "flood" | "battle" | "occupy" | "sack"
+  | "defund" | "secede" | "army" | "build" | "repair" | "end";
+export interface GameEvent { turn: number; kind: EventKind; players: number[]; hex?: HexKey; text: string }
+
+export interface Stats {
+  advances: { turn: number; owner: number; to: "community" | "city"; bar: number; type: SiteType }[];
+  conquests: { turn: number; owner: number; from: number; kind: "seize" | "occupy" | "sack"; culture: number }[];
+  secessions: { turn: number; owner: number }[];
+  cityTurns: number[];
+  forcedTurns: number[];
+  unpaidTurns: number[];
+}
+
+export interface GameState {
+  seed: number;
+  rng: number;
+  turn: number;
+  map: GameMap;
+  players: Player[];
+  sites: Record<HexKey, Site>;
+  armies: Army[];
+  nextArmyId: number;
+  events: GameEvent[];
+  history: { culture: number[]; sites: number[] }[];
+  stats: Stats;
+  over: boolean;
+  winner: number | null;
+}
+
+export type Choice = "occupy" | "sack";
+export type Action =
+  | { type: "advance"; site: HexKey }
+  | { type: "found"; site: HexKey }
+  | { type: "build"; site: HexKey; building: BuildingId }
+  | { type: "defund"; site: HexKey }
+  | { type: "sell"; good: "grain" | "materials"; amount: number }
+  | { type: "raise"; site: HexKey }
+  | { type: "disband"; army: number }
+  | { type: "move"; army: number; to: HexKey }
+  | { type: "attack"; army: number; to: HexKey; choice: Choice };
