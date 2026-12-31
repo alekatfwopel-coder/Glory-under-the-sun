@@ -13,4 +13,9 @@ export function placeName(s: { rng: number }, used: Set<string>): string {
 }
 const ARMY_A = ["Sunward", "Red", "Salt", "Long", "Brazen", "Quiet", "Hawk", "Jackal", "Reed", "Dust", "Cedar", "Ember"];
 const ARMY_B = ["Spears", "Riders", "Kin", "Shields", "Host", "Banner", "Bows", "Oath"];
-export const armyName = (s: { rng: number }) => `${pick(s, ARMY_A)} ${pick(s, ARMY_B)}`;
+/** Names are links in the interface, so no two living armies share one. */
+export function armyName(s: { rng: number }, used: Set<string>): string {
+  let n = "";
+  for (let i = 0; i < 200; i++) { n = `${pick(s, ARMY_A)} ${pick(s, ARMY_B)}`; if (!used.has(n)) break; }
+  return n;
+}

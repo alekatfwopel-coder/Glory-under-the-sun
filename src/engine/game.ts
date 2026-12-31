@@ -151,7 +151,7 @@ export function act(prev: GameState, p: number, a: Action): GameState {
       const x = s.sites[a.site];
       me.goods[x.tier === "city" ? "gold" : "grain"] -= C.army.raiseCost;
       s.armies.push({
-        id: s.nextArmyId++, name: armyName(s), owner: p, home: x.key, hex: x.key,
+        id: s.nextArmyId++, name: armyName(s, new Set(s.armies.map((y) => y.name))), owner: p, home: x.key, hex: x.key,
         health: C.army.startHealth, unity: x.tier === "city" ? x.debt : x.bar, moves: 0,
       });
       break;

@@ -40,3 +40,12 @@ and 100 Unity gave 201, 225, 264, 289 and 135.
 - **Low Unity is rarely worth cashing in.** A Community's flat 5 goods and growing army make waiting comfortable until about 80.
 - **The 20% minimum is an on/off gate**, which cuts against bars mattering at every level. It could become a cost that falls as the bar rises.
 - **Gold piles up before it is needed.** AIs often hold 1,000 to 2,500 gold by turn 50, then run dry near the end.
+
+## What the rules mean
+
+Reasons given by the designer. Keep in-game text consistent with them.
+
+- **Armies are raiding kin, not professionals.** After a victory they are not disgraced. They have what they came for and want to go home, so they only regain Unity and health there.
+- **Extraction debt is spoiled land.** A polluted place is hard to live around, so a Community is slow to form.
+- **Unity debt is parochialism.** Exclusive local loyalty resists the openness to many peoples that a great City needs. It has to loosen before Luxury can flourish.
+- **Every proper noun is a link** to its hex, and every term or worked-out number has a tooltip whose own terms open further tooltips (`src/ui/glossary.ts`, `src/ui/tips.ts`).

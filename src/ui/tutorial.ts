@@ -15,6 +15,8 @@ import { n0, n1, pct, turns } from "./text.ts";
  */
 export interface Ctx {
   g: GameState; sel: HexKey | null; army: number | null; view: "map" | "ledger"; dialog: boolean;
+  /** A tooltip is open. */
+  tip: boolean;
   /** The match as it was when this step began. */
   was: GameState;
 }
@@ -91,6 +93,8 @@ export const LESSONS: Lesson[] = [
       { title: "What you are here to do", say: () => `<p>Have the most <b>Culture</b> after ${C.match.turns} turns. Only Cities make Culture.</p><p>You can't found a City. You found a <b>Settlement</b>, turn it into a <b>Community</b>, then turn that into a <b>City</b>. The whole game is choosing when.</p>` },
       { title: "Look at a Settlement", say: () => "<p>You start with three: a mine, a canal and an oasis. Teal land is yours.</p>", at: () => hex(AT.mine), done: picked(AT.mine), cue: "Select the mine on the map." },
       { title: "The bar is everything", at: inSite(AT.mine, "aside .bar"), say: (c) => `<p>This bar is <b>Extraction</b>. ${name(c, AT.mine)} is at ${n0(c.g.sites[AT.mine].bar)}%. The ring on the map shows the same thing.</p><p>Output rises faster and faster with it: <b>${n1(F.extractionOutput(0))}</b> a turn at 0, <b>${n1(F.extractionOutput(50))}</b> at 50, <b>${n1(F.extractionOutput(100))}</b> at 100. So waiting is always tempting.</p>` },
+      { title: "Everything explains itself", at: inSite(AT.mine, 'aside .bar [data-tip="term:extraction"]'), say: () => "<p>Any underlined word or number has a tooltip: what it means, or how it was worked out.</p>", done: (c) => c.tip, cue: "Point at the word Extraction above the bar, or click it." },
+      { title: "Tooltips inside tooltips", say: () => "<p>Words inside a tooltip have tooltips of their own, as deep as you like. Move the pointer into one to follow them. Click a word to keep its tooltip open, and click elsewhere to close it.</p><p>Names are links. Click any site, army or people, here or anywhere else, and the map takes you there.</p>" },
       { title: "Your stores", at: () => ".top .stats", say: () => `<p>Goods are shared across your whole empire. Below each store is what next turn adds and takes away.</p><ul><li>${good("grain")} <b>Grain</b> feeds Community armies.</li><li>${good("materials")} <b>Materials</b> found sites, build and repair.</li><li>${good("gold")} <b>Gold</b> pays for Cities and their armies.</li></ul>` },
       { title: "Let a turn pass", at: END, endTurn: true, say: () => "<p>Every site produces, every bill is paid and every bar moves when you end the turn.</p>", done: (c) => c.g.turn > c.was.turn, cue: "End the turn." },
       { title: "It grew by itself", at: inSite(AT.mine, "aside .facts"), say: (c) => `<p>Extraction went up by ${C.extraction.growth} without you doing anything. It always will. You can't hold a site still, only choose when to move it on.</p><p>The first line below the bar always tells you what the site is doing right now.</p>` },
@@ -115,7 +119,7 @@ export const LESSONS: Lesson[] = [
     setup: () => change(base(), (g) => { goods(g, 90, 60, 60); g.turn = 11; g.sites[AT.mine].bar = 60; g.sites[AT.canal].bar = 30; g.sites[AT.oasis].bar = 45; }),
     steps: [
       { title: "A mine with a choice", say: () => "<p>It is turn 11 and your mine is at 60% Extraction. It could become a Community today.</p>", at: () => hex(AT.mine), done: picked(AT.mine), cue: "Select the mine." },
-      { title: "Now, or in five turns", at: inSite(AT.mine, "aside .decide table"), say: () => `<p>Every site you own shows this table. The left column is advancing now, the right is waiting ${C.forecast.wait} turns. Gold numbers mark the better side of each row.</p><p>Notice they don't agree. Waiting makes more goods. Going now gets you an army and a City sooner.</p>` },
+      { title: "Now, or in five turns", at: inSite(AT.mine, "aside .decide table"), say: () => `<p>Every site you own shows this table. The left column is advancing now, the right is waiting ${C.forecast.wait} turns. Yellow numbers mark the better side of each row.</p><p>Notice they don't agree. Waiting makes more goods. Going now gets you an army and a City sooner.</p>` },
       {
         title: "What waiting buys", at: inSite(AT.mine, "aside .decide > p"), say: (c) => {
           const { now, wait } = compare(c.g, AT.mine)!;
@@ -124,7 +128,10 @@ export const LESSONS: Lesson[] = [
       },
       { title: "Take the step", at: inSite(AT.mine, actBtn("advance")), say: () => `<p>A site may advance from ${C.advance.minimumBar}% up. There is <b>no way back</b>: a Community makes a flat ${C.unity.communityOutput} of its good, whatever it made before.</p>`, allow: (a) => a.type === "advance" && a.site === AT.mine, done: (c) => c.g.sites[AT.mine].tier === "community", cue: "Advance it to a Community." },
       {
-        title: "The debt", at: inSite(AT.mine, "aside .bar"), say: (c) => `<p>A Community's own bar is <b>Unity</b>, and it starts at zero. The ${n0(c.g.sites[AT.mine].debt)} Extraction you built up didn't vanish. It is inherited as a <b>debt</b>, the hatched bar.</p><p>Each point of debt slows Unity by 1%. It drains slowly at first, then faster.</p>`,
+        title: "The debt", at: inSite(AT.mine, "aside .bar"), say: (c) => `<p>A Community's own bar is <b>Unity</b>, and it starts at zero. The ${n0(c.g.sites[AT.mine].debt)} Extraction you built up didn't vanish. The pits, the slag and the bad water are still there, and it is hard to build a life around a place like that.</p><p>That is the <b>debt</b>, the hatched bar. Each point slows Unity by 1%.</p>`,
+      },
+      {
+        title: "The land heals", at: inSite(AT.mine, "aside .bar"), say: () => "<p>The debt drains by itself. Badly spoiled land heals slowly at first, then faster as the worst of it clears.</p><p>As it does, people settle, families put down roots, and Unity starts to grow.</p>",
       },
       {
         title: "Greed costs time", at: inSite(AT.mine, "aside .bar"), say: () => {
@@ -140,7 +147,7 @@ export const LESSONS: Lesson[] = [
         title: "Raise the army", at: inSite(AT.mine, actBtn("raise")), say: () => `<p>It costs ${C.army.raiseCost} grain, then ${C.army.grainUpkeep} grain a turn. Each Community supports one.</p>`, allow: (a) => a.type === "raise" && a.site === AT.mine, done: (c) => !!myArmy(c), cue: "Select the Community and raise its army.",
       },
       { title: "Unity is strength", at: (c) => `.army[data-army="${myArmy(c)?.id}"]`, say: (c) => `<p>The number on the shield is its strength: <b>${n0(R.strengthOf(c.g, myArmy(c)!))}</b>. New armies start at ${pct(C.army.startHealth)} health and heal at home.</p><p>Unity multiplies strength: by ${n1(F.armyMultiplier(50) * 100) + "%"} at 50 and ${n1(F.armyMultiplier(100) * 100) + "%"} at 100. So Communities are worth keeping a while too.</p>` },
-      { title: "The same choice, twice", say: () => "<p>You'll make this decision for every site: Settlement to Community, then Community to City. Each time, what you built up becomes what holds you back.</p>" },
+      { title: "The same choice, twice", say: () => "<p>You'll make this decision for every site: Settlement to Community, then Community to City. Each time, what made the old place work gets in the way of the new one: spoiled land hinders a Community, and parochial loyalty hinders a City.</p>" },
     ],
   },
   {
@@ -179,8 +186,8 @@ export const LESSONS: Lesson[] = [
       army(g, AT.canal3, AT.canal3, 85, "Hawk Shields");
     }),
     steps: [
-      { title: "Your army", say: (c) => `<p>The <b>${myArmy(c)!.name}</b> stand in their home Community. A shield with a site behind it is guarding that site.</p>`, at: (c) => `.army[data-army="${myArmy(c)!.id}"]`, done: (c) => c.army !== null, cue: "Select the shield." },
-      { title: "Fit to march?", at: () => "aside .armycard .three", say: () => `<p><b>Health</b> heals only at home, ${pct(C.army.healPerTurn)} a turn. <b>Unity</b> comes from the home Community.</p><p>Away from your own sites an army loses health every turn, more the further it goes. Unity reduces that, and at ${C.army.tirelessUnity} an army can campaign for ever.</p>` },
+      { title: "Your army", say: (c) => `<p>The ${myArmy(c)!.name} stand in their home Community. A shield with a site behind it is guarding that site.</p>`, at: (c) => `.army[data-army="${myArmy(c)!.id}"]`, done: (c) => c.army !== null, cue: "Select the shield." },
+      { title: "Fit to march?", at: () => "aside .armycard .three", say: () => `<p><b>Health</b> heals only at home, ${pct(C.army.healPerTurn)} a turn. <b>Unity</b> comes from the home Community, and is regained only there.</p><p>Away from your own sites an army loses health every turn, more the further it goes. Unity reduces that, and at ${C.army.tirelessUnity} an army can campaign for ever.</p>` },
       {
         title: "March", say: (c) => `<p>Dashed hexes are in reach. An army moves ${C.army.moves} hexes a turn and can't cross mountains.</p><p>Your target is ${name(c, AT.farOasis)}, the rival oasis in orange by the river. ${myArmy(c)!.moves ? "" : "It has no moves left, so end the turn."}</p>`,
         at: (c) => { const a = myArmy(c)!; if (!a.moves) return END(c); if (c.army === null) return `.army[data-army="${a.id}"]`;
@@ -192,11 +199,11 @@ export const LESSONS: Lesson[] = [
         at: (c) => (c.army === null ? `.army[data-army="${myArmy(c)!.id}"]` : hex(AT.farOasis)), done: (c) => c.dialog, cue: "Select your army, then the rival oasis.",
       },
       {
-        title: "The odds", say: () => `<p>Strength against strength, and each side swings by up to ${pct(C.combat.luck)}. The loser is destroyed. The winner is hurt more the closer it was.</p><p>An empty site still has walls. A garrison adds its whole strength on top.</p><p>Occupying takes <b>all</b> your army's Unity: conquerors settle into what they conquer.</p>`,
+        title: "The odds", say: () => `<p>Strength against strength, and each side swings by up to ${pct(C.combat.luck)}. The loser is destroyed. The winner is hurt more the closer it was.</p><p>An empty site still has walls. A garrison adds its whole strength on top.</p><p>Occupying takes <b>all</b> your army's Unity. These are not professional soldiers. They came for this, they have won it, and now they want to go home.</p>`,
         at: (c) => (c.dialog ? 'dialog [data-arg*="occupy"]' : c.army === null ? `.army[data-army="${myArmy(c)?.id}"]` : hex(AT.farOasis)), allow: (a) => a.type === "attack", done: (c) => c.g.sites[AT.farOasis].owner === ME, cue: "Attack and occupy.",
       },
-      { title: "Yours, for now", at: (c) => `.army[data-army="${myArmy(c)!.id}"]`, say: (c) => `<p>You hold ${name(c, AT.farOasis)}, bar and all. But your army set out at strength ${setOut()}. Hurt, and with its Unity at <b>${n0(myArmy(c)!.unity)}</b>, it is down to <b>${n0(R.strengthOf(c.g, myArmy(c)!))}</b>. Now is when a rival would hit back.</p>` },
-      { title: "Guard or go home", say: () => `<p>Left here, it guards the oasis but never recovers its pride. Back in its home Community it regains up to ${C.army.unityPerTurnAtHome} Unity a turn, and its health.</p><p>If its home is ever taken, the army moves to another free Community of yours, or scatters.</p><p>Settlements can't defend themselves for long. Before you leave one near a rival, ask which army would reach it.</p>` },
+      { title: "Yours, for now", at: (c) => `.army[data-army="${myArmy(c)!.id}"]`, say: (c) => `<p>You hold ${name(c, AT.farOasis)}, bar and all. But your army set out at strength ${setOut()}. Hurt, and with its Unity at <b>${n0(myArmy(c)!.unity)}</b>, it is down to <b>${n0(R.strengthOf(c.g, myArmy(c)!))}</b>.</p><p>They aren't beaten or ashamed. They won. But they are one Community's people on a raid, the raid is over, and what they want now is to go home. Until they do, a rival could hit back.</p>` },
+      { title: "Take them home", say: (c) => `<p>You can keep them here to guard the oasis, but they are waiting to leave, and nothing recovers while they wait.</p><p>March them back to <b>${c.g.sites[myArmy(c)!.home].name}</b> and they regain up to ${C.army.unityPerTurnAtHome} Unity a turn, and their health, ready to ride out again. Click its name to find it.</p><p>If its home is ever taken, the army moves to another free Community of yours, or scatters.</p><p>Settlements can't defend themselves for long. Before you leave one near a rival, ask which army would reach it.</p>` },
     ],
   },
   {
@@ -208,7 +215,8 @@ export const LESSONS: Lesson[] = [
     }),
     steps: [
       { title: "Ready to be crowned", say: () => "<p>Turn 40. Your old mine is a Community at 45% Unity.</p>", at: () => hex(AT.mine), done: picked(AT.mine), cue: "Select the Community." },
-      { title: "A different trade", at: inSite(AT.mine, "aside .decide table"), say: () => `<p>The same table, new rows. Going now makes more Culture over ${C.forecast.cityWindow} turns, but costs more gold, because the bill starts growing sooner.</p><p>The Unity you built up becomes the City's debt. It holds Luxury back, so a proud Community makes a slower, cheaper City.</p>` },
+      { title: "A different trade", at: inSite(AT.mine, "aside .decide table"), say: () => `<p>The same table, new rows. Going now makes more Culture over ${C.forecast.cityWindow} turns, but costs more gold, because the bill starts growing sooner.</p><p>Unity becomes a debt too, for a different reason.</p>` },
+      { title: "Too close-knit for a City", at: inSite(AT.mine, "aside .decide table"), say: () => "<p>Unity is loyalty to your own. That makes fine warriors, but it is <b>parochial</b>: it distrusts strangers and their ways.</p><p>A great City needs the opposite. It lives on newcomers, trade and many peoples side by side. Until the old local loyalties loosen, it can't open up, and its Luxury grows slowly.</p><p>So the more united the Community, the longer it takes to become a true City. Its bills stay small for longer too.</p>" },
       { title: "The bill you are signing", at: inSite(AT.mine, "aside .chart"), say: () => `<p>A City's bar is <b>Luxury</b>. It rises about ${C.luxury.growth} a turn, for ever, and nothing you do in peace brings it down.</p><p>Culture rises in a straight line with it. The bill curves upward. The green line is the gold you have to spare today, so where they cross is where trouble starts.</p>` },
       { title: "Crown it", at: inSite(AT.mine, actBtn("advance")), say: () => "<p>It will make no more materials, ever.</p>", allow: (a) => a.type === "advance" && a.site === AT.mine, done: (c) => c.g.sites[AT.mine].tier === "city", cue: "Advance it to a City." },
       { title: "Cheap while young", at: inSite(AT.mine, "aside .bar"), say: () => `<p>A new City makes almost nothing and costs almost nothing. At Luxury 10 it makes ${n1(F.culturePerTurn(10))} Culture for ${n0(F.luxuryBill(10))} gold a turn. At 50, ${n1(F.culturePerTurn(50))} for ${n0(F.luxuryBill(50))}. At 100, ${n1(F.culturePerTurn(100))} for ${n0(F.luxuryBill(100))}.</p><p>So two young Cities beat one old one for the same Culture. But every young City grows old.</p>` },
@@ -254,7 +262,7 @@ export const LESSONS: Lesson[] = [
         title: "What you chose", at: () => hex(AT.farOasis2), say: (c) => {
           const x = c.g.sites[AT.farOasis2], got = n0(c.g.players[ME].culture - 120), a = myArmy(c)!;
           return x.owner === ME
-            ? `<p>You occupied it: <b>${got} Culture</b> at once and ${n1(F.culturePerTurn(x.bar))} a turn, for a bill of <b>${n0(F.luxuryBill(x.bar))} gold</b> that grows. Your army has no Unity left, so it is a poor guard.</p><p>Use <b>Back</b> to see what a sack would have done.</p>`
+            ? `<p>You occupied it: <b>${got} Culture</b> at once and ${n1(F.culturePerTurn(x.bar))} a turn, for a bill of <b>${n0(F.luxuryBill(x.bar))} gold</b> that grows. Your army has done what it came for and wants to go home, so it is a poor guard.</p><p>Use <b>Back</b> to see what a sack would have done.</p>`
             : `<p>You sacked it: <b>${got} Culture</b> at once. The rival gets nothing from it until ${C.conquest.repairTurns} turns of repairs are paid, and then its Luxury starts again from zero. Your army still has <b>${n0(a.unity)} Unity</b>.</p><p>Use <b>Back</b> to see what occupying would have done.</p>`;
         },
       },

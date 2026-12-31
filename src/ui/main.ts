@@ -8,6 +8,8 @@ import { mountChart } from "./chart.ts";
 import { drawLand, drawPieces, viewBox } from "./map.ts";
 import * as P from "./panels.ts";
 import { coachCard, lessonList, LESSONS, type Ctx, type Lesson } from "./tutorial.ts";
+import { seat } from "./glossary.ts";
+import { closeTips, enrich, openTip, startTips, tipsOpen } from "./tips.ts";
 import { barWord, esc, TIER, TYPE } from "./text.ts";
 
 const ME = 0, KEY = "glory-under-the-sun:1";
@@ -45,8 +47,15 @@ function draw() {
   render();
   coach();
 }
+/** Links up the names and terms in freshly drawn panels. */
+function link(root: Element | null) {
+  enrich(root);
+  // News about a place that no longer has a name still needs a way there.
+  root?.querySelectorAll<HTMLElement>("[data-hex-of]").forEach((li) => { if (!li.querySelector(".ref")) li.insertAdjacentHTML("beforeend", ` <span class="ref" role="link" tabindex="0" data-do="select" data-arg="${li.dataset.hexOf}">Show me</span>`); });
+}
 function render() {
   tip.hidden = true;
+  closeTips();
   charts = {};
   if (!game) {
     document.body.className = "poster-page";
@@ -75,6 +84,7 @@ function render() {
   side.dataset.tag = tag;
   side.scrollTop = keep;
   mount(side);
+  link(side); link(alert);
   if (again) ($(again) as HTMLElement | null)?.focus({ preventScroll: true });
 }
 const mount = (root: ParentNode) => root.querySelectorAll<HTMLElement>("[data-chart]").forEach((el) => mountChart(el, charts[el.dataset.chart!], tip));
@@ -88,6 +98,8 @@ function dialog(html: string) {
   // Start on the heading, so a stray Enter can't launch an attack.
   const h = d.querySelector("h1");
   if (h) { h.tabIndex = -1; h.autofocus = true; }
+  closeTips();
+  link(d);
   d.showModal();
   mount(d);
   if (tut) { settle(); coach(); }
@@ -95,7 +107,7 @@ function dialog(html: string) {
 const closeDialog = () => ($("dialog", layer) as HTMLDialogElement | null)?.close();
 
 // ---------- tutorial ----------
-const context = (): Ctx => ({ g: game!, sel, army, view, dialog: !!$("dialog .forks, dialog .warnlist, dialog .odds", layer), was: tut!.trail[tut!.trail.length - 1].game });
+const context = (): Ctx => ({ g: game!, sel, army, view, dialog: !!$("dialog .forks, dialog .warnlist, dialog .odds", layer), tip: tipsOpen() > 0, was: tut!.trail[tut!.trail.length - 1].game });
 function enterStep(i: number) {
   const t = tut!;
   t.step = i; t.nudge = "";
@@ -125,6 +137,7 @@ function coach() {
   const card = document.createElement("section");
   card.className = "coach"; card.setAttribute("aria-label", "Tutorial"); card.setAttribute("aria-live", "polite");
   card.innerHTML = coachCard(tut.lesson, tut.step, c, tut.trail.length > 1, tut.nudge);
+  link(card);
   if (box) box.prepend(card); else $(".field")!.append(card);
   const q = step.at?.(c), el = q ? document.querySelector(q) : null, key = `${tut.step}|${q}`;
   if (!el) return;
@@ -181,6 +194,7 @@ let toastTimer = 0;
 function toast(html: string) {
   $(".toast")?.remove();
   $(".field")?.insertAdjacentHTML("beforeend", `<div class="toast" role="status">${html}</div>`);
+  link($(".toast"));
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => $(".toast")?.remove(), 7000);
 }
@@ -205,12 +219,29 @@ function pickArmy(id: number) {
   view = "map"; army = army === id ? null : id; sel = a.hex; draw();
 }
 
+/** Goes to a site, an army or a people's greatest site: selects it, centres the map on it and marks the hex. */
+function follow(key: string) {
+  if (!game) return;
+  const [kind, id] = key.split(":"), a = kind === "army" ? game.armies.find((x) => x.id === Number(id)) : undefined;
+  const k = kind === "site" ? id : kind === "army" ? a?.hex : seat(game, Number(id))?.key;
+  if (!k) return;
+  closeDialog();
+  view = "map"; sel = k; army = a?.owner === ME ? a.id : null;
+  draw(); showHex(k);
+}
+function showHex(k: HexKey) {
+  const h = $(`.hits [data-hex="${k}"]`), live = $(".live");
+  if (!h || !live) return;
+  if (matchMedia("(max-width:900px)").matches) h.scrollIntoView({ block: "center", inline: "center" });
+  live.insertAdjacentHTML("beforeend", `<g class="here" transform="${h.getAttribute("transform")}"><circle r="40"/></g>`);
+}
+
 const verbs: Record<string, (arg: string) => void> = {
   act: (arg) => { closeDialog(); perform(JSON.parse(arg)); },
   end: () => { if (!game) return; if (tut && !tut.lesson.steps[tut.step].endTurn) { refuse(); return; } const w = P.warnings(game, ME); if (w.length && !game.over) dialog(P.warnDialog(w)); else endTurn(); },
   endNow: () => { closeDialog(); endTurn(); },
   ledger: () => { closeDialog(); view = view === "ledger" ? "map" : "ledger"; draw(); if (matchMedia("(max-width:900px)").matches && view === "ledger") $("aside")?.scrollIntoView(); },
-  select: (k) => { sel = k; army = null; view = "map"; draw(); },
+  select: (k) => { sel = k; army = null; view = "map"; draw(); showHex(k); },
   close: () => { if (view === "ledger") view = "map"; else sel = null; army = null; draw(); },
   army: (id) => { if (id) pickArmy(Number(id)); else { army = null; draw(); } },
   menu: () => { if (game) dialog(tut ? P.tutorialMenu(tut.lesson.id) : P.menu(game)); },
@@ -272,6 +303,7 @@ document.addEventListener("keydown", (e) => {
 });
 document.addEventListener("pointermove", (e) => {
   if (!game || e.pointerType !== "mouse" || (e.target as Element).closest?.(".chart")) return;
+  if (tipsOpen()) { tip.hidden = true; return; }
   const k = (e.target as Element).closest?.<SVGElement>("[data-hex]")?.dataset.hex, x = k && game.sites[k], spot = k && game.map.hexes[k].spot;
   if (!k || (!x && !spot)) { tip.hidden = true; return; }
   tip.innerHTML = x ? `<b>${x.name}</b><span>${x.owner < 0 ? "Free" : x.owner === ME ? "Your" : esc(game.players[x.owner].name)} ${TIER[x.tier]}, ${barWord(x)}</span>` : `<b>Unclaimed ${TYPE[(spot as { type: "mine" }).type]}</b><span>${esc(whyNot(game, ME, { type: "found", site: k }) ?? `Found for ${R.foundingCost(game, ME)} materials`)}</span>`;
@@ -279,6 +311,22 @@ document.addEventListener("pointermove", (e) => {
   tip.style.left = `${Math.min(e.clientX + 16, innerWidth - tip.offsetWidth - 8)}px`;
   tip.style.top = `${Math.min(e.clientY + 18, innerHeight - tip.offsetHeight - 8)}px`;
 });
+
+// Rest the pointer on a site and its quick label becomes a full tooltip you can move into.
+let rest = 0;
+document.addEventListener("pointermove", (e) => {
+  clearTimeout(rest);
+  const h = (e.target as Element).closest?.<SVGElement>(".hits [data-hex], .live [data-army]");
+  if (!game || !h || e.pointerType !== "mouse" || army !== null || tipsOpen()) return;
+  rest = window.setTimeout(() => {
+    if (!game || !h.isConnected || army !== null || tipsOpen()) return;
+    const k = h.dataset.hex;
+    h.dataset.tip = h.dataset.army ? `army:${h.dataset.army}` : game.sites[k!] ? `site:${k}` : game.map.hexes[k!].spot ? `spot:${k}` : "";
+    if (h.dataset.tip) { tip.hidden = true; openTip(h); }
+    delete h.dataset.tip;
+  }, 650);
+});
+startTips(() => game, follow, () => { if (tut && !$("dialog", layer) && tut.lesson.steps[tut.step].done?.(context())) { settle(); coach(); } });
 
 hot?.snapshot?.(() => (tut ? { lesson: tut.lesson.id } : game ? { v: 1, game, news } : null));
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);
