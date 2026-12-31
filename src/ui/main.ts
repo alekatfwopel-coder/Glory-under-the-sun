@@ -7,6 +7,7 @@ import type { Action, GameState, HexKey, Personality } from "../engine/types.ts"
 import { mountChart } from "./chart.ts";
 import { drawLand, drawPieces, viewBox } from "./map.ts";
 import * as P from "./panels.ts";
+import { coachCard, lessonList, LESSONS, type Ctx, type Lesson } from "./tutorial.ts";
 import { barWord, esc, TIER, TYPE } from "./text.ts";
 
 const ME = 0, KEY = "glory-under-the-sun:1";
@@ -20,23 +21,36 @@ let news: P2[] = [], sel: HexKey | null = null, army: number | null = null, view
 let choices: P.Choices = { rivals: ["balanced"], seed: String(1 + Math.floor(Math.random() * 99999)) };
 let charts: P.Charts = {};
 
+// ---------- tutorial state ----------
+interface Entry { step: number; game: GameState; sel: HexKey | null; army: number | null; view: "map" | "ledger" }
+let tut: { lesson: Lesson; step: number; trail: Entry[]; nudge: string; lit: string } | null = null;
+let learnt: string[] = [];
+try { const d = JSON.parse(localStorage.getItem(KEY + ":lessons") ?? "[]"); if (Array.isArray(d)) learnt = d; } catch { /* none */ }
+
 // ---------- saving: this browser only, plus a hand-over when a new version of the page loads ----------
 const hot = (window as unknown as { claude?: { hot?: { snapshot?(f: () => unknown): void; ready?(f: (d: unknown) => void): void; data?: unknown } } }).claude?.hot;
-const store = () => { if (game) { saved = { v: 1, game, news }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* storage may be off */ } } };
+const store = () => { if (game && !tut) { saved = { v: 1, game, news }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* storage may be off */ } } };
 const valid = (d: unknown): d is Saved => !!d && (d as Saved).v === 1 && !!(d as Saved).game?.map;
 function boot(data: unknown) {
   try { const t = localStorage.getItem(KEY), d = t ? JSON.parse(t) : null; if (valid(d)) saved = d; } catch { /* none */ }
+  const id = (data as { lesson?: string } | null)?.lesson;
+  if (id && LESSONS.some((l) => l.id === id)) { startLesson(id); return; }
   if (valid(data)) { saved = data; ({ game, news } = saved); }
   draw();
 }
 
 // ---------- drawing ----------
 function draw() {
+  settle();
+  render();
+  coach();
+}
+function render() {
   tip.hidden = true;
   charts = {};
   if (!game) {
     document.body.className = "poster-page";
-    app.innerHTML = P.startScreen(choices, !!saved && !saved.game.over);
+    app.innerHTML = P.startScreen(choices, !!saved && !saved.game.over, learnt.length);
     return;
   }
   document.body.className = "playing";
@@ -70,18 +84,73 @@ addEventListener("resize", () => { if (innerWidth !== wide) { wide = innerWidth;
 function dialog(html: string) {
   layer.innerHTML = `<dialog>${html}</dialog>`;
   const d = layer.firstElementChild as HTMLDialogElement;
-  d.addEventListener("close", () => { if (layer.contains(d)) layer.innerHTML = ""; });
+  d.addEventListener("close", () => { if (layer.contains(d)) { layer.innerHTML = ""; if (tut) draw(); } });
   // Start on the heading, so a stray Enter can't launch an attack.
   const h = d.querySelector("h1");
   if (h) { h.tabIndex = -1; h.autofocus = true; }
   d.showModal();
   mount(d);
+  if (tut) { settle(); coach(); }
 }
 const closeDialog = () => ($("dialog", layer) as HTMLDialogElement | null)?.close();
+
+// ---------- tutorial ----------
+const context = (): Ctx => ({ g: game!, sel, army, view, dialog: !!$("dialog .forks, dialog .warnlist, dialog .odds", layer), was: tut!.trail[tut!.trail.length - 1].game });
+function enterStep(i: number) {
+  const t = tut!;
+  t.step = i; t.nudge = "";
+  const s = t.lesson.steps[i];
+  if (s.enter) { game = s.enter(game!); sel = army = null; view = "map"; news = []; }
+  t.trail.push({ step: i, game: game!, sel, army, view });
+}
+/** Moves on past every step the player has already completed. */
+function settle() {
+  while (tut && game && tut.lesson.steps[tut.step].done?.(context()) && tut.step < tut.lesson.steps.length - 1) enterStep(tut.step + 1);
+}
+function startLesson(id: string) {
+  closeDialog();
+  const lesson = LESSONS.find((l) => l.id === id)!;
+  game = lesson.setup(); sel = army = null; view = "map"; news = []; app.innerHTML = "";
+  tut = { lesson, step: 0, trail: [], nudge: "", lit: "" };
+  enterStep(0); draw(); scrollTo(0, 0);
+}
+/** Draws the guide and lights up whatever comes next. */
+function coach() {
+  document.querySelectorAll(".lit").forEach((x) => x.classList.remove("lit"));
+  document.querySelectorAll(".coach, .pointer").forEach((x) => x.remove());
+  document.body.classList.toggle("learning", !!tut);
+  if (!tut || !game) return;
+  const c = context(), step = tut.lesson.steps[tut.step], box = $("dialog", layer);
+  if (box && !c.dialog) return; // a menu or help page is open
+  const card = document.createElement("section");
+  card.className = "coach"; card.setAttribute("aria-label", "Tutorial"); card.setAttribute("aria-live", "polite");
+  card.innerHTML = coachCard(tut.lesson, tut.step, c, tut.trail.length > 1, tut.nudge);
+  if (box) box.prepend(card); else $(".field")!.append(card);
+  const q = step.at?.(c), el = q ? document.querySelector(q) : null, key = `${tut.step}|${q}`;
+  if (!el) return;
+  el.classList.add("lit");
+  const onMap = el instanceof SVGElement && !!el.closest(".live");
+  if (onMap) {
+    const at = (el.closest("[transform]")!.matches(".army") ? el.parentElement! : el).getAttribute("transform")!, small = el.matches(".army");
+    $(".live")!.insertAdjacentHTML("beforeend", `<g class="pointer" transform="${at}"><path class="bob" transform="translate(${small && c.g.sites[c.g.armies.find((a) => String(a.id) === (el as unknown as SVGElement).dataset.army)!.hex] ? -21 : 0} ${small ? -34 : -30})" d="M-7 -34H7V-15H16L0 3L-16 -15H-7z"/></g>`);
+  }
+  if (key !== tut.lit) {
+    tut.lit = key;
+    const small = matchMedia("(max-width:900px)").matches;
+    if (!box && (small || !onMap)) el.scrollIntoView({ block: small && !onMap ? "start" : "center", inline: "center" });
+  }
+  if (!box && onMap) {
+    const a = el.getBoundingClientRect(), b = card.getBoundingClientRect();
+    if (a.left < b.right + 10 && a.right > b.left - 10 && a.top - 60 < b.bottom && a.bottom > b.top - 10) card.classList.add("high");
+  }
+}
+function refuse(): void { if (tut) { tut.nudge = "Not just yet. Follow the arrow first."; closeDialog(); coach(); } }
 
 // ---------- playing ----------
 function perform(a: Action) {
   if (!game || whyNot(game, ME, a)) return;
+  if (tut && !tut.lesson.steps[tut.step].allow?.(a, context())) { refuse(); return; }
+  if (tut) tut.nudge = "";
   const from = game.events.length;
   game = act(game, ME, a);
   if (a.type === "attack") {
@@ -97,9 +166,10 @@ function perform(a: Action) {
 }
 function endTurn() {
   if (!game || game.over) return;
+  if (tut && !tut.lesson.steps[tut.step].endTurn) { refuse(); return; }
   const from = game.events.length;
   let s = game;
-  for (const p of s.players) if (!p.human) s = aiTurn(s, p.id);
+  if (!tut) for (const p of s.players) if (!p.human) s = aiTurn(s, p.id);
   s = resolveTurn(s);
   news = s.events.slice(from).filter((e) => e.players.includes(ME)).map(({ text, hex }) => ({ text: esc(text), hex }));
   game = s; army = null; view = "map";
@@ -137,25 +207,49 @@ function pickArmy(id: number) {
 
 const verbs: Record<string, (arg: string) => void> = {
   act: (arg) => { closeDialog(); perform(JSON.parse(arg)); },
-  end: () => { if (!game) return; const w = P.warnings(game, ME); if (w.length && !game.over) dialog(P.warnDialog(w)); else endTurn(); },
+  end: () => { if (!game) return; if (tut && !tut.lesson.steps[tut.step].endTurn) { refuse(); return; } const w = P.warnings(game, ME); if (w.length && !game.over) dialog(P.warnDialog(w)); else endTurn(); },
   endNow: () => { closeDialog(); endTurn(); },
   ledger: () => { closeDialog(); view = view === "ledger" ? "map" : "ledger"; draw(); if (matchMedia("(max-width:900px)").matches && view === "ledger") $("aside")?.scrollIntoView(); },
   select: (k) => { sel = k; army = null; view = "map"; draw(); },
   close: () => { if (view === "ledger") view = "map"; else sel = null; army = null; draw(); },
   army: (id) => { if (id) pickArmy(Number(id)); else { army = null; draw(); } },
-  menu: () => { if (game) dialog(P.menu(game)); },
+  menu: () => { if (game) dialog(tut ? P.tutorialMenu(tut.lesson.id) : P.menu(game)); },
   help: () => dialog(P.help()),
   closeDialog,
-  leave: () => { closeDialog(); game = null; sel = army = null; news = []; choices.seed = String(1 + Math.floor(Math.random() * 99999)); app.innerHTML = ""; draw(); },
-  resume: () => { if (saved) { ({ game, news } = saved); draw(); } },
+  leave: () => { tut = null; closeDialog(); game = null; sel = army = null; news = []; choices.seed = String(1 + Math.floor(Math.random() * 99999)); app.innerHTML = ""; draw(); },
+  resume: () => { if (saved) { tut = null; app.innerHTML = ""; ({ game, news } = saved); draw(); } },
+  lessons: () => { closeDialog(); dialog(lessonList(learnt)); },
+  lesson: (id) => startLesson(id),
+  tutNext: () => { if (tut) { enterStep(tut.step + 1); draw(); } },
+  tutBack: () => {
+    if (!tut) return;
+    // Go back to the last step that isn't already complete the moment it opens.
+    const t = tut;
+    t.trail.pop();
+    for (;;) {
+      const e = t.trail[t.trail.length - 1];
+      ({ game, sel, army, view } = e); t.step = e.step; t.nudge = "";
+      if (t.trail.length === 1 || !t.lesson.steps[t.step].done?.({ ...context(), dialog: false })) break;
+      t.trail.pop();
+    }
+    news = []; $(".toast")?.remove();
+    if ($("dialog", layer)) closeDialog(); else draw();
+  },
+  tutNextLesson: () => { if (tut) { finishLesson(); startLesson(LESSONS[LESSONS.indexOf(tut.lesson) + 1].id); } },
+  tutFinish: () => { finishLesson(); choices.rivals = ["builder"]; verbs.leave(""); },
   start: () => {
-    readChoices();
+    readChoices(); tut = null;
     const seed = Number(choices.seed) || 1;
     game = newGame({ seed, players: [{ human: true, personality: "balanced" }, ...choices.rivals.map((personality) => ({ human: false, personality }))] });
     news = []; sel = null; army = null; view = "map"; app.innerHTML = "";
     store(); draw(); scrollTo(0, 0);
   },
 };
+function finishLesson() {
+  if (!tut || learnt.includes(tut.lesson.id)) return;
+  learnt = [...learnt, tut.lesson.id];
+  try { localStorage.setItem(KEY + ":lessons", JSON.stringify(learnt)); } catch { /* storage may be off */ }
+}
 function readChoices() {
   const a = $<HTMLSelectElement>("#r1"), b = $<HTMLSelectElement>("#r2"), c = $<HTMLInputElement>("#seed");
   if (!a || !b || !c) return;
@@ -186,5 +280,5 @@ document.addEventListener("pointermove", (e) => {
   tip.style.top = `${Math.min(e.clientY + 18, innerHeight - tip.offsetHeight - 8)}px`;
 });
 
-hot?.snapshot?.(() => (game ? { v: 1, game, news } : null));
+hot?.snapshot?.(() => (tut ? { lesson: tut.lesson.id } : game ? { v: 1, game, news } : null));
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);

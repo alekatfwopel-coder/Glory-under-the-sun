@@ -20,7 +20,7 @@ Needs Node 22.18 or later.
 - `src/config.ts`: every tunable number, commented
 - `src/engine/`: the rules, as pure functions with a seeded random generator and no browser code
 - `src/ai/`: the Builder, Raider and Balanced rivals, which play through the same actions as you
-- `src/ui/`: the map and panels
+- `src/ui/`: the map, the panels and the tutorial (`tutorial.ts` holds every lesson)
 - `scripts/balance.ts`: plays the rivals against each other
 - `docs/`: the design doc, the build prompt and the latest balance report
 - `ASSUMPTIONS.md`: what was guessed

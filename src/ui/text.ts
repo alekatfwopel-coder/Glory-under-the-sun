@@ -31,7 +31,7 @@ export const BUILDING: Record<BuildingId, { name: string; text: string }> = {
   monument: { name: "Great monument", text: `${C.slots.buildings.monument.cultureLump} Culture at once.` },
 };
 export const PERSONALITY: Record<Personality, { name: string; text: string }> = {
-  builder: { name: "Builder", text: "Founds many Cities, guards them, never marches out." },
+  builder: { name: "Builder", text: "Founds many Cities, guards them, rarely marches out." },
   raider: { name: "Raider", text: "Keeps proud Communities and lives by sacking yours." },
   balanced: { name: "Balanced", text: "A few Cities, good garrisons, strikes when it's easy." },
 };
