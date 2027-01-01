@@ -6,34 +6,34 @@
 
 | | Win rate | Culture | of it, conquest | Settlement to Community: turn, Extraction | Community to City: turn, Unity | First City (turn) | Cities founded | City-turns forced to defund | City-turns unpaid | Secessions / game | Sacks / game | Cities occupied / game | Lesser sites seized / game | Wiped out |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| builder | 22% | 232 | 0 | 36, 90% | 66, 81% | 50 | 4.8 | 5% | 1% | 0.67 | 0.00 | 0.05 | 0.07 | 0% |
-| raider | 78% | 283 | 64 | 46, 75% | 72, 88% | 32 | 4.7 | 6% | 0% | 0.21 | 1.86 | 1.19 | 7.71 | 0% |
+| builder | 40% | 262 | 0 | 40, 91% | 65, 79% | 50 | 5.1 | 6% | 1% | 0.63 | 0.00 | 0.01 | 0.00 | 0% |
+| raider | 60% | 281 | 82 | 45, 74% | 71, 87% | 32 | 4.7 | 8% | 0% | 0.29 | 1.42 | 0.52 | 5.54 | 0% |
 
 ## balanced v raider
 
 | | Win rate | Culture | of it, conquest | Settlement to Community: turn, Extraction | Community to City: turn, Unity | First City (turn) | Cities founded | City-turns forced to defund | City-turns unpaid | Secessions / game | Sacks / game | Cities occupied / game | Lesser sites seized / game | Wiped out |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| raider | 72% | 263 | 54 | 46, 75% | 71, 87% | 32 | 4.7 | 8% | 0% | 0.28 | 1.66 | 1.31 | 8.60 | 0% |
-| balanced | 29% | 208 | 6 | 38, 89% | 60, 69% | 41 | 3.4 | 4% | 1% | 0.51 | 0.14 | 0.14 | 3.21 | 5% |
+| raider | 58% | 280 | 90 | 44, 74% | 71, 87% | 32 | 4.7 | 9% | 0% | 0.30 | 1.47 | 0.82 | 5.43 | 0% |
+| balanced | 42% | 250 | 14 | 43, 91% | 57, 66% | 41 | 3.3 | 6% | 1% | 0.46 | 0.27 | 0.16 | 1.67 | 0% |
 
 ## builder v balanced
 
 | | Win rate | Culture | of it, conquest | Settlement to Community: turn, Extraction | Community to City: turn, Unity | First City (turn) | Cities founded | City-turns forced to defund | City-turns unpaid | Secessions / game | Sacks / game | Cities occupied / game | Lesser sites seized / game | Wiped out |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| balanced | 77% | 300 | 14 | 50, 92% | 53, 62% | 41 | 3.0 | 8% | 1% | 0.58 | 0.35 | 0.13 | 3.81 | 0% |
-| builder | 24% | 263 | 0 | 40, 91% | 63, 80% | 50 | 4.4 | 7% | 1% | 0.60 | 0.00 | 0.01 | 0.09 | 0% |
+| balanced | 64% | 292 | 19 | 49, 92% | 54, 63% | 41 | 3.0 | 9% | 1% | 0.62 | 0.29 | 0.05 | 2.65 | 0% |
+| builder | 36% | 278 | 0 | 41, 91% | 63, 79% | 50 | 4.6 | 6% | 1% | 0.45 | 0.00 | 0.00 | 0.00 | 0% |
 
 ## builder v balanced (truce: neither may attack)
 
 | | Win rate | Culture | of it, conquest | Settlement to Community: turn, Extraction | Community to City: turn, Unity | First City (turn) | Cities founded | City-turns forced to defund | City-turns unpaid | Secessions / game | Sacks / game | Cities occupied / game | Lesser sites seized / game | Wiped out |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| balanced | 12% | 256 | 0 | 47, 92% | 55, 65% | 41 | 3.0 | 10% | 1% | 0.85 | 0.00 | 0.00 | 0.00 | 0% |
-| builder | 89% | 293 | 0 | 44, 92% | 62, 77% | 50 | 4.6 | 6% | 0% | 0.31 | 0.00 | 0.00 | 0.00 | 0% |
+| balanced | 10% | 256 | 0 | 47, 92% | 55, 65% | 41 | 3.0 | 10% | 1% | 0.84 | 0.00 | 0.00 | 0.00 | 0% |
+| builder | 90% | 293 | 0 | 44, 92% | 63, 78% | 50 | 4.6 | 6% | 0% | 0.29 | 0.00 | 0.00 | 0.00 | 0% |
 
 ## All three together
 
 | | Win rate | Culture | of it, conquest | Settlement to Community: turn, Extraction | Community to City: turn, Unity | First City (turn) | Cities founded | City-turns forced to defund | City-turns unpaid | Secessions / game | Sacks / game | Cities occupied / game | Lesser sites seized / game | Wiped out |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| builder | 15% | 251 | 0 | 40, 91% | 65, 80% | 49 | 4.9 | 6% | 1% | 0.60 | 0.00 | 0.04 | 0.14 | 0% |
-| raider | 49% | 269 | 61 | 46, 74% | 71, 87% | 32 | 4.6 | 8% | 0% | 0.21 | 2.00 | 0.89 | 9.55 | 0% |
-| balanced | 37% | 257 | 10 | 45, 91% | 57, 65% | 41 | 3.3 | 4% | 1% | 0.39 | 0.28 | 0.19 | 4.49 | 0% |
+| builder | 29% | 275 | 0 | 42, 91% | 65, 79% | 49 | 5.0 | 5% | 0% | 0.41 | 0.00 | 0.01 | 0.00 | 0% |
+| raider | 36% | 268 | 80 | 44, 73% | 71, 87% | 32 | 4.5 | 10% | 0% | 0.27 | 1.43 | 0.53 | 5.22 | 0% |
+| balanced | 36% | 276 | 19 | 47, 92% | 56, 65% | 41 | 3.2 | 5% | 1% | 0.47 | 0.36 | 0.14 | 2.54 | 0% |

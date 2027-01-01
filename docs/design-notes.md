@@ -6,20 +6,21 @@ The smaller tests below used 12 to 40 matches each, so treat them as directions.
 
 ## Does the triangle hold?
 
-| Intended | Result |
-|---|---|
-| Raider beats Builder | Yes, 78% |
-| Balanced beats Raider | **No.** Raider wins 72% |
-| Builder beats Balanced when left alone | Yes, 89% with attacks turned off. With attacks on, Balanced wins 77% |
+| Intended | First build | With the Raider stopgap |
+|---|---|---|
+| Raider beats Builder | Yes, 78% | Yes, 60% |
+| Balanced beats Raider | No, Raider won 72% | **Still no.** Raider wins 58% |
+| Builder beats Balanced when left alone | Yes, 89% with attacks off | Yes, 90% with attacks off. With attacks on, Balanced wins 64% |
 
-**Likely cause:** Raider wins by taking undefended Settlements and Communities, about eight a match,
-more than by sacking Cities, about two. The design doc only prices the conquest of Cities.
+**Cause in the first build:** Raider won by taking undefended Settlements and Communities, about eight a
+match, more than by sacking Cities, about two. The design doc only prices the conquest of Cities.
 When lesser sites could not be taken at all, Balanced beat Raider 93% of the time, but Raider then
-beat Builder only 5% of the time, so sacking alone does not pay for a raiding empire.
+beat Builder only 5% of the time, so sacking alone did not pay for a raiding empire.
 
-**Proposal, not applied:** make lesser sites harder to take (Settlement 12 to 15, Community 14 to 17)
-and double the Culture from a sack. In 40 matches each, Raider beat Builder 60% and Balanced beat
-Raider 53%. That is the right shape but still close to even.
+**Stopgap, agreed by the designer until the war round replaces it:** Settlement walls 12 to 15, Community
+14 to 17, and a sack pays double Culture (`combat.siteDefence` and `conquest.sackPayout` in config).
+Raider now seizes about 5.5 lesser sites a match. With all three in one match the wins split
+29% Builder, 36% Raider, 36% Balanced, against 15%, 49% and 37% before.
 
 ## Is the advance decision real?
 

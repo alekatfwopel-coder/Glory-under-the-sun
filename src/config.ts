@@ -117,7 +117,7 @@ export const CONFIG = {
     luck: 0.15, //            [guess] each side's strength varies by up to this share
     lossExponent: 1.5, //     [guess] winner's losses = (loser / winner) ^ exponent × lossScale
     lossScale: 0.6, //        [guess]
-    siteDefence: { settlement: 12, community: 14, city: 15 }, // [guess] before any garrison; the strongest lever on the triangle
+    siteDefence: { settlement: 15, community: 17, city: 15 }, // [guess] before any garrison; the strongest lever on the triangle. Settlement and Community raised from 12 and 14 as a stopgap until the war round
     seizeUnityLoss: 1, //     [guess] taking a Settlement or Community costs the same as Occupy
     seizedCommunityUnityLoss: 0.5, // [guess] share of its Unity a conquered Community loses
   },
@@ -129,6 +129,7 @@ export const CONFIG = {
     sackUnityLoss: 0.2, //    [guess] "reduced a little"
     culturePerLuxury: 1, //   [guess] one payout function for both branches
     culturePerUnity: 0.1, //  [guess]
+    sackPayout: 2, //         [guess] a sack pays this many times over; a stopgap until the war round (was 1)
     repairTurns: 8, //        [guess] a wrecked City needs this many paid repairs
     repairCost: 10, //        [guess] materials each
     formerOwnerMaySack: false, // [guess] closes the secede-then-sack loophole

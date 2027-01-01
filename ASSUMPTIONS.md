@@ -20,7 +20,7 @@ Everything here is a guess made while building, not a design decision. Every num
 
 ## Rules the spec did not cover
 - **Taking Settlements and Communities:** they can only be occupied, which costs the army all its Unity, as with a City. A conquered Community loses half its own Unity. This turns out to matter a great deal to the balance.
-- **Site defence without a garrison:** Settlement 12, Community 14 (raised by its Unity), City 15. A full-strength army is 10 to 17.5.
+- **Site defence without a garrison:** Settlement 15, Community 17 (raised by its Unity), City 15. A full-strength army is 10 to 17.5.
 - **Seceded Cities:** the former owner may retake one, but may not sack it and earns no Culture for taking it. Otherwise letting a City secede and retaking it is a Culture farm. A free City's Luxury stands still.
 - **Ruins:** 8 paid repairs of 10 materials, then Luxury starts again from nothing.
 - **Trouble at 100%:** costs 2 + 2n materials (grain in a Community) and cuts output 5% x n, where n is the turns spent there. Community feuds also wound its army.

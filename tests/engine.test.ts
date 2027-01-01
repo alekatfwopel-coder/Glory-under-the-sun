@@ -105,7 +105,7 @@ describe("conquest", () => {
     const s = siege(), k = first(s, 1).key, pre = R.previewBattle(s, s.armies[0], k)!;
     expect(pre.chance).toBeGreaterThan(0.9);
     const n = act(s, 0, { type: "attack", army: 1, to: k, choice: "sack" });
-    expect(n.players[0].culture).toBeCloseTo(40 + 16 * 0.1);
+    expect(n.players[0].culture).toBeCloseTo((40 + 16 * 0.1) * C.conquest.sackPayout);
     expect(n.players[0].culture).toBeCloseTo(pre.sack!.culture);
     expect(n.sites[k]).toMatchObject({ owner: 1, bar: 0, wreck: C.conquest.repairTurns });
     expect(n.armies[0].unity).toBeCloseTo(64);

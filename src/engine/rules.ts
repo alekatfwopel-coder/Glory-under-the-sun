@@ -133,7 +133,7 @@ export function outcome(site: Site, unity: number, choice: "occupy" | "sack", p:
   const lux = site.bar * (choice === "sack" ? k.sackLuxuryLoss : k.occupyLuxuryLoss);
   const lost = unity * (choice === "sack" ? k.sackUnityLoss : k.occupyUnityLoss);
   const paid = site.secededFrom !== p || k.formerOwnerPayout;
-  return { culture: paid ? F.conquestCulture(lux, lost) : 0, armyUnity: unity - lost, luxuryAfter: site.bar - lux };
+  return { culture: paid ? F.conquestCulture(lux, lost) * (choice === "sack" ? k.sackPayout : 1) : 0, armyUnity: unity - lost, luxuryAfter: site.bar - lux };
 }
 export function sackBan(site: Site, p: number): string | null {
   if (site.tier !== "city") return "Only Cities can be sacked.";

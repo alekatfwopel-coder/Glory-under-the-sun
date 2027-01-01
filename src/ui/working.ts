@@ -50,12 +50,12 @@ const growthRow = (x: Site) => (x.tier === "settlement" ? C.extraction.growth : 
 const debtName = (x: Site) => (x.tier === "community" ? "Extraction" : "Unity");
 
 /** What a fight for a City pays, from the Luxury it destroys and the Unity it spends. */
-function plunder(lux: number, unity: number, kind: "sack" | "occupy", paid: boolean): string {
+function plunder(lux: number, unity: number, kind: "sack" | "occupy", paid: boolean, rate: number = kind === "sack" ? K.sackPayout : 1): string {
   if (!paid) return total("Culture at once", "0") + p("You ruled this City before it broke away, so taking it back earns no Culture.");
   const part = kind === "sack" ? K.sackLuxuryLoss : K.occupyLuxuryLoss;
   return line(`Luxury destroyed, ${pct(part)} of ${n1(part ? lux / part : 0)}`, n1(lux)) + (K.culturePerLuxury !== 1 ? line("Culture for each", times(K.culturePerLuxury)) : "")
-    + line(`Unity spent, ${n1(unity)} at ${K.culturePerUnity} each`, signed(unity * K.culturePerUnity, n1)) + total("Culture at once, rounded on screen", n1(F.conquestCulture(lux, unity))) + p(kind === "sack"
-    ? `Every point of Luxury you plunder becomes ${n1(K.culturePerLuxury)} Culture, so the grander the City, the greater the prize. The Unity your army spends adds a little more.`
+    + line(`Unity spent, ${n1(unity)} at ${K.culturePerUnity} each`, signed(unity * K.culturePerUnity, n1)) + (Math.abs(rate - 1) > 0.001 ? line("A sack pays over again", times(rate)) : "") + total("Culture at once, rounded on screen", n1(F.conquestCulture(lux, unity) * rate)) + p(kind === "sack"
+    ? `Every point of Luxury you plunder becomes ${n1(K.culturePerLuxury * rate)} Culture, so the grander the City, the greater the prize. The Unity your army spends adds a little more.`
     : `Only the Luxury lost in the fighting pays out. The rest stays in the City, where it makes Culture for you every turn.`);
 }
 
@@ -188,7 +188,7 @@ export function working(s: GameState, what: string, args: string[]): Tip | null 
       return { title: "Seeping from the aquifer", body: Object.values(s.sites).filter((y) => y.key !== arg && s.map.hexes[y.key].spot!.aquifer === a && R.extractionIn(y) > 0).map((y) => line(`${y.name}, ${n0(R.extractionIn(y))} at ${share(C.aquifer.seepPerPoint)}`, `+${n1(R.extractionIn(y) * C.aquifer.seepPerPoint)}`)).join("") + total("Extraction a turn", `+${n1(R.seepInto(s, arg))}`) };
     }
     case "cityarmy": return x ? cityPay(x) : null;
-    case "loot": return x?.tier === "city" ? { title: "Culture for sacking it", body: plunder(x.bar * K.sackLuxuryLoss, 0, "sack", x.secededFrom !== ME || K.formerOwnerPayout) + p(`An army adds a little more: ${n1(K.culturePerUnity * 10)} for every 10 Unity it spends.`) } : null;
+    case "loot": return x?.tier === "city" ? { title: "Culture for sacking it", body: plunder(x.bar * K.sackLuxuryLoss, 0, "sack", x.secededFrom !== ME || K.formerOwnerPayout) + p(`An army adds a little more: ${n1(K.culturePerUnity * K.sackPayout * 10)} for every 10 Unity it spends.`) } : null;
     case "fall": return x?.tier === "city" ? { title: "Luxury lost in the fighting", body: line("Luxury now", n1(x.bar)) + line(`Destroyed, ${pct(K.occupyLuxuryLoss)}`, `−${n1(x.bar * K.occupyLuxuryLoss)}`) + total("Luxury you take over", n1(taken(x).bar)) + p("Less Culture a turn than it made before, and a smaller bill.") } : null;
     case "halved": return x ? { title: "Its Unity after the conquest", body: line("Unity now", `${n1(x.bar)}%`) + line("Lost", `−${pct(C.combat.seizedCommunityUnityLoss)} of it`) + total("Unity you take over", `${n1(x.bar * (1 - C.combat.seizedCommunityUnityLoss))}%`) + p("People who have just been conquered don't pull together for their conqueror.") } : null;
 
@@ -209,7 +209,7 @@ export function working(s: GameState, what: string, args: string[]): Tip | null 
     case "won": case "left": {
       const q = s.stats.conquests[v];
       if (!q || q.luxury === undefined || q.unity === undefined || q.kind === "seize") return null;
-      if (what === "won") return { title: `${q.kind === "sack" ? "The sack" : "The taking"} of ${esc(q.name ?? "a City")}`, body: plunder(q.luxury, q.unity, q.kind, q.culture > 0) };
+      if (what === "won") return { title: `${q.kind === "sack" ? "The sack" : "The taking"} of ${esc(q.name ?? "a City")}`, body: plunder(q.luxury, q.unity, q.kind, q.culture > 0, q.culture / Math.max(0.001, F.conquestCulture(q.luxury, q.unity))) };
       return { title: "Unity left after the fight", body: line("Before", n1(q.before ?? 0)) + line(q.kind === "sack" ? `Spent on a sack, ${pct(K.sackUnityLoss)}` : "Spent on taking it", `−${n1(q.unity)}`) + total("Left", n1((q.before ?? 0) - q.unity)) };
     }
 
