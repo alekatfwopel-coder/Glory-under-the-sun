@@ -1,7 +1,7 @@
 import { CONFIG as C } from "../config.ts";
 import { habitsOf } from "./effects.ts";
 import * as F from "./formulas.ts";
-import { ledger, pollutionCut, seepInto, turnsToFlood } from "./rules.ts";
+import { landYield, ledger, pollutionCut, seepInto, turnsToFlood } from "./rules.ts";
 import type { GameState, HexKey, Site } from "./types.ts";
 
 /** One future for one site, with its surroundings held as they are today and every flood a normal one. */
@@ -27,6 +27,8 @@ export interface Path {
   bars: number[];
   debts: number[];
   outputs: number[];
+  /** What the land adds: a second good from a vein, a stand of trees or a crossing. */
+  sides: number[];
 }
 const HORIZON = 80;
 
@@ -37,10 +39,11 @@ export function advanced(x: Site): Site {
 export function project(s: GameState, k: HexKey, advanceIn: number): Path {
   let x: Site = { ...s.sites[k] };
   const habits = habitsOf(s, x.owner), from = x.tier, cut = pollutionCut(s, k), seep = seepInto(s, k);
-  const p: Path = { advanceIn, barAtAdvance: 0, debtClear: null, firstArmy: null, nextGate: null, output: 0, troubleCost: 0, culture: 0, goldBill: 0, bills: [], cultures: [], meals: [], bars: [], debts: [], outputs: [] };
+  const p: Path = { advanceIn, barAtAdvance: 0, debtClear: null, firstArmy: null, nextGate: null, output: 0, troubleCost: 0, culture: 0, goldBill: 0, bills: [], cultures: [], meals: [], bars: [], debts: [], outputs: [], sides: [] };
   for (let t = 0; t < HORIZON; t++) {
     if (t === advanceIn) { p.barAtAdvance = x.bar; x = advanced(x); }
-    p.bars.push(x.bar); p.debts.push(x.debt); p.outputs.push(F.siteOutput(x, cut, habits)); p.meals.push(F.appetite(x, habits));
+    p.bars.push(x.bar); p.debts.push(x.debt); const out = F.siteOutput(x, cut, habits);
+    p.outputs.push(out); p.sides.push(landYield(s, x, out).reduce((a, y) => a + y.amount, 0)); p.meals.push(F.appetite(x, habits));
     if (t < C.forecast.outputWindow) { p.output += F.siteOutput(x, cut, habits); p.troubleCost += F.troubleCost(x.trouble, F.bite(x, habits)); }
     if (t < C.forecast.cityWindow) {
       const bill = x.tier === "city" ? F.bill(x, habits) : 0, cul = F.cityCulture(x, cut, habits);

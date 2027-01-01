@@ -3,6 +3,8 @@ import { whyNot } from "../engine/game.ts";
 import { centre, parse } from "../engine/hex.ts";
 import * as R from "../engine/rules.ts";
 import type { GameState, HexKey, Site } from "../engine/types.ts";
+import { landWords, marks as landMarks } from "./land.ts";
+import * as F from "../engine/formulas.ts";
 import { siteArt, smoke, unpaidMark, unrest, works } from "./art.ts";
 import { barWord, esc, n0, TIER, TYPE } from "./text.ts";
 
@@ -45,7 +47,7 @@ export function drawLand(s: GameState): string {
     const t = s.map.hexes[k].terrain;
     const fill = t === "river" ? "#b9bf6c" : t === "hills" ? "#d59a5c" : t === "mountain" ? "#c98a56" : sands[Math.floor(noise(k) * 4)];
     base += `<polygon points="${HEX}" transform="${at(k)}" fill="${fill}" stroke="${fill}"/>`;
-    if (t === "sand" && !s.map.hexes[k].spot) {
+    if (t === "sand" && (!s.map.hexes[k].spot || s.map.hexes[k].spot.poor)) {
       const x = -20 + noise(k, 1) * 12, y = -10 + noise(k, 2) * 20;
       detail += `<g transform="${at(k)}" fill="none" stroke="#cf9850" stroke-width="1.6" stroke-linecap="round" opacity=".75"><path d="M${x} ${y}q9 -9 18 -1q7 5 14 -2"/>${noise(k, 3) > 0.5 ? `<path d="M${x + 6} ${y + 11}q8 -7 15 -1"/>` : ""}</g>`;
     }
@@ -96,13 +98,13 @@ export function drawPieces(s: GameState, v: View): string {
       land += `<polygon points="${INNER}" transform="${at(k)}" fill="${c}" fill-opacity=".34" stroke="${c}" stroke-width="4.5" stroke-linejoin="round"/>`;
       const cut = R.pollutionCut(s, k);
       if (cut > 0.01) stains += `<g transform="${at(k)}" opacity="${(0.25 + cut * 0.7).toFixed(2)}"><ellipse cx="-14" cy="16" rx="19" ry="9" fill="#3b2620"/><ellipse cx="15" cy="-14" rx="16" ry="8" fill="#3b2620"/><ellipse cx="10" cy="21" rx="14" ry="6" fill="#3b2620"/></g>`;
-      const hot = R.extractionIn(x) > C.pollution.threshold && x.type !== "oasis";
+      const hot = R.extractionIn(x) > F.foulsFrom(x) && x.type !== "oasis";
       const troubled = x.trouble > 0, broke = x.owner === v.me ? x.lastPay === "forced" || x.lastPay === "unpaid" || x.defunded : false;
       pieces += `<g transform="${at(k)}">${ring(x)}${hot ? smoke : ""}<g transform="scale(${x.tier === "city" ? 1.12 : x.tier === "community" ? 1 : 0.94})">${siteArt(x, x.owner < 0 ? "#fff3da" : MAP_COLOURS[x.owner])}</g>` +
-        `${troubled ? unrest : broke ? unpaidMark : ""}<g transform="translate(0 28)"><rect x="-17" y="-8" width="34" height="16" rx="3" fill="#2c0f2b"/><text y="4.5" class="num">${barWord(x)}</text></g></g>`;
-    } else if (h.spot) {
+        `${troubled ? unrest : broke ? unpaidMark : ""}<g transform="translate(0 28)"><rect x="-17" y="-8" width="34" height="16" rx="3" fill="#2c0f2b"/><text y="4.5" class="num">${barWord(x)}</text></g>${landMarks(x)}</g>`;
+    } else if (h.spot && !R.hidden(s, v.me, k)) {
       const can = v.foundMode && !["Must", "An en"].some((w) => foundWhy(s, v.me, k).startsWith(w));
-      pieces += `<g transform="${at(k)}"><circle r="27" fill="#fff3da" fill-opacity="${can ? 0.75 : 0.28}" stroke="${can ? "#2c0f2b" : "#8a4f2a"}" stroke-width="${can ? 2.4 : 1.2}" stroke-dasharray="4 4"/><g transform="scale(.8) translate(0 1)" opacity="${can ? 1 : 0.62}">${works[h.spot.type]}</g></g>`;
+      pieces += `<g transform="${at(k)}"><circle r="27" fill="#fff3da" fill-opacity="${can ? 0.75 : 0.28}" stroke="${can ? "#2c0f2b" : "#8a4f2a"}" stroke-width="${can ? 2.4 : 1.2}" stroke-dasharray="4 4"/><g transform="scale(.8) translate(0 1)" opacity="${can ? 1 : 0.62}">${works[h.spot.type]}</g>${h.spot.poor ? `<path d="M-15 17L-7 9L-10 2L0 -2L-3 -11" fill="none" stroke="#6b3420" stroke-width="2.4"/>` : ""}${landMarks(h.spot)}</g>`;
     }
     if (reach?.has(k) && k !== army!.hex) marks += `<g transform="${at(k)}"><polygon points="${INNER}" fill="#1fb5a5" fill-opacity=".28" stroke="#fff3da" stroke-width="2.5" stroke-dasharray="6 5"/></g>`;
     if (strike?.has(k)) marks += `<g transform="${at(k)}"><polygon points="${INNER}" fill="none" stroke="#c4102e" stroke-width="5"/></g>`;
@@ -112,8 +114,9 @@ export function drawPieces(s: GameState, v: View): string {
       const label = `${mine ? "Your" : esc(s.players[a.owner].name)} army, the ${a.name}, strength ${n0(R.strengthOf(s, a))}`;
       pieces += `<g transform="${at(k)}"><g transform="${pos}" class="army${mine && a.moves ? " ready" : ""}" data-army="${a.id}" role="button" tabindex="${mine ? 0 : -1}" aria-label="${label}"><circle r="17" fill="transparent"/><path d="M-10 -12H10V2Q10 10 0 14Q-10 10 -10 2z" fill="${MAP_COLOURS[a.owner]}" stroke="${sel ? "#fff" : "#fff3da"}" stroke-width="${sel ? 3.4 : 1.8}"/><text y="4" class="str">${n0(R.strengthOf(s, a))}</text></g></g>`;
     }
-    const what = x ? `${x.name}, ${x.owner < 0 ? "free" : s.players[x.owner].name} ${TIER[x.tier]}, ${barWord(x)}` : h.spot ? `Unclaimed ${TYPE[h.spot.type]}` : h.terrain;
-    const useful = x || h.spot || reach?.has(k) || strike?.has(k);
+    const seen = h.spot && !R.hidden(s, v.me, k);
+    const what = x ? `${x.name}, ${x.owner < 0 ? "free" : s.players[x.owner].name} ${TIER[x.tier]}, ${barWord(x)}${landWords(x) ? `, ${landWords(x)}` : ""}` : seen ? `Unclaimed ${TYPE[h.spot!.type]}${landWords(h.spot!) ? `, ${landWords(h.spot!)}` : ""}` : h.terrain;
+    const useful = x || seen || reach?.has(k) || strike?.has(k);
     hits += `<polygon points="${HEX}" transform="${at(k)}" data-hex="${k}"${useful ? ` role="button" tabindex="0" aria-label="${esc(what)}"` : ""}/>`;
   }
   // Click targets lie under the pieces' badges, but the pieces ignore the pointer except armies.

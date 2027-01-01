@@ -8,6 +8,7 @@ import type { Action, GameState, HexKey, Site } from "../engine/types.ts";
 import { good } from "./art.ts";
 import { warnings } from "./panels.ts";
 import { n0, n1, pct, turns } from "./text.ts";
+import { traitName } from "./land.ts";
 import { customName } from "./customs.ts";
 import { num } from "./working.ts";
 
@@ -43,7 +44,13 @@ const ME = 0, FOE = 1;
 export const AT = { mine: "4,1", mine2: "3,2", canal: "3,-3", canal2: "3,-2", canal3: "4,-2", oasis: "5,-1", oasis2: "5,-2", oasis3: "6,-2", flood: "1,-2", farOasis: "1,-1", farOasis2: "1,0" };
 
 // ---------- setting up positions ----------
-const base = () => newGame({ seed: 4242, players: [{ human: true, personality: "balanced" }, { human: false, personality: "builder" }] });
+/** Plain land, so the lessons can teach one thing at a time. The lesson on land puts a trait back. */
+const base = () => {
+  const g = newGame({ seed: 4242, players: [{ human: true, personality: "balanced" }, { human: false, personality: "builder" }] });
+  for (const h of Object.values(g.map.hexes)) { if (h.spot?.poor) delete h.spot; else if (h.spot) delete h.spot.traits; }
+  for (const x of Object.values(g.sites)) delete x.traits;
+  return g;
+};
 function change(g: GameState, f: (g: GameState) => void): GameState {
   const c = { ...structuredClone({ ...g, map: null }), map: g.map } as unknown as GameState;
   f(c);
@@ -162,6 +169,7 @@ export const LESSONS: Lesson[] = [
       g.sites[AT.mine].bar = 92; g.sites[AT.canal].bar = 90; g.sites[AT.oasis].bar = 50;
       put(g, AT.mine2, "Karalat", { bar: 35 }); put(g, AT.canal2, "Orarim", { bar: 30 }); put(g, AT.flood, "Yamebeth", { bar: 62 });
       put(g, AT.oasis2, "Zanudun", { owner: FOE, bar: 85 });
+      g.map.hexes[AT.farOasis].spot!.traits = ["spring"];
     }),
     steps: [
       { title: "Something is wrong here", say: () => "<p>Four kinds of site, four different rules. Start with the mine whose land is stained dark.</p>", at: () => hex(AT.mine2), done: picked(AT.mine2), cue: "Select the stained mine." },
@@ -180,6 +188,9 @@ export const LESSONS: Lesson[] = [
       { title: "Trouble grows", at: inSite(AT.mine, "aside .facts .bad"), say: () => `<p>At 100% it costs ${num(String(F.troubleCost(1)), "calc:trouble:1:settlement:0")} materials on the first turn, ${num(String(F.troubleCost(2)), "calc:trouble:2:settlement:0")} on the second, ${num(String(F.troubleCost(5)), "calc:trouble:5:settlement:0")} on the fifth, and takes a bigger bite of output each time. Communities at 100% Unity have feuds that cost grain instead.</p><p>You can ride it for a few turns. The only cure is to advance.</p>` },
       { title: "End it", at: inSite(AT.mine, actBtn("advance")), say: () => "<p>Better late than later.</p>", allow: (a) => a.type === "advance" && a.site === AT.mine, done: (c) => c.g.sites[AT.mine].tier === "community", cue: "Advance the mine." },
       { title: "Still smoking", at: inSite(AT.mine, "aside .bar"), say: (c) => `<p>The trouble is over, but it carries a debt of <b>${n0(c.g.sites[AT.mine].debt)}</b>. It will go on fouling its neighbour until that falls below ${C.pollution.threshold}.</p><p>When you choose a site, you choose its rule. An unclaimed site's panel tells you the rule before you pay.</p>` },
+      { title: "No two places alike", say: () => "<p>One more thing to read. This unclaimed oasis has a small round mark beside it.</p>", at: () => hex(AT.farOasis), done: picked(AT.farOasis), cue: "Select the unclaimed oasis by the river." },
+      { title: "What the land gives", at: inSite(AT.farOasis, "aside .land"), say: () => `<p>A <b>${traitName("spring")}</b> does one thing while the place is young and another once it is a City. It stays for life, whoever holds it, and most of it grows with the site's bar.</p><p>So ask two questions of every place: what do I want from it now, and what City would it make? The answer changes when you should advance it.</p>` },
+      { title: "Every mine has a vein", say: () => `<p>In a real match every mine digs something in particular, such as copper, salt or turquoise, and about five other places near you have a trait too. The best lie toward the middle of the map. Your rivals' land mirrors yours.</p><p>When nothing ordinary is left in reach, <b>hard ground</b> appears: dry wells that cost twice as much and make ${pct(C.hardGround.output)} of the usual gold.</p>` },
     ],
   },
   {

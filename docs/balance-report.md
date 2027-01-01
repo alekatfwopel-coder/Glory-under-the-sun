@@ -6,60 +6,60 @@
 
 | | Win rate | Culture | of it, conquest | Settlement to Community: turn, Extraction | Community to City: turn, Unity | First City (turn) | Cities founded | City-turns forced to defund | City-turns unpaid | Secessions / game | Sacks / game | Cities occupied / game | Lesser sites seized / game | Wiped out |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| builder | 24% | 240 | 0 | 39, 91% | 65, 80% | 50 | 4.8 | 9% | 1% | 0.91 | 0.00 | 0.03 | 0.00 | 0% |
-| raider | 76% | 301 | 105 | 45, 75% | 71, 87% | 32 | 4.7 | 10% | 1% | 0.35 | 1.73 | 0.82 | 5.66 | 0% |
+| builder | 25% | 274 | 1 | 41, 90% | 65, 81% | 40 | 5.0 | 10% | 1% | 0.64 | 0.00 | 0.07 | 0.02 | 0% |
+| raider | 75% | 355 | 118 | 45, 74% | 67, 87% | 32 | 4.6 | 9% | 0% | 0.22 | 1.99 | 1.01 | 5.54 | 0% |
 
 | | Gold from oases | Gold from sales | Gold spent buying | Gold paid to Cities | Gold for each Culture made | Grain grown | Grain eaten | Grain spoiled | Hungry site-turns |
 |---|---|---|---|---|---|---|---|---|---|
-| builder | 3825 | 352 | 255 | 2489 | 10.4 | 3552 | 80% | 0% | 24 |
-| raider | 3410 | 433 | 38 | 2964 | 15.1 | 4626 | 62% | 0% | 4 |
+| builder | 4308 | 274 | 268 | 3039 | 11.1 | 3487 | 80% | 0% | 25 |
+| raider | 4200 | 351 | 77 | 3366 | 14.2 | 4395 | 69% | 0% | 6 |
 
 ## balanced v raider
 
 | | Win rate | Culture | of it, conquest | Settlement to Community: turn, Extraction | Community to City: turn, Unity | First City (turn) | Cities founded | City-turns forced to defund | City-turns unpaid | Secessions / game | Sacks / game | Cities occupied / game | Lesser sites seized / game | Wiped out |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| raider | 56% | 261 | 76 | 43, 75% | 71, 87% | 32 | 4.7 | 10% | 1% | 0.42 | 1.39 | 0.72 | 5.12 | 0% |
-| balanced | 45% | 246 | 20 | 42, 90% | 59, 69% | 41 | 3.3 | 7% | 1% | 0.77 | 0.32 | 0.18 | 1.85 | 0% |
+| raider | 44% | 289 | 65 | 43, 72% | 67, 87% | 32 | 4.6 | 7% | 0% | 0.26 | 1.13 | 0.57 | 5.46 | 0% |
+| balanced | 56% | 315 | 33 | 46, 85% | 65, 81% | 33 | 4.2 | 8% | 1% | 0.51 | 0.55 | 0.40 | 3.00 | 1% |
 
 | | Gold from oases | Gold from sales | Gold spent buying | Gold paid to Cities | Gold for each Culture made | Grain grown | Grain eaten | Grain spoiled | Hungry site-turns |
 |---|---|---|---|---|---|---|---|---|---|
-| raider | 3145 | 433 | 51 | 2701 | 14.6 | 4405 | 62% | 0% | 7 |
-| balanced | 3657 | 256 | 132 | 2605 | 11.5 | 2841 | 68% | 0% | 11 |
+| raider | 3989 | 359 | 99 | 3102 | 13.9 | 4040 | 69% | 0% | 8 |
+| balanced | 4414 | 293 | 74 | 3398 | 12.0 | 3415 | 67% | 0% | 9 |
 
 ## builder v balanced
 
 | | Win rate | Culture | of it, conquest | Settlement to Community: turn, Extraction | Community to City: turn, Unity | First City (turn) | Cities founded | City-turns forced to defund | City-turns unpaid | Secessions / game | Sacks / game | Cities occupied / game | Lesser sites seized / game | Wiped out |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| balanced | 70% | 303 | 31 | 48, 92% | 57, 68% | 41 | 3.0 | 9% | 1% | 0.77 | 0.44 | 0.14 | 2.81 | 0% |
-| builder | 30% | 262 | 0 | 41, 91% | 63, 81% | 50 | 4.3 | 9% | 1% | 0.78 | 0.00 | 0.03 | 0.00 | 0% |
+| balanced | 83% | 374 | 64 | 50, 87% | 64, 80% | 33 | 4.2 | 12% | 1% | 0.64 | 0.90 | 0.40 | 3.02 | 0% |
+| builder | 18% | 288 | 0 | 41, 90% | 64, 83% | 40 | 4.7 | 13% | 1% | 0.72 | 0.00 | 0.04 | 0.00 | 0% |
 
 | | Gold from oases | Gold from sales | Gold spent buying | Gold paid to Cities | Gold for each Culture made | Grain grown | Grain eaten | Grain spoiled | Hungry site-turns |
 |---|---|---|---|---|---|---|---|---|---|
-| balanced | 4241 | 409 | 27 | 3366 | 12.4 | 3941 | 59% | 0% | 2 |
-| builder | 3985 | 407 | 82 | 2864 | 10.9 | 4359 | 73% | 0% | 10 |
+| balanced | 4721 | 446 | 8 | 3929 | 12.7 | 4784 | 57% | 0% | 1 |
+| builder | 4385 | 309 | 126 | 3299 | 11.5 | 4094 | 76% | 0% | 15 |
 
 ## builder v balanced (truce: neither may attack)
 
 | | Win rate | Culture | of it, conquest | Settlement to Community: turn, Extraction | Community to City: turn, Unity | First City (turn) | Cities founded | City-turns forced to defund | City-turns unpaid | Secessions / game | Sacks / game | Cities occupied / game | Lesser sites seized / game | Wiped out |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| balanced | 28% | 248 | 0 | 46, 92% | 58, 70% | 41 | 3.0 | 10% | 1% | 0.94 | 0.00 | 0.00 | 0.00 | 0% |
-| builder | 72% | 282 | 0 | 44, 92% | 62, 79% | 50 | 4.4 | 9% | 1% | 0.71 | 0.00 | 0.00 | 0.00 | 0% |
+| balanced | 37% | 287 | 0 | 48, 86% | 65, 81% | 33 | 4.2 | 12% | 1% | 0.81 | 0.00 | 0.00 | 0.00 | 0% |
+| builder | 63% | 312 | 0 | 43, 91% | 63, 82% | 40 | 4.6 | 14% | 1% | 0.64 | 0.00 | 0.00 | 0.00 | 0% |
 
 | | Gold from oases | Gold from sales | Gold spent buying | Gold paid to Cities | Gold for each Culture made | Grain grown | Grain eaten | Grain spoiled | Hungry site-turns |
 |---|---|---|---|---|---|---|---|---|---|
-| balanced | 3975 | 331 | 58 | 3095 | 12.5 | 3383 | 65% | 0% | 6 |
-| builder | 4189 | 480 | 9 | 3095 | 11.0 | 5035 | 68% | 0% | 1 |
+| balanced | 4481 | 329 | 35 | 3608 | 12.6 | 3952 | 64% | 0% | 5 |
+| builder | 4682 | 384 | 21 | 3691 | 11.8 | 5050 | 69% | 0% | 2 |
 
 ## All three together
 
 | | Win rate | Culture | of it, conquest | Settlement to Community: turn, Extraction | Community to City: turn, Unity | First City (turn) | Cities founded | City-turns forced to defund | City-turns unpaid | Secessions / game | Sacks / game | Cities occupied / game | Lesser sites seized / game | Wiped out |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| builder | 24% | 261 | 0 | 42, 91% | 64, 79% | 49 | 4.7 | 9% | 1% | 0.70 | 0.00 | 0.03 | 0.00 | 0% |
-| raider | 27% | 252 | 72 | 44, 74% | 71, 87% | 32 | 4.5 | 11% | 1% | 0.38 | 1.35 | 0.51 | 5.24 | 0% |
-| balanced | 50% | 272 | 23 | 46, 91% | 58, 69% | 41 | 3.1 | 7% | 1% | 0.58 | 0.41 | 0.15 | 2.80 | 0% |
+| builder | 13% | 284 | 1 | 41, 90% | 63, 81% | 40 | 4.6 | 12% | 1% | 0.69 | 0.00 | 0.07 | 0.01 | 0% |
+| raider | 25% | 275 | 61 | 42, 72% | 66, 86% | 32 | 4.3 | 10% | 0% | 0.34 | 1.03 | 0.39 | 4.79 | 0% |
+| balanced | 63% | 353 | 47 | 48, 87% | 63, 78% | 34 | 4.0 | 9% | 1% | 0.51 | 0.86 | 0.49 | 3.31 | 0% |
 
 | | Gold from oases | Gold from sales | Gold spent buying | Gold paid to Cities | Gold for each Culture made | Grain grown | Grain eaten | Grain spoiled | Hungry site-turns |
 |---|---|---|---|---|---|---|---|---|---|
-| builder | 4022 | 333 | 140 | 2766 | 10.6 | 4041 | 75% | 1% | 14 |
-| raider | 3114 | 370 | 25 | 2682 | 14.9 | 4581 | 60% | 1% | 3 |
-| balanced | 3978 | 273 | 77 | 2952 | 11.9 | 3351 | 63% | 0% | 5 |
+| builder | 4355 | 251 | 185 | 3219 | 11.4 | 3717 | 78% | 0% | 19 |
+| raider | 3638 | 304 | 56 | 2974 | 13.9 | 4136 | 65% | 1% | 7 |
+| balanced | 4651 | 323 | 49 | 3638 | 11.9 | 3985 | 63% | 0% | 5 |

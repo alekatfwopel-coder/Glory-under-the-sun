@@ -3,7 +3,8 @@ import { CUSTOMS, barOf, customCost, held, nextCost, replaces } from "../engine/
 import { causes, habitsOf, mod, type Cause, type Effect, type EffectKey, type Habits } from "../engine/effects.ts";
 import { whyNot } from "../engine/game.ts";
 import * as R from "../engine/rules.ts";
-import type { CustomBar, CustomId, GameState, Site } from "../engine/types.ts";
+import type { CustomBar, CustomId, GameState, Site, TraitId } from "../engine/types.ts";
+import { traitName } from "./land.ts";
 import { esc, n0, n1, pct } from "./text.ts";
 
 /** Everything the player sees of customs. */
@@ -22,10 +23,11 @@ export const CUSTOM: Record<CustomId, { text: string; why: string }> = {
 };
 const BAR_NAME: Record<CustomBar, string> = { extraction: "Extraction", unity: "Unity", luxury: "Luxury" };
 export const customName = (id: CustomId) => C.customs.list[id].name;
+const causeName = (id: Cause["id"]) => (id in C.customs.list ? customName(id as CustomId) : traitName(id as TraitId));
 
 const row = (a: string, b: string) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
-/** One row for each custom that changes a figure, for its tooltip. */
-export const causeRow = (c: Cause) => row(`${customName(c.id)}${c.at < 0.995 ? `, ${pct(c.at)} grown` : ""}`, `× ${c.times.toFixed(2)}`);
+/** One row for each custom or trait that changes a figure, for its tooltip. */
+export const causeRow = (c: Cause) => row(`${causeName(c.id)}${c.at < 0.995 ? `, ${pct(c.at)} grown` : ""}`, `× ${c.times.toFixed(2)}`);
 export const because = (on: EffectKey, x: Site, habits: Habits, at?: number) => causes(on, x, habits, at).filter((c) => Math.abs(c.times - 1) > 0.004).map(causeRow).join("");
 export const becauseOf = (s: GameState, on: EffectKey, x: Site, at?: number) => because(on, x, habitsOf(s, x.owner), at);
 

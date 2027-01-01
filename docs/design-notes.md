@@ -61,6 +61,40 @@ placeholder, kept apart so it can be replaced: `customs` in config, `src/engine/
 - **Patronage and Deep Digging did best** for all three temperaments. Fallow Years, Shared Wells, Blood-Price and Guest-Right did almost nothing for AIs, which seldom sit at 100%.
 - **They come late**, the first around turn 50 to 65, because Ideas only come from Cities.
 
+## The land round
+
+Sixteen traits, a vein in every mine, and two hard-ground spots for each player. 200 matches a pairing.
+
+| | With customs | With the land |
+|---|---|---|
+| Raider beats Builder | 76% | 75% |
+| Balanced beats Raider | 45% | 56% |
+| Builder beats Balanced when left alone | 72% | 63% |
+| Wins with all three: Builder, Raider, Balanced | 24%, 27%, 50% | 13%, 25%, 63% |
+| Average Culture in the pairings | about 268 | about 312 |
+
+- **All three legs of the triangle now point the right way**, for the first time. But Balanced is strong in a three-way match, and Builder weak.
+- **River traits don't make Builder's losses to Raider worse.** On the same 100 maps Raider won 70 with them, 79 with river traits removed, and 79 with only the ford removed. That is within luck. Raider took about as many river farms either way.
+- **Hard ground is used about once a match** against an aggressor, and about as often in peace. It makes no clear difference to the score. Players run out of ordinary places around turn 45 to 85, usually near 68.
+
+### Does the best time to advance now differ between sites?
+
+Yes, for about half of them. One mine on its own, founded on turn 5 and worked to the end, with every
+Extraction and Unity from 20 to 100 tried. How much Culture is worth in gold moves every answer, so two values are shown.
+
+| Mine | Best Extraction, 18 gold for each Culture | Best Extraction, 24 gold |
+|---|---|---|
+| Plain, copper, marble, pitch | 100 | 45 |
+| Salt | 100 | 40 |
+| Old ruins | 100 | 55 |
+| Turquoise | 100 | 20 |
+| Holy hill | 85 | 20 |
+| Pigment, high rock | 70 | 20 |
+
+Using the plain mine's timing everywhere would cost a pigment mine about 15 to 20% of its value and a
+high rock 10 to 20%. Copper, marble and pitch give goods or war strength and don't move the moment at all.
+This ignores rivals and everything else an empire is doing.
+
 ## Is the advance decision real?
 
 Partly. Playing Builder with attacks off and changing only when it advances its Settlements (12 matches each):

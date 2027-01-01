@@ -9,6 +9,10 @@ export type BuildingId =
   | "austerity" | "festival" | "monument";
 export type CustomBar = "extraction" | "unity" | "luxury";
 export type CustomId = "fallow" | "wells" | "digging" | "guestright" | "bloodprice" | "sworn" | "granaries" | "simpletable" | "patronage";
+export type TraitId =
+  | "highrock" | "ruins" | "holyhill"
+  | "copper" | "salt" | "marble" | "pitch" | "pigment" | "turquoise"
+  | "cedar" | "clay" | "ford" | "pasture" | "spring" | "crossing" | "incense";
 export type HexKey = string; // "q,r"
 export type Goods = Record<Good, number>;
 
@@ -19,6 +23,10 @@ export interface Spot {
   /** Position along a canal; larger numbers are further downstream. */
   canal?: number;
   order?: number;
+  /** What is special about the land. Maps from before the land round lack it. */
+  traits?: TraitId[];
+  /** Hard ground: dear to found, poor to work. */
+  poor?: boolean;
 }
 export interface Hex { q: number; r: number; terrain: Terrain; spot?: Spot }
 export interface GameMap {
@@ -34,6 +42,10 @@ export interface Site {
   key: HexKey;
   name: string;
   type: SiteType;
+  traits?: TraitId[];
+  poor?: boolean;
+  /** Share of the incense bonus worn away for good. */
+  worn?: number;
   tier: Tier;
   /** Player index, or -1 for an independent City. */
   owner: number;

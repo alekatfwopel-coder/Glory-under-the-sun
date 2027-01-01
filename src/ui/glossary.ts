@@ -5,6 +5,7 @@ import type { Army, BuildingId, GameState, Site } from "../engine/types.ts";
 import { BAR, barWord, BUILDING, esc, n0, n1, pct, PERSONALITY, TIER, turns, TYPE, TYPE_RULE } from "./text.ts";
 import { num, troubleKey, working } from "./working.ts";
 import { CUSTOMS, barOf, held } from "../engine/customs.ts";
+import { ROUGH, TRAITS, landWords, traitName, traitTip } from "./land.ts";
 import { CUSTOM, customName } from "./customs.ts";
 
 /**
@@ -58,6 +59,9 @@ for (const [id, b] of Object.entries(BUILDING)) {
 
 for (const id of CUSTOMS) TERMS[`custom-${id}`] = { words: customName(id).replace(/^The /, "(?:[Tt]he )?"), title: customName(id), body: () => `${CUSTOM[id].text} ${CUSTOM[id].why}</p><p>A custom for ${barOf(id)[0].toUpperCase() + barOf(id).slice(1)}.` };
 
+for (const t of TRAITS) TERMS[`land-${t}`] = { words: `[${traitName(t)[0]}${traitName(t)[0].toLowerCase()}]${traitName(t).slice(1)}`, title: traitName(t), body: () => traitTip(t) };
+TERMS.rough = { words: "[Hh]ard ground|[Dd]ry wells?", title: "Hard ground", body: () => `A poor place, for when the good land is gone. ${ROUGH} You only see it once you have no ordinary place left in reach.` };
+
 const ME = 0;
 const line = (a: string, b: string) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
 const whose = (s: GameState, o: number) => (o < 0 ? "Free" : o === ME ? "Your" : `${esc(s.players[o].name)}`);
@@ -73,7 +77,7 @@ function siteTip(s: GameState, x: Site): Tip {
   const makes = x.wreck ? "It lies in ruins." : x.tier === "city" ? `Makes ${num(n1(R.cultureOf(s, x)), `calc:culture:${x.key}`)} Culture a turn for ${num(n1(R.billOf(s, x)), `calc:bill:${x.key}`)} gold.` : `Makes ${num(n1(R.siteOutputNow(s, x)), `calc:output:${x.key}`)} ${g} a turn.`;
   return {
     title: x.name,
-    body: `<p>${whose(s, x.owner)} ${TYPE[x.type]} ${TIER[x.tier]}. ${makes}</p>${line(BAR[x.tier], barWord(x))}${x.debt > 0 ? line("Inherited debt", n0(x.debt)) : ""}${x.trouble ? line("Trouble at 100%", num(turns(x.trouble), troubleKey(s, x))) : ""}${line("Defence", num(n1(R.defenceAt(s, x.key)), `calc:defence:${x.key}`))}${a ? `<p>Garrisoned by the ${esc(a.name)}.</p>` : "<p>No garrison.</p>"}`,
+    body: `<p>${whose(s, x.owner)} ${TYPE[x.type]} ${TIER[x.tier]}. ${makes}</p>${landWords(x) ? line("The land", landWords(x)) : ""}${line(BAR[x.tier], barWord(x))}${x.debt > 0 ? line("Inherited debt", n0(x.debt)) : ""}${x.trouble ? line("Trouble at 100%", num(turns(x.trouble), troubleKey(s, x))) : ""}${line("Defence", num(n1(R.defenceAt(s, x.key)), `calc:defence:${x.key}`))}${a ? `<p>Garrisoned by the ${esc(a.name)}.</p>` : "<p>No garrison.</p>"}`,
   };
 }
 function armyTip(s: GameState, a: Army): Tip {
@@ -91,7 +95,7 @@ export function lookUp(s: GameState | null, key: string): Tip | null {
   if (!s) return null;
   if (kind === "site") return s.sites[a] ? siteTip(s, s.sites[a]) : null;
   if (kind === "army") { const y = s.armies.find((z) => z.id === Number(a)); return y ? armyTip(s, y) : null; }
-  if (kind === "spot") { const p = s.map.hexes[a]?.spot; return p ? { title: `Unclaimed ${TYPE[p.type]}`, body: `<p>${TYPE_RULE[p.type]}</p>${line("To found here", num(`${R.foundingCost(s, ME)} materials`, "calc:found"))}` } : null; }
+  if (kind === "spot") { const p = s.map.hexes[a]?.spot; return p && !R.hidden(s, ME, a) ? { title: p.poor ? "Dry well" : `Unclaimed ${TYPE[p.type]}`, body: `<p>${p.poor ? `Hard ground. ${ROUGH}` : TYPE_RULE[p.type]}</p>${(p.traits ?? []).map((t) => `<p><b>${traitName(t)}.</b> ${traitTip(t)}</p>`).join("")}${line("To found here", num(`${R.foundingCost(s, ME, a)} materials`, `calc:found:${a}`))}` } : null; }
   if (kind === "people") {
     const p = s.players[Number(a)], mine = R.sitesOf(s, p.id), n = (t: Site["tier"]) => mine.filter((y) => y.tier === t).length, top = seat(s, p.id);
     return { title: esc(p.name), body: `<p>${p.id === ME ? "Your people." : `A rival. ${PERSONALITY[p.personality].name}: ${PERSONALITY[p.personality].text}`}${top ? ` Their greatest site is ${top.name}.` : " They hold no land."}</p>${line("Culture", num(n0(p.culture), `calc:total:${p.id}`))}${line("Settlements", String(n("settlement")))}${line("Communities", String(n("community")))}${line("Cities", String(n("city")))}${line("Armies", String(R.armiesOf(s, p.id).length))}${held(s, p.id).length ? `<p>They keep ${held(s, p.id).map(customName).join(", ")}.</p>` : ""}` };

@@ -3,9 +3,10 @@ import * as F from "../engine/formulas.ts";
 import { cityOutlook, compare, treasury, type Path } from "../engine/forecast.ts";
 import { distance } from "../engine/hex.ts";
 import * as R from "../engine/rules.ts";
-import type { Army, CustomId, GameState, Good, Site, Tier } from "../engine/types.ts";
+import type { Army, GameState, Good, Site, Tier, TraitId } from "../engine/types.ts";
 import { causes, habitsOf, mod, type Effect } from "../engine/effects.ts";
 import { because, becauseOf, causeRow, customName } from "./customs.ts";
+import { traitName } from "./land.ts";
 import { BAR, BUILDING, esc, GOOD, n0, n1, pct, signed, TIER, turns, TYPE } from "./text.ts";
 import type { Tip } from "./glossary.ts";
 
@@ -34,13 +35,13 @@ export const taken = (x: Site): Site => ({ ...x, owner: ME, bar: x.tier === "cit
 
 /** Opens the working of trouble, naming whatever makes it bite harder or softer there. */
 export const troubleKey = (s: GameState, x: Site) => `calc:trouble:${x.trouble}:${x.tier}:${x.unpaid ? 1 : 0}:${causes("trouble", x, habitsOf(s, x.owner)).map((c) => c.id).join("+")}`;
-const biting = (tier: string, ids: string) => ids.split("+").filter((id) => id in C.customs.list).flatMap((id) => (C.customs.list[id as CustomId].effects as readonly Effect[]).filter((e) => e.on === "trouble" && e.in.includes(tier as Tier)).map((e) => ({ id: id as CustomId, by: e.by, at: 1, times: 1 + e.by })));
+const biting = (tier: string, ids: string) => ids.split("+").flatMap((id) => { const d = { ...C.customs.list, ...C.land.traits } as Record<string, { effects: readonly Effect[] }>; return ((d[id]?.effects ?? []) as readonly Effect[]).filter((e) => e.on === "trouble" && e.in.includes(tier as Tier)).map((e) => ({ id: id as TraitId, by: e.by, at: 1, times: 1 + e.by })); });
 function outputTip(s: GameState, x: Site, title: string): Tip {
   const cut = R.pollutionCut(s, x.key), tr = F.troubleCut(x.trouble, x.unpaid, R.biteOf(s, x));
   const start = x.tier === "settlement"
     ? line("Any Settlement", n1(C.extraction.baseOutput)) + line(`Extraction at ${n0(x.bar)}`, num(times(F.extractionMultiplier(x.bar)), `calc:emult:${x.bar}`))
     : line("Any Community", n1(C.unity.communityOutput)) + built(x, "outputMult");
-  return { title, body: start + becauseOf(s, "output", x) + (cut > 0.005 ? line("Pollution", num(times(1 - cut), `calc:dirt:${x.key}`)) : "") + (tr ? line("Trouble", num(times(1 - tr), troubleKey(s, x))) : "") + total("A turn", `${n1(F.siteOutput(x, cut, habitsOf(s, x.owner)))} ${goodOf(x)}`) };
+  return { title, body: start + becauseOf(s, "output", x) + (x.poor ? line("Hard ground", times(C.hardGround.output)) : "") + (cut > 0.005 ? line("Pollution", num(times(1 - cut), `calc:dirt:${x.key}`)) : "") + (tr ? line("Trouble", num(times(1 - tr), troubleKey(s, x))) : "") + total("A turn", `${n1(F.siteOutput(x, cut, habitsOf(s, x.owner)))} ${goodOf(x)}`) };
 }
 /** What a debt of `v` loses in a turn at a site like this, floods aside. */
 function drains(s: GameState, x: Site, v: number, seep: number): number {
@@ -51,7 +52,7 @@ const starving = (s: GameState, x: Site) => (x.owner === ME ? R.ledger(s, ME).hu
 function cultureTip(s: GameState, x: Site, title: string): Tip {
   const cut = R.pollutionCut(s, x.key), full = R.cultureOf(s, x);
   if (x.wreck) return { title, body: p("It lies in ruins and makes nothing until the repairs are paid for.") };
-  return { title, body: line("Luxury", n1(x.bar)) + line("Culture for each Luxury", times(C.luxury.culturePerLuxury)) + built(x, "cultureMult") + becauseOf(s, "culture", x) + (cut > 0.005 ? line("Pollution", num(times(1 - cut), `calc:dirt:${x.key}`)) : "") + (starving(s, x) ? line("Going hungry", times(C.food.hungryCulture)) + total("This turn", n1(full * C.food.hungryCulture)) + line("If it were fed", n1(full)) : total("A turn, if it is paid and fed", n1(full))) };
+  return { title, body: line("Luxury", n1(x.bar)) + line("Culture for each Luxury", times(C.luxury.culturePerLuxury)) + built(x, "cultureMult") + becauseOf(s, "culture", x) + (cut > 0.005 ? line("Pollution", num(times(1 - cut), `calc:dirt:${x.key}`)) : "") + (F.pilgrims(x, habitsOf(s, x.owner)) > 0 ? line(`Holy hill, ${n1(F.loosened(x, habitsOf(s, x.owner)))} old Unity let go`, signed(F.pilgrims(x, habitsOf(s, x.owner)), n1)) : "") + (starving(s, x) ? line("Going hungry", times(C.food.hungryCulture)) + total("This turn", n1(full * C.food.hungryCulture)) + line("If it were fed", n1(full)) : total("A turn, if it is paid and fed", n1(full))) };
 }
 const billTip = (l: number, title: string, x?: Site, s?: GameState): Tip => ({
   title, body: line("Luxury", n1(l)) + line(`Luxury + ${C.luxury.costOffset}`, `× ${n1(l + C.luxury.costOffset)}`) + line("Divided by", `÷ ${C.luxury.costDivisor}`) + (s && x ? becauseOf(s, "bill", x) : "") + total("Gold a turn", n1(s && x ? R.billOf(s, x) : F.luxuryBill(l)))
@@ -73,7 +74,7 @@ function plunder(lux: number, unity: number, kind: "sack" | "occupy", paid: bool
 // ---------- the advance table ----------
 const PATHS: Record<string, string> = {
   inherit: "What it will inherit", clear: "When the debt is gone", army: "When its first army can form", gate: "When it could become a City",
-  goods: "What it makes meanwhile", trouble: "What trouble will cost", grain: "Grain to come", culture: "Culture to come", bill: "Gold to come",
+  goods: "What it makes meanwhile", side: "What the land adds", trouble: "What trouble will cost", grain: "Grain to come", culture: "Culture to come", bill: "Gold to come",
 };
 function pathTip(s: GameState, key: string, late: boolean, row: string, window: number): Tip | null {
   const x = s.sites[key], c = x && compare(s, key);
@@ -97,6 +98,10 @@ function pathTip(s: GameState, key: string, late: boolean, row: string, window: 
       const out = a.outputs.slice(0, C.forecast.outputWindow), before = out.slice(0, at), after = out.slice(at), to = x.tier === "settlement" ? "Community" : "City";
       return { title, body: (before.length ? line(`${turns(before.length)} as a ${TIER[x.tier]}`, n0(sum(before))) : "") + (after.length ? line(`${turns(after.length)} as a ${to}${to === "City" ? "" : `, ${n1(after[0])} each`}`, n0(sum(after))) : "") + total(`${GOOD[g]} by turn ${s.turn + out.length}`, n0(sum(out))) + p(`${to === "City" ? "A City makes no goods." : "A Community's output is flat."} ${steps}`) };
     }
+    case "side": {
+      const v = a.sides.slice(0, C.forecast.outputWindow), end = v.length - 1;
+      return { title, body: spread(0, end).map((t) => line(on(t), n1(v[t]))).join("") + total(`All ${turns(v.length)} added up`, n0(sum(v))) + p(`It grows with the site's bar, and starts again from nothing when the site advances. ${steps}`) };
+    }
     case "trouble": return { title, body: line("Turns spent at 100%", String(a.bars.slice(0, Math.min(at, C.forecast.outputWindow)).filter((b) => b >= 100).length)) + total("Materials", n0(a.troubleCost)) + p(`Each turn there costs ${C.threshold.costPerTurn} more than the last.`) };
     default: {
       const v = (row === "culture" ? a.cultures : row === "grain" ? a.meals : a.bills).slice(0, window), lastT = v.length - 1;
@@ -108,7 +113,7 @@ function pathTip(s: GameState, key: string, late: boolean, row: string, window: 
 
 function armyCalc(s: GameState, what: string, a: Army): Tip {
   const home = s.sites[a.home], at = s.sites[a.hex], wear = R.attrition(s, a);
-  if (what === "strength") return { title: `Strength of the ${esc(a.name)}`, body: line("Any army", n1(C.army.baseStrength)) + line(`Health at ${pct(a.health)}`, times(a.health)) + line(`Unity at ${n0(a.unity)}%`, num(times(F.armyMultiplier(a.unity)), `calc:umult:${a.unity}`)) + (home.buildings.includes("barracks") ? line(`Barracks in ${home.name}`, times(C.slots.buildings.barracks.strengthMult)) : "") + total("Strength", n1(R.strengthOf(s, a))) };
+  if (what === "strength") return { title: `Strength of the ${esc(a.name)}`, body: line("Any army", n1(C.army.baseStrength)) + line(`Health at ${pct(a.health)}`, times(a.health)) + line(`Unity at ${n0(a.unity)}%`, num(times(F.armyMultiplier(a.unity)), `calc:umult:${a.unity}`)) + (home.buildings.includes("barracks") ? line(`Barracks in ${home.name}`, times(C.slots.buildings.barracks.strengthMult)) : "") + becauseOf(s, "cityArmy", home) + total("Strength", n1(R.strengthOf(s, a))) };
   if (what === "pay") return home.tier === "city" ? cityPay(home) : { title: "What it eats", body: total("Grain a turn", n1(C.army.grainUpkeep)) + p("Every Community's army eats the same, wherever it is. It eats after the Communities and before the Cities.") };
   if (what === "wear") return { title: "Lost on the road", body: line(`${distance(a.hex, a.home)} hexes from ${home.name}, ${share(C.army.attritionPerHex)} each`, share(distance(a.hex, a.home) * C.army.attritionPerHex)) + line(`Eased by Unity at ${n0(a.unity)}`, times(Math.max(0, 1 - a.unity / C.army.tirelessUnity))) + becauseOf(s, "tiring", home) + total("Health lost a turn", share(wear)) + p(`At ${C.army.tirelessUnity} Unity they lose nothing. The more united they are, the longer they will put up with being away from home.`) };
   if (what === "health") {
@@ -119,14 +124,14 @@ function armyCalc(s: GameState, what: string, a: Army): Tip {
     return { title: "Health", body: line("Now", pct(a.health)) + (feud ? line("Feuds at home", `−${pct(feud)}`) : "") + (hungry ? line("Hunger", `−${pct(C.army.unfedDamage)}`) : "") + (wear > 0.0005 ? line("Far from home", num(`−${share(wear)}`, `calc:wear:${a.id}`)) : "") + (heal > 0.0005 ? line("Healing at home", `+${pct(heal)}`) : "") + total("Next turn", pct(Math.max(0, h))) + p("Strength falls in step with health.") };
   }
   const city = at?.owner === a.owner && at.tier === "city";
-  const then = city ? F.drain(a.unity) : a.hex === a.home && home.tier === "community" && a.unity < home.bar ? Math.min(home.bar, a.unity + C.army.unityPerTurnAtHome) : a.unity;
-  return { title: "The army's Unity", body: line("Now", n1(a.unity)) + (then === a.unity ? "" : line(city ? "Lost to city life" : `Recovered in ${home.name}`, signed(then - a.unity, n1))) + total("Next turn", n1(then)) + p(home.tier === "community" ? `At home it regains up to ${C.army.unityPerTurnAtHome} a turn, but never more than ${home.name} has itself, which is ${n0(home.bar)}%.` : `Its home is a City now, and Cities have no Unity to give.`) };
+  const then = city ? R.cityLife(at, a.unity) : a.hex === a.home && home.tier === "community" && a.unity < home.bar ? Math.min(home.bar, a.unity + C.army.unityPerTurnAtHome) : a.unity;
+  return { title: "The army's Unity", body: line("Now", n1(a.unity)) + (then === a.unity ? "" : line(city ? "Lost to city life" : `Recovered in ${home.name}`, signed(then - a.unity, n1))) + (city ? because("garrisonDrain", at, []) : "") + total("Next turn", n1(then)) + p(home.tier === "community" ? `At home it regains up to ${C.army.unityPerTurnAtHome} a turn, but never more than ${home.name} has itself, which is ${n0(home.bar)}%.` : `Its home is a City now, and Cities have no Unity to give.`) };
 }
 const cityPay = (x: Site): Tip => ({ title: "Pay for a City's army", body: line("Any City", n1(C.army.cityPayBase)) + line(`Luxury of ${n1(x.bar)}, at ${C.army.cityPayPerLuxury} each`, signed(C.army.cityPayPerLuxury * x.bar, n1)) + total("Gold a turn", n1(C.army.cityPayBase + C.army.cityPayPerLuxury * x.bar)) + p("City people expect to be paid, and paid better as the City grows richer.") });
 
 /** How much of its fouling one site passes on to another, and the customs that ease it. */
-const soft = (s: GameState, x: Site | undefined, from: string) => { const q = s.sites[from]; return x && q.owner >= 0 && q.owner === x.owner ? mod("foul", q, habitsOf(s, q.owner), R.extractionIn(q) / 100) : 1; };
-const names = (s: GameState, from: string) => causes("foul", s.sites[from], habitsOf(s, s.sites[from].owner)).map((c) => customName(c.id)).join(" and ");
+const soft = (s: GameState, x: Site | undefined, from: string) => { const q = s.sites[from]; return x && q.owner >= 0 && q.owner === x.owner ? R.easing(s, q) : 1; };
+const names = (s: GameState, from: string) => causes("foul", { ...s.sites[from], traits: [] }, habitsOf(s, s.sites[from].owner)).map((c) => customName(c.id as "wells")).join(" and ");
 
 function battleCalc(s: GameState, what: string, a: Army, to: string, choice: string): Tip | null {
   const x = s.sites[to], atk = R.strengthOf(s, a), def = R.defenceAt(s, to), L = C.combat.luck;
@@ -135,8 +140,8 @@ function battleCalc(s: GameState, what: string, a: Army, to: string, choice: str
     return { title: "Your chance to win", body: line(`You, ${n1(atk)} give or take ${pct(L)}`, `${n1(lo)} to ${n1(atk * (1 + L))}`) + line(`Them, ${n1(def)} give or take ${pct(L)}`, `${n1(def * (1 - L))} to ${n1(hi)}`) + total("You come out higher", pct(R.winChance(atk, def))) + p(lo > hi ? "Even your worst day beats their best." : atk * (1 + L) < def * (1 - L) ? "Even your best day can't match their worst." : "Each side's luck is drawn separately, and any result in its range is equally likely. This is how often yours is the higher.") };
   }
   if (what === "keep") {
-    const r = Math.min(1, def / atk), loss = R.battleLoss(def, atk);
-    return { title: "What winning costs you", body: line(`Their strength against yours, ${n1(def)} ÷ ${n1(atk)}`, n2(r)) + line(`To the power ${C.combat.lossExponent}`, n2(Math.pow(r, C.combat.lossExponent))) + line("Health lost in an even fight", `× ${pct(C.combat.lossScale)}`) + line("Health lost here", `−${pct(loss)}`) + total(`From ${pct(a.health)} now`, pct(a.health * (1 - loss))) + p("An easy win costs little. The closer the fight, the more of your men fall. Luck shifts it a little either way.") };
+    const r = Math.min(1, def / atk), loss = R.battleLoss(def, atk, x ? mod("attackerLoss", x, []) : 1);
+    return { title: "What winning costs you", body: line(`Their strength against yours, ${n1(def)} ÷ ${n1(atk)}`, n2(r)) + line(`To the power ${C.combat.lossExponent}`, n2(Math.pow(r, C.combat.lossExponent))) + line("Health lost in an even fight", `× ${pct(C.combat.lossScale)}`) + (x ? because("attackerLoss", x, []) : "") + line("Health lost here", `−${pct(loss)}`) + total(`From ${pct(a.health)} now`, pct(a.health * (1 - loss))) + p("An easy win costs little. The closer the fight, the more of your men fall. Luck shifts it a little either way.") };
   }
   if (!x || (choice !== "occupy" && choice !== "sack")) return null;
   const o = R.outcome(x, a.unity, choice, a.owner), lost = a.unity - o.armyUnity;
@@ -166,13 +171,13 @@ export function working(s: GameState, what: string, args: string[]): Tip | null 
       const n = R.turnsToFlood(s.turn), f = C.flood;
       return { title: "The next flood", body: line(`Every ${f.period} turns, next at the end of`, `turn ${s.turn + n}`) + (n ? line("From now", turns(n)) : "") + f.strengths.map((q, i) => line(["Low", "Ordinary", "High"][i] ?? "", `−${q}, ${pct(f.chances[i])} chance`)).join("") + p("The same flood reaches every floodplain.") };
     }
-    case "found": { const k = R.sitesOf(s, ME).length; return { title: "Price of a new Settlement", body: line("To start with", n0(C.founding.baseCost)) + line(`${k} sites you own, ${C.founding.costPerOwnedSite} each`, `+${n0(C.founding.costPerOwnedSite * k)}`) + total("Materials", n0(R.foundingCost(s, ME))) }; }
-    case "ruin": return { title: "Repairing a sacked City", body: line("Turns of repairs", String(K.repairTurns)) + line("Materials each", `× ${K.repairCost}`) + total("Materials in all", n0(K.repairTurns * K.repairCost)) + (v ? line("Still to go", turns(v)) : "") + p("A turn when its owner can't pay doesn't count. Afterwards its Luxury starts again from zero.") };
+    case "found": { const k = R.sitesOf(s, ME).length; const poor = !!s.map.hexes[arg]?.spot?.poor; return { title: "Price of a new Settlement", body: line("To start with", n0(C.founding.baseCost)) + line(`${k} sites you own, ${C.founding.costPerOwnedSite} each`, `+${n0(C.founding.costPerOwnedSite * k)}`) + (poor ? line("Hard ground", times(C.hardGround.costMult)) : "") + total("Materials", n0(R.foundingCost(s, ME, poor ? arg : undefined))) }; }
+    case "ruin": return { title: "Repairing a sacked City", body: line("Turns of repairs", String(K.repairTurns)) + line("Materials each", `× ${K.repairCost}`) + (s.sites[b] ? because("repairCost", s.sites[b], []) : "") + total("Materials in all", n0(K.repairTurns * (s.sites[b] ? R.repairCost(s.sites[b]) : K.repairCost))) + (v ? line("Still to go", turns(v)) : "") + p("A turn when its owner can't pay doesn't count. Afterwards its Luxury starts again from zero.") };
 
     // ----- a site -----
     case "output": return x && x.tier !== "city" ? outputTip(s, x, `What ${x.name} makes`) : null;
     case "outputafter": return x && x.tier !== "city" ? outputTip(s, taken(x), `What ${x.name} would make for you`) : null;
-    case "first": { const h = s.map.hexes[arg]?.spot; if (!h) return null; const e = Number(b), cut = c ? 0 : R.pollutionCut(s, arg); return { title: `Output at ${e} Extraction`, body: line("Any Settlement", n1(C.extraction.baseOutput)) + line(`Extraction at ${e}`, num(times(F.extractionMultiplier(e)), `calc:emult:${e}`)) + because("output", R.seedling(s, ME, arg, e), habitsOf(s, ME)) + (cut > 0.005 ? line("Pollution", num(times(1 - cut), `calc:dirt:${arg}`)) : "") + total("A turn", `${n1(R.prospect(s, ME, arg, e, !!c))} ${C.siteTypes[h.type].good}`) }; }
+    case "first": { const h = s.map.hexes[arg]?.spot; if (!h) return null; const e = Number(b), cut = c ? 0 : R.pollutionCut(s, arg); return { title: `Output at ${e} Extraction`, body: line("Any Settlement", n1(C.extraction.baseOutput)) + line(`Extraction at ${e}`, num(times(F.extractionMultiplier(e)), `calc:emult:${e}`)) + because("output", R.seedling(s, ME, arg, e), habitsOf(s, ME)) + (h.poor ? line("Hard ground", times(C.hardGround.output)) : "") + (cut > 0.005 ? line("Pollution", num(times(1 - cut), `calc:dirt:${arg}`)) : "") + total("A turn", `${n1(R.prospect(s, ME, arg, e, !!c))} ${C.siteTypes[h.type].good}`) }; }
     case "side": return x ? { title: "Side works", body: line(`What ${x.name} makes`, num(n1(R.siteOutputNow(s, x)), `calc:output:${x.key}`)) + line("Share made again", `× ${pct(C.slots.buildings.sideworks.sideShare)}`) + total(GOOD[C.siteTypes[x.type].sideGood], n1(R.siteOutputNow(s, x) * C.slots.buildings.sideworks.sideShare)) } : null;
     case "growth": {
       if (!x) return null;
@@ -191,18 +196,36 @@ export function working(s: GameState, what: string, args: string[]): Tip | null 
       return { title: `${x.name}, turn by turn`, body: [...new Set([0, 1, 2, 3].map((i) => Math.round(((n - 1) * i) / 3)))].map((t) => line(`Turn ${s.turn + t}`, `${n1(o.cultures[t])} for ${n1(o.bills[t])} gold`)).join("") + total(`All ${turns(n)}`, `${n0(add(o.cultures))} for ${n0(add(o.bills))} gold`) + p("If its Luxury goes on growing as it does now and every bill is paid.") };
     }
     case "defence": { if (!x) return null; const a = R.armyAt(s, x.key); return { title: `Defence of ${x.name}`, body: line("Walls", num(n1(R.siteDefence(x)), `calc:walls:${x.key}`)) + line(a ? `Garrison, the ${esc(a.name)}` : "Garrison", a ? num(n1(R.strengthOf(s, a)), `calc:strength:${a.id}`) : "none") + total("Together", n1(R.defenceAt(s, x.key))) }; }
-    case "walls": return x ? { title: `The walls of ${x.name}`, body: line(`Any ${TIER[x.tier]}`, n1(SD[x.tier])) + (x.tier === "community" ? line(`Its people's Unity, ${n0(x.bar)}%`, num(times(F.armyMultiplier(x.bar)), `calc:umult:${x.bar}`)) : x.wreck ? line("In ruins", times(R.siteDefence(x) / SD[x.tier])) : "") + total("Strength", n1(R.siteDefence(x))) } : null;
+    case "walls": return x ? { title: `The walls of ${x.name}`, body: line(`Any ${TIER[x.tier]}`, n1(SD[x.tier])) + because("defence", x, []) + (x.tier === "community" ? line(`Its people's Unity, ${n0(x.bar)}%`, num(times(F.armyMultiplier(x.bar)), `calc:umult:${x.bar}`)) : x.wreck ? line("In ruins", times(0.5)) : "") + total("Strength", n1(R.siteDefence(x))) } : null;
     case "dirt": {
       if (!s.map.hexes[arg]?.spot) return null;
       const src = R.pollutionSources(s, arg), all = src.reduce((t, q) => t + q.cut, 0), cut = R.pollutionCut(s, arg);
-      return { title: "Lost to pollution", body: src.map((q) => { const e = R.extractionIn(s.sites[q.from]); return line(q.via === "aquifer" ? `${s.sites[q.from].name}, ${n0(e)} at ${share(C.aquifer.cityCultureCutPerPoint)} each` : `${s.sites[q.from].name}, ${n0(e - C.pollution.threshold)} above ${C.pollution.threshold} at ${pct(C.pollution.cutPerPoint)} each${soft(s, x, q.from) < 0.995 ? `, eased to ${pct(soft(s, x, q.from))} by ${names(s, q.from)}` : ""}`, share(q.cut)); }).join("") + (all > cut + 1e-9 ? line("The most it can lose", pct(C.pollution.maxCut)) : "") + total("Lost", pct(cut)) };
+      return { title: "Lost to pollution", body: src.map((q) => { const e = R.extractionIn(s.sites[q.from]); return line(q.via === "aquifer" ? `${s.sites[q.from].name}, ${n0(e)} at ${share(C.aquifer.cityCultureCutPerPoint)} each` : `${s.sites[q.from].name}, ${n0(e - F.foulsFrom(s.sites[q.from]))} above ${n0(F.foulsFrom(s.sites[q.from]))} at ${pct(C.pollution.cutPerPoint * mod("foul", s.sites[q.from], []))} each${soft(s, x, q.from) < 0.995 ? `, eased to ${pct(soft(s, x, q.from))} by ${names(s, q.from)}` : ""}`, share(q.cut)); }).join("") + (all > cut + 1e-9 ? line("The most it can lose", pct(C.pollution.maxCut)) : "") + total("Lost", pct(cut)) };
     }
-    case "harm": { if (!x) return null; const e = R.extractionIn(x), over = e - C.pollution.threshold; return { title: "What it does to its neighbours", body: line(`Extraction in the ground`, n1(e)) + line(`Above ${C.pollution.threshold}`, n1(over)) + line("For each point", `× ${pct(C.pollution.cutPerPoint)}`) + total("Each neighbour loses", pct(over * C.pollution.cutPerPoint)) + because("foul", x, habitsOf(s, x.owner), e / 100) + (causes("foul", x, habitsOf(s, x.owner), e / 100).length ? total("Each neighbour of its own people loses", pct(over * C.pollution.cutPerPoint * mod("foul", x, habitsOf(s, x.owner), e / 100))) : "") }; }
+    case "harm": { if (!x) return null; const e = R.extractionIn(x), over = e - F.foulsFrom(x), per = C.pollution.cutPerPoint * mod("foul", x, []), ease = R.easing(s, x); return { title: "What it does to its neighbours", body: line(`Extraction in the ground`, n1(e)) + line(`Above ${n0(F.foulsFrom(x))}`, n1(over)) + line("For each point", `× ${pct(per)}`) + total("Each neighbour loses", pct(over * per)) + (ease < 1 ? because("foul", { ...x, traits: [] }, habitsOf(s, x.owner), e / 100) + total("Each neighbour of its own people loses", pct(over * per * ease)) : "") }; }
     case "seep": {
       const a = s.map.hexes[arg]?.spot?.aquifer;
       if (a === undefined) return null;
       return { title: "Seeping from the aquifer", body: Object.values(s.sites).filter((y) => y.key !== arg && s.map.hexes[y.key].spot!.aquifer === a && R.extractionIn(y) > 0).map((y) => line(`${y.name}, ${n0(R.extractionIn(y))} at ${share(C.aquifer.seepPerPoint)}`, `+${n1(R.extractionIn(y) * C.aquifer.seepPerPoint)}`)).join("") + total("Extraction a turn", `+${n1(R.seepInto(s, arg))}`) };
     }
+    case "vein": {
+      if (!x) return null;
+      const c = causes(b === "gold" ? "sideGold" : "sideMaterials", x, [])[0];
+      if (!c) return null;
+      return { title: traitName(c.id as TraitId), body: line(`What ${x.name} makes`, num(n1(R.siteOutputNow(s, x)), `calc:output:${x.key}`)) + line("Share made again, at most", `× ${pct(c.by)}`) + line(`Grown with its bar, ${n0(x.bar)}%`, `× ${n2(c.at)}`) + total(GOOD[b as Good], n1(R.siteOutputNow(s, x) * c.by * c.at)) };
+    }
+    case "crossing": {
+      const c = x && causes("crossing", x, [])[0];
+      if (!x || !c) return null;
+      const ys = R.tradingWith(s, x), raw = c.by * c.at * ys.length, cap = R.crossingCap(x);
+      return { title: "Caravan trade", body: line(`Other sites of its people within ${C.land.crossingRange} hexes`, String(ys.length)) + line("Gold for each, at most", `× ${c.by}`) + line(`Grown with its bar, ${n1(x.bar)}`, `× ${n2(c.at)}`) + (raw > cap ? line("The most it can bring", n1(cap)) : "") + total("Gold a turn", n1(Math.min(cap, raw))) + (ys.length ? p(`It trades with ${ys.map((y) => y.name).join(", ")}.`) : "") };
+    }
+    case "build": {
+      if (!x || !(b in C.slots.buildings)) return null;
+      const d = C.slots.buildings[b as "monument"];
+      return { title: `Price of ${BUILDING[b as "monument"].name}`, body: line("Anywhere else", n0(d.cost)) + because("buildCost", x, []) + (b === "monument" ? because("monumentCost", x, []) : "") + total(GOOD[d.good], n0(R.buildCost(x, b as "monument"))) };
+    }
+    case "glory": return x ? { title: "What a great monument gives here", body: line("Anywhere else", n0(C.slots.buildings.monument.cultureLump)) + because("monumentCulture", x, []) + total("Culture at once", n1(R.monumentCulture(x))) + p("It counts once, when it is built, so build it once the land's gift is full grown.") } : null;
     case "cityarmy": return x ? cityPay(x) : null;
     case "loot": return x?.tier === "city" ? { title: "Culture for sacking it", body: plunder(x.bar * K.sackLuxuryLoss, 0, "sack", x.secededFrom !== ME || K.formerOwnerPayout) + p(`An army adds a little more: ${n1(K.culturePerUnity * K.sackPayout * 10)} for every 10 Unity it spends.`) } : null;
     case "fall": return x?.tier === "city" ? { title: "Luxury lost in the fighting", body: line("Luxury now", n1(x.bar)) + line(`Destroyed, ${pct(K.occupyLuxuryLoss)}`, `−${n1(x.bar * K.occupyLuxuryLoss)}`) + total("Luxury you take over", n1(taken(x).bar)) + p("Less Culture a turn than it made before, and a smaller bill.") } : null;
@@ -291,8 +314,9 @@ export function lineKey(s: GameState, l: R.Line, sign: 1 | -1): string {
   if (sign < 0 && l.label.endsWith(" people")) return `calc:meal:${l.hex}`;
   if (sign < 0 && a) return `calc:pay:${a.id}`;
   if (!x) return "";
+  if (l.land) return l.label.endsWith(" caravans") ? `calc:crossing:${x.key}` : `calc:vein:${x.key}:${l.good}`;
   if (sign > 0) return `calc:${l.label.endsWith(" side works") ? "side" : "output"}:${x.key}`;
-  if (l.label.endsWith(" rebuilding")) return "calc:ruin";
+  if (l.label.endsWith(" rebuilding")) return `calc:ruin:${x.wreck}:${x.key}`;
   if (x.tier === "city") return `calc:${l.label.endsWith("(defunded)") ? "defunded" : "bill"}:${x.key}`;
   return troubleKey(s, x);
 }

@@ -1,6 +1,6 @@
 import { CONFIG as C } from "../config.ts";
 import { adopt, whyNoCustom } from "./customs.ts";
-import { causes, habitsOf } from "./effects.ts";
+import { causes, habitsOf, mod } from "./effects.ts";
 import * as F from "./formulas.ts";
 import { distance } from "./hex.ts";
 import { generateMap } from "./map.ts";
@@ -32,9 +32,9 @@ export function newGame({ seed, players }: Setup): GameState {
 }
 
 function addSite(s: GameState, k: HexKey, owner: number): Site {
-  const used = new Set(Object.values(s.sites).map((x) => x.name));
+  const used = new Set(Object.values(s.sites).map((x) => x.name)), { type, traits, poor } = s.map.hexes[k].spot!;
   return (s.sites[k] = {
-    key: k, name: placeName(s, used), type: s.map.hexes[k].spot!.type, tier: "settlement", owner,
+    key: k, name: placeName(s, used), type, ...(traits ? { traits: [...traits] } : {}), ...(poor ? { poor } : {}), tier: "settlement", owner,
     bar: 0, debt: 0, trouble: 0, unpaid: false, buildings: [], defunded: false, cooldown: 0, lastPay: null, wreck: 0, secededFrom: null,
   });
 }
@@ -57,12 +57,12 @@ export function whyNot(s: GameState, p: number, a: Action): string | null {
       return null;
     }
     case "found": {
-      if (!s.map.hexes[a.site]?.spot) return "Nothing to work here.";
+      if (!s.map.hexes[a.site]?.spot || R.hidden(s, p, a.site)) return "Nothing to work here.";
       if (s.sites[a.site]) return "Already settled.";
       if (!R.inFoundingRange(s, p, a.site)) return `Must be within ${C.founding.range} hexes of one of your sites.`;
       const g = R.armyAt(s, a.site);
       if (g && g.owner !== p) return "An enemy army is camped here.";
-      if (goods.materials < R.foundingCost(s, p)) return `Costs ${R.foundingCost(s, p)} materials.`;
+      if (goods.materials < R.foundingCost(s, p, a.site)) return `Costs ${R.foundingCost(s, p, a.site)} materials.`;
       return null;
     }
     case "build": {
@@ -73,7 +73,7 @@ export function whyNot(s: GameState, p: number, a: Action): string | null {
       if (x.wreck) return "In ruins.";
       if (x.buildings.length >= C.slots.unlockAt[x.tier].length) return "Both slots are used.";
       if (x.buildings.length >= R.slotsOpen(x)) return `Next slot opens at ${C.slots.unlockAt[x.tier][x.buildings.length]}.`;
-      if (goods[b.good] < b.cost) return `Costs ${b.cost} ${b.good}.`;
+      if (goods[b.good] + 1e-9 < R.buildCost(x, a.building)) return `Costs ${Math.ceil(R.buildCost(x, a.building) - 1e-9)} ${b.good}.`;
       return null;
     }
     case "defund": {
@@ -134,16 +134,16 @@ export function act(prev: GameState, p: number, a: Action): GameState {
       break;
     }
     case "found": {
-      me.goods.materials -= R.foundingCost(s, p);
+      me.goods.materials -= R.foundingCost(s, p, a.site);
       const x = addSite(s, a.site, p);
       say(s, "found", [p], `${me.name} founded ${x.name}.`, x.key);
       break;
     }
     case "build": {
       const x = s.sites[a.site], b = C.slots.buildings[a.building];
-      me.goods[b.good] -= b.cost;
+      me.goods[b.good] = Math.max(0, me.goods[b.good] - R.buildCost(x, a.building));
       x.buildings.push(a.building);
-      if ("cultureLump" in b) me.culture += b.cultureLump;
+      if ("cultureLump" in b) me.culture += R.monumentCulture(x);
       break;
     }
     case "defund": {
@@ -205,7 +205,7 @@ function attack(s: GameState, army: Army, to: HexKey, choice: "occupy" | "sack")
     say(s, "battle", [p, victim], `The ${army.name} of ${me.name} broke against ${them} at ${place}.`, to);
     return;
   }
-  army.health *= 1 - R.battleLoss(def, atk);
+  army.health *= 1 - R.battleLoss(def, atk, site ? mod("attackerLoss", site, []) : 1);
   if (foe) s.armies = s.armies.filter((x) => x !== foe);
   if (!site) {
     army.hex = to;
@@ -345,7 +345,7 @@ export function resolveTurn(prev: GameState): GameState {
     const at = s.sites[a.hex], home = s.sites[a.home];
     a.health -= R.attrition(s, a);
     if (a.hex === a.home && !books[a.owner]!.unfedArmies.includes(a.id)) a.health = Math.min(1, a.health + C.army.healPerTurn);
-    if (at?.owner === a.owner && at.tier === "city") a.unity = F.drain(a.unity);
+    if (at?.owner === a.owner && at.tier === "city") a.unity = R.cityLife(at, a.unity);
     else if (a.hex === a.home && home.tier === "community" && a.unity < home.bar) a.unity = Math.min(home.bar, a.unity + C.army.unityPerTurnAtHome);
     a.moves = C.army.moves;
   }

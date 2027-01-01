@@ -139,7 +139,7 @@ describe("the land", () => {
     const pair = Object.keys(s.map.hexes).filter((k) => s.map.hexes[k].spot?.type === "mine");
     const a = pair[0], b = pair.find((k) => distance(a, k) === 1)!;
     const at = (bar: number) => edit(s, (c) => {
-      const t = first(c);
+      const t = { ...first(c), traits: [] };
       c.sites = { [a]: { ...t, key: a, type: "mine", bar }, [b]: { ...t, key: b, type: "mine", bar: 0 } };
     });
     expect(R.pollutionCut(at(80), b)).toBe(0);
@@ -147,7 +147,7 @@ describe("the land", () => {
   });
   it("canals pollute downstream only", () => {
     const s = start(), ks = s.map.canals[0].slice(1);
-    const c = edit(s, (c) => { const t = first(c); c.sites = Object.fromEntries(ks.map((k, i) => [k, { ...t, key: k, type: "canal", bar: i === 1 ? 100 : 0 }])); });
+    const c = edit(s, (c) => { const t = { ...first(c), traits: [] }; c.sites = Object.fromEntries(ks.map((k, i) => [k, { ...t, key: k, type: "canal", bar: i === 1 ? 100 : 0 }])); });
     expect(ks.map((k) => R.pollutionCut(c, k))).toEqual([0, 0, 0.4]);
   });
   it("every player gets the same land", () => {
@@ -264,7 +264,7 @@ describe("food", () => {
 });
 
 describe("customs", () => {
-  const site = (tier: Site["tier"]): Site => ({ ...first(start()), tier, bar: 0 });
+  const site = (tier: Site["tier"]): Site => ({ ...first(start()), tier, bar: 0, traits: [] });
   const rich = (ideas: number) => { const s = newGame({ seed: 4242, players: [{ human: true, personality: "balanced" }, { human: false, personality: "builder" }] }); s.players[0].ideas = ideas; return s; };
   it("cost 5, 15 and 30, one for each bar, and 10 to swap", () => {
     let s = rich(60);
@@ -299,5 +299,58 @@ describe("customs", () => {
     expect(foul(t)).toBeCloseTo(0.24);
     t.sites["3,2"].owner = 1;
     expect(foul(t)).toBeCloseTo(0.4);
+  });
+});
+
+describe("the land", () => {
+  const on = (type: Site["type"], tier: Site["tier"], bar: number, ...traits: NonNullable<Site["traits"]>): Site => ({ ...first(start()), type, tier, bar, debt: 0, traits });
+  it("every player's land is the same: a vein in each mine, five other traits, two hidden spots", () => {
+    for (const n of [2, 3]) for (let seed = 1; seed < 30; seed++) {
+      const s = start(seed, n), spots = Object.values(s.map.hexes).flatMap((h) => h.spot ?? []), mines = spots.filter((x) => x.type === "mine" && !x.poor);
+      expect(spots.filter((x) => x.poor).length).toBe(2 * n);
+      expect(mines.length).toBe(5 * n);
+      for (const m of mines) expect(m.traits!.filter((t) => (C.land.traits[t].found as readonly string[]).length === 1).length).toBe(1);
+      expect(spots.filter((x) => x.type !== "mine" && x.traits).length).toBe(5 * n);
+      for (const x of spots) for (const t of x.traits ?? []) expect(C.land.traits[t].found).toContain(x.type);
+      for (let i = 0; i < 3; i++) expect(new Set(s.map.starts.map((k) => JSON.stringify(s.map.hexes[k[i]].spot!.traits))).size).toBe(1);
+    }
+  });
+  it("traits do what the page says, and grow with the bar", () => {
+    expect(F.growthOf(on("mine", "settlement", 0, "highrock"))).toBe(3);
+    expect(F.growthOf(on("mine", "settlement", 0, "turquoise"))).toBe(5);
+    expect(F.growthOf(on("mine", "community", 0, "ruins"))).toBe(2.5);
+    expect(R.siteDefence(on("mine", "city", 50, "highrock"))).toBe(30);
+    expect(R.siteDefence(on("mine", "city", 25, "highrock"))).toBe(22.5);
+    expect(F.siteOutput(on("mine", "settlement", 100, "marble"), 0, [])).toBeCloseTo(32.5);
+    expect(F.siteOutput(on("mine", "settlement", 0, "marble"), 0, [])).toBeCloseTo(10);
+    expect(F.cityCulture(on("mine", "city", 50, "turquoise"), 0, [])).toBeCloseTo(6.5);
+    expect(F.foulsFrom(on("mine", "settlement", 70, "pigment"))).toBe(60);
+    expect(R.buildCost(on("mine", "city", 50, "marble"), "monument")).toBeCloseTo(120);
+    expect(R.monumentCulture(on("mine", "city", 50, "ruins"))).toBeCloseTo(18);
+    expect(R.landYield(start(), on("mine", "settlement", 100, "copper"), 25)[0].amount).toBeCloseTo(5);
+    const hill = { ...on("mine", "city", 0, "holyhill"), debt: 100 }, after = F.stepBars(hill, { seep: 0, flood: 0 });
+    expect(after.debt).toBeCloseTo(96.8); expect(F.cityCulture(hill, 0, [])).toBeCloseTo(0.32);
+  });
+  it("incense loses its bonus for good above 60", () => {
+    let x = on("oasis", "settlement", 62, "incense");
+    for (let i = 0; i < 4; i++) x = F.stepBars(x, { seep: 0, flood: 0 });
+    expect(x.worn).toBeCloseTo(0.2);
+    expect(F.siteOutput({ ...x, bar: 100 }, 0, [])).toBeCloseTo(25 * 1.32);
+  });
+  it("hard ground hides until nothing better is in reach, then costs double for 60% of the output", () => {
+    const s = edit(start(), () => {}), k = Object.keys(s.map.hexes).find((h) => s.map.hexes[h].spot?.poor && R.inFoundingRange(s, 0, h))!;
+    s.players[0].goods.materials = 999;
+    expect(whyNot(s, 0, { type: "found", site: k })).toBe("Nothing to work here.");
+    for (const h of Object.values(s.map.hexes)) if (h.spot && !h.spot.poor && !s.sites[`${h.q},${h.r}`]) delete h.spot;
+    expect(whyNot(s, 0, { type: "found", site: k })).toBeNull();
+    const t = act(s, 0, { type: "found", site: k });
+    expect(s.players[0].goods.materials - t.players[0].goods.materials).toBe(2 * R.foundingCost(s, 0));
+    expect(F.siteOutput(t.sites[k], 0, [])).toBeCloseTo(6);
+  });
+  it("a caravan crossing earns from its people's nearby sites, up to its limit", () => {
+    const s = edit(start(), () => {}), [a] = R.sitesOf(s, 0);
+    Object.assign(a, { traits: ["crossing"], bar: 100 });
+    const near = R.tradingWith(s, a).length;
+    expect(R.crossingGold(s, a)).toBe(Math.min(10, 2 * near));
   });
 });

@@ -1,22 +1,23 @@
-import { CONFIG } from "../config.ts";
+import { CONFIG as C } from "../config.ts";
 import { centre, distance, key, neighbours, rotate } from "./hex.ts";
 import { int, next, pick, shuffle } from "./rng.ts";
-import type { GameMap, HexKey, Spot, Terrain } from "./types.ts";
+import type { GameMap, HexKey, SiteType, Spot, Terrain, TraitId } from "./types.ts";
 
 /**
  * Builds one player's sector and rotates it, so every player has identical land.
  * River arms run from the centre to the edge between sectors and share one flood.
  */
 export function generateMap(rng: { rng: number }, players: 2 | 3): GameMap {
+  const land = { rng: rng.rng ^ 0x5eed };
   for (let attempt = 0; attempt < 500; attempt++) {
-    const m = tryGenerate(rng, players);
+    const m = tryGenerate(rng, players, land);
     if (m) return m;
   }
   throw new Error("map generation failed");
 }
 
-function tryGenerate(rng: { rng: number }, players: 2 | 3): GameMap | null {
-  const R = CONFIG.map.radius + (players === 3 ? 1 : 0);
+function tryGenerate(rng: { rng: number }, players: 2 | 3, land: { rng: number }): GameMap | null {
+  const R = C.map.radius + (players === 3 ? 1 : 0);
   const steps = 6 / players;
   const all: HexKey[] = [];
   for (let q = -R; q <= R; q++) for (let r = -R; r <= R; r++) if (Math.abs(q + r) <= R) all.push(key(q, r));
@@ -86,6 +87,13 @@ function tryGenerate(rng: { rng: number }, players: 2 | 3): GameMap | null {
   const floodplains = [2, pick(rng, [4, 5]), R - 0];
   floodplains.forEach((i) => spots.set(arm[i], { type: "floodplain" }));
 
+  const near = (ks: HexKey[]) => [...ks].sort((a, b) => distance(a, home) - distance(b, home))[0];
+  const starts = [near(homeMines), canal[1], near(homeOases)];
+  nameTheLand(land, spots, starts);
+  // Hard ground: poor spots away from home.
+  const rough = shuffle(land, [...free].filter((k) => distance(k, home) > 1 && distance(k, "0,0") > 2));
+  C.hardGround.spots.forEach((type, i) => { if (rough[i]) spots.set(rough[i], { type, poor: true }); });
+
   const map: GameMap = { radius: R, hexes: {}, rivers: arms, canals: [], starts: [] };
   for (const k of all) {
     const [hq, hr] = k.split(",").map(Number);
@@ -102,9 +110,7 @@ function tryGenerate(rng: { rng: number }, players: 2 | 3): GameMap | null {
       };
     }
     map.canals.push(canal.map(turn));
-    const mine = [...homeMines].sort((a, b) => distance(a, home) - distance(b, home))[0];
-    const oasis = [...homeOases].sort((a, b) => distance(a, home) - distance(b, home))[0];
-    map.starts.push([turn(mine), turn(canal[1]), turn(oasis)]);
+    map.starts.push(starts.map(turn));
   }
 
   // Every passable hex must be reachable.
@@ -115,4 +121,32 @@ function tryGenerate(rng: { rng: number }, players: 2 | 3): GameMap | null {
   }
   if (all.some((k) => map.hexes[k].terrain !== "mountain" && !seen.has(k))) return null;
   return map;
+}
+
+/**
+ * Shares traits out over one player's land, which is then copied for the others. Every mine gets a vein
+ * and some other sites get a trait, the better ones nearer the middle. Uses its own dice, so the shape of
+ * a numbered map doesn't depend on it.
+ */
+function nameTheLand(rng: { rng: number }, spots: Map<HexKey, Spot>, starts: HexKey[]) {
+  const T = C.land.traits, ids = Object.keys(T) as TraitId[], from = (k: HexKey) => distance(k, "0,0"), worth = (t: TraitId) => T[t].worth;
+  const grows = (t: TraitId, type: SiteType) => (T[t].found as readonly SiteType[]).includes(type);
+  const give = (k: HexKey, t: TraitId) => { const s = spots.get(k)!; s.traits = [...(s.traits ?? []), t]; };
+  const mines = [...spots.keys()].filter((k) => spots.get(k)!.type === "mine").sort((a, b) => from(b) - from(a));
+  const veins = ids.filter((t) => T[t].found.length === 1 && grows(t, "mine")), common = ids.filter((t) => T[t].found.length === 4);
+  shuffle(rng, veins).slice(0, mines.length).sort((a, b) => worth(a) - worth(b)).forEach((t, i) => give(mines[i], t));
+  const rest = [...spots.keys()].filter((k) => spots.get(k)!.type !== "mine" && !starts.includes(k));
+  let best: [HexKey, TraitId][] = [], top = -Infinity;
+  for (let i = 0; i < 8; i++) {
+    const deal: [HexKey, TraitId][] = [], used = new Set<TraitId>();
+    for (const k of shuffle(rng, rest).slice(0, C.land.others)) {
+      const fit = ids.filter((t) => !used.has(t) && !veins.includes(t) && grows(t, spots.get(k)!.type));
+      const t = pick(rng, fit);
+      used.add(t); deal.push([k, t]);
+    }
+    const score = deal.reduce((v, [k, t]) => v - worth(t) * from(k), 0) / deal.reduce((v, [, t]) => v + worth(t), 0);
+    if (score > top) { top = score; best = deal; }
+  }
+  best.forEach(([k, t]) => give(k, t));
+  shuffle(rng, mines.filter((k) => !starts.includes(k))).slice(0, C.land.doubleMines).forEach((k) => give(k, pick(rng, common)));
 }

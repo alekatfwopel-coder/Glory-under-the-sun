@@ -1,5 +1,5 @@
 import { CONFIG as C } from "../config.ts";
-import { mod, type Habits } from "./effects.ts";
+import { extra, mod, type Habits } from "./effects.ts";
 import type { Site } from "./types.ts";
 
 const NONE: Habits = [];
@@ -56,6 +56,7 @@ export interface Conditions { seep: number; flood: number; hungry?: boolean; hab
 /** Advances a site's bars by one turn. The forecast and the real turn both use this. */
 export function stepBars(site: Site, { seep, flood, hungry, habits = NONE }: Conditions): Site {
   const s = { ...site };
+  if (site.traits?.includes("incense") && s.tier !== "city" && Math.max(s.tier === "settlement" ? s.bar : 0, s.debt) > C.land.incenseLimit) s.worn = Math.min(1, (s.worn ?? 0) + C.land.incenseWear);
   if (s.tier === "settlement") {
     s.bar = clamp(s.bar + growthOf(site, habits) + seep, 0, 100);
     s.bar = Math.max(0, s.bar - flood);
@@ -65,16 +66,19 @@ export function stepBars(site: Site, { seep, flood, hungry, habits = NONE }: Con
     s.debt = site.debt > 0 ? Math.max(0, site.debt - (f - Math.min(seep, f * C.aquifer.maxSeepShareOfFlush)) - flood) : 0;
   } else {
     if (!s.wreck) s.bar += growthOf(site, habits);
-    s.debt = Math.max(0, site.debt - flush(site.debt) * mod("unityDrain", site, habits));
+    s.debt = site.debt - loosened(site, habits);
   }
   s.trouble = s.tier !== "city" && s.bar >= 100 ? s.trouble + 1 : 0;
   if (!s.trouble) s.unpaid = false;
   return s;
 }
 
+/** Old Unity a City lets go of this turn. */
+export const loosened = (x: Site, habits: Habits) => Math.min(x.debt, flush(x.debt) * mod("unityDrain", x, habits));
+
 /** Goods from the site's own good, before any side works. `cut` is pollution, 0..1. */
 export function siteOutput(site: Site, cut: number, habits: Habits): number {
-  const keep = (1 - cut) * (1 - troubleCut(site.trouble, site.unpaid, bite(site, habits))) * mod("output", site, habits);
+  const keep = (1 - cut) * (1 - troubleCut(site.trouble, site.unpaid, bite(site, habits))) * mod("output", site, habits) * (site.poor ? C.hardGround.output : 1);
   if (site.tier === "settlement") return extractionOutput(site.bar) * keep;
   if (site.tier === "community") {
     return C.unity.communityOutput * (site.buildings.includes("companytown") ? C.slots.buildings.companytown.outputMult : 1) * keep;
@@ -83,7 +87,11 @@ export function siteOutput(site: Site, cut: number, habits: Habits): number {
 }
 export function cityCulture(site: Site, cut: number, habits: Habits): number {
   if (site.tier !== "city" || site.wreck) return 0;
-  return culturePerTurn(site.bar) * (1 - cut) * mod("culture", site, habits) * (site.buildings.includes("austerity") ? C.slots.buildings.austerity.cultureMult : 1);
+  return culturePerTurn(site.bar) * (1 - cut) * mod("culture", site, habits) * (site.buildings.includes("austerity") ? C.slots.buildings.austerity.cultureMult : 1) + pilgrims(site, habits);
 }
 export const ideas = (x: Site, habits: Habits) =>
   x.bar * C.luxury.ideasPerLuxury * (x.buildings.includes("austerity") ? C.slots.buildings.austerity.ideasMult : 1) * mod("ideas", x, habits);
+/** Culture from a holy hill as the old loyalties loosen. */
+export const pilgrims = (x: Site, habits: Habits) => (x.tier === "city" ? extra("pilgrims", x) * loosened(x, habits) : 0);
+/** The Extraction above which a site fouls its neighbours. */
+export const foulsFrom = (x: Site) => C.pollution.threshold * mod("foulsFrom", x, NONE);

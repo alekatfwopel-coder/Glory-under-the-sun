@@ -1,5 +1,5 @@
 import { CONFIG as C } from "../config.ts";
-import { habitsOf, mod } from "./effects.ts";
+import { causes, habitsOf, mod, type Effect } from "./effects.ts";
 import * as F from "./formulas.ts";
 import { distance, neighbours } from "./hex.ts";
 import type { Army, BuildingId, GameState, Good, Goods, HexKey, Site } from "./types.ts";
@@ -15,26 +15,31 @@ export const extractionIn = (x: Site) => (x.tier === "settlement" ? x.bar : x.ti
 // ---------- neighbour effects ----------
 export interface PollutionSource { from: HexKey; cut: number; via: "neighbour" | "canal" | "aquifer" }
 
+/** How much of its fouling reaches the other sites of its own people: 1 unless a custom eases it. */
+export const easing = (s: GameState, x: Site) => causes("foul", x, habitsOf(s, x.owner), extractionIn(x) / 100).filter((c) => !x.traits?.includes(c.id as never)).reduce((m, c) => m * c.times, 1);
+
 export function pollutionSources(s: GameState, k: HexKey): PollutionSource[] {
   const out: PollutionSource[] = [];
   const spot = s.map.hexes[k].spot!;
   for (const src of Object.values(s.sites)) {
     if (src.key === k) continue;
-    const over = extractionIn(src) - C.pollution.threshold;
+    const over = extractionIn(src) - F.foulsFrom(src);
+    if (src.type === "oasis" ? s.sites[k]?.tier !== "city" : over <= 0) continue;
     // A people's own customs can soften what its sites do to each other.
-    const soft = src.owner >= 0 && s.sites[k]?.owner === src.owner ? mod("foul", src, habitsOf(s, src.owner), extractionIn(src) / 100) : 1;
+    const soft = src.owner >= 0 && s.sites[k]?.owner === src.owner ? easing(s, src) : 1;
     const other = s.map.hexes[src.key].spot!;
     if (src.type === "oasis") {
       if (s.sites[k]?.tier === "city" && other.aquifer === spot.aquifer && spot.aquifer !== undefined) {
         const cut = extractionIn(src) * C.aquifer.cityCultureCutPerPoint * soft;
         if (cut > 0) out.push({ from: src.key, cut, via: "aquifer" });
       }
-    } else if (over > 0) {
+    } else {
+      const per = C.pollution.cutPerPoint * mod("foul", src, []) * soft;
       if (src.type === "canal") {
         const gap = (spot.order ?? -1) - other.order!;
-        if (spot.canal === other.canal && gap > 0 && gap <= C.pollution.canalReach) out.push({ from: src.key, cut: over * C.pollution.cutPerPoint * soft, via: "canal" });
+        if (spot.canal === other.canal && gap > 0 && gap <= C.pollution.canalReach) out.push({ from: src.key, cut: over * per, via: "canal" });
       } else if (distance(src.key, k) === 1) {
-        out.push({ from: src.key, cut: over * C.pollution.cutPerPoint * soft, via: "neighbour" });
+        out.push({ from: src.key, cut: over * per, via: "neighbour" });
       }
     }
   }
@@ -57,9 +62,10 @@ export const turnsToFlood = (turn: number) => (C.flood.period - (turn % C.flood.
 // ---------- armies ----------
 export const strengthOf = (s: GameState, a: Army) =>
   C.army.baseStrength * a.health * F.armyMultiplier(a.unity) *
-  (s.sites[a.home]?.buildings.includes("barracks") ? C.slots.buildings.barracks.strengthMult : 1);
+  (s.sites[a.home]?.buildings.includes("barracks") ? C.slots.buildings.barracks.strengthMult : 1) *
+  (s.sites[a.home] ? mod("cityArmy", s.sites[a.home], []) : 1);
 export function siteDefence(x: Site): number {
-  const base = C.combat.siteDefence[x.tier];
+  const base = C.combat.siteDefence[x.tier] * mod("defence", x, []);
   return x.tier === "community" ? base * F.armyMultiplier(x.bar) : x.wreck ? base / 2 : base;
 }
 export function defenceAt(s: GameState, k: HexKey): number {
@@ -70,6 +76,8 @@ export function attrition(s: GameState, a: Army): number {
   if (s.sites[a.hex]?.owner === a.owner) return 0;
   return distance(a.hex, a.home) * C.army.attritionPerHex * Math.max(0, 1 - a.unity / C.army.tirelessUnity) * mod("tiring", s.sites[a.home], habitsOf(s, a.owner));
 }
+/** What a turn in a City leaves of a garrison's Unity. */
+export const cityLife = (at: Site, unity: number) => Math.max(0, unity - F.flush(unity) * mod("garrisonDrain", at, []));
 export function armyPay(s: GameState, a: Army): { good: Good; amount: number } {
   const home = s.sites[a.home];
   return home.tier === "city"
@@ -109,8 +117,9 @@ export function targets(s: GameState, a: Army): Map<HexKey, HexKey> {
 }
 
 // ---------- battle ----------
-export const battleLoss = (loser: number, winner: number) =>
-  Math.min(0.95, C.combat.lossScale * Math.pow(Math.min(1, loser / winner), C.combat.lossExponent));
+/** `m` is how much harder the ground makes it. */
+export const battleLoss = (loser: number, winner: number, m = 1) =>
+  Math.min(0.95, m * C.combat.lossScale * Math.pow(Math.min(1, loser / winner), C.combat.lossExponent));
 
 export function winChance(atk: number, def: number): number {
   const n = 24, L = C.combat.luck;
@@ -151,7 +160,7 @@ export function previewBattle(s: GameState, a: Army, to: HexKey): BattlePreview 
   const attack = strengthOf(s, a), defence = defenceAt(s, to), site = s.sites[to] ?? null;
   const ban = site ? sackBan(site, a.owner) : "There is no City here.";
   return {
-    from, attack, defence, chance: winChance(attack, defence), healthAfter: a.health * (1 - battleLoss(defence, attack)),
+    from, attack, defence, chance: winChance(attack, defence), healthAfter: a.health * (1 - battleLoss(defence, attack, site ? mod("attackerLoss", site, []) : 1)),
     site, canOccupy: !!site, canSack: !!site && !ban, sackBan: ban,
     occupy: site ? outcome(site, a.unity, "occupy", a.owner) : null,
     sack: site && !ban ? outcome(site, a.unity, "sack", a.owner) : null,
@@ -159,7 +168,7 @@ export function previewBattle(s: GameState, a: Army, to: HexKey): BattlePreview 
 }
 
 // ---------- the ledger: next turn's income and expenses ----------
-export interface Line { good: Good; amount: number; label: string; hex?: HexKey; city?: boolean }
+export interface Line { good: Good; amount: number; label: string; hex?: HexKey; city?: boolean; land?: boolean }
 export interface Ledger {
   income: Line[]; expenses: Line[];
   net: Goods; after: Goods;
@@ -187,6 +196,7 @@ export function ledger(s: GameState, p: number): Ledger {
     const T = C.siteTypes[x.type], out = siteOutputNow(s, x);
     earn({ good: T.good, amount: out, label: x.name, hex: x.key });
     if (x.buildings.includes("sideworks")) earn({ good: T.sideGood, amount: out * C.slots.buildings.sideworks.sideShare, label: `${x.name} side works`, hex: x.key });
+    for (const y of landYield(s, x, out)) earn({ ...y, hex: x.key, land: true });
   }
 
   // Grain goes to Communities, then armies, then Cities, the smallest appetite first. Whoever can't be fed eats what is left.
@@ -231,7 +241,7 @@ export function ledger(s: GameState, p: number): Ledger {
       if (afford(line)) pay(line); else L.unpaidTrouble.push(x.key);
     }
     if (x.wreck > 0) {
-      const line: Line = { good: "materials", amount: C.conquest.repairCost, label: `${x.name} rebuilding`, hex: x.key };
+      const line: Line = { good: "materials", amount: repairCost(x), label: `${x.name} rebuilding`, hex: x.key };
       if (afford(line)) { pay(line); L.paidRepairs.push(x.key); }
     }
   }
@@ -261,13 +271,40 @@ export const defundShare = (s: GameState, x: Site) => C.defund.payShare * mod("d
 
 /** What a Settlement `p` founded here would make at a given Extraction. `clean` leaves out today's pollution. */
 export const seedling = (s: GameState, p: number, k: HexKey, e: number): Site =>
-  ({ key: k, name: "", type: s.map.hexes[k].spot!.type, tier: "settlement", owner: p, bar: e, debt: 0, trouble: 0, unpaid: false, buildings: [], defunded: false, cooldown: 0, lastPay: null, wreck: 0, secededFrom: null });
+  ({ key: k, name: "", type: s.map.hexes[k].spot!.type, tier: "settlement", owner: p, traits: s.map.hexes[k].spot!.traits, poor: s.map.hexes[k].spot!.poor, worn: Math.min(1, (Math.max(0, e - C.land.incenseLimit) / C.extraction.growth) * C.land.incenseWear), bar: e, debt: 0, trouble: 0, unpaid: false, buildings: [], defunded: false, cooldown: 0, lastPay: null, wreck: 0, secededFrom: null });
 export const prospect = (s: GameState, p: number, k: HexKey, e: number, clean = false) => F.siteOutput(seedling(s, p, k, e), clean ? 0 : pollutionCut(s, k), habitsOf(s, p));
 
+/** Your other sites a caravan crossing trades with. */
+export const tradingWith = (s: GameState, x: Site) => (x.traits?.includes("crossing") ? sitesOf(s, x.owner).filter((y) => y.key !== x.key && distance(y.key, x.key) <= C.land.crossingRange) : []);
+export function crossingGold(s: GameState, x: Site): number {
+  const c = causes("crossing", x, [])[0];
+  if (!c || x.wreck || x.owner < 0) return 0;
+  return Math.min(crossingCap(x), c.by * c.at * tradingWith(s, x).length);
+}
+export const crossingCap = (x: Site) => (C.land.traits.crossing.effects as readonly Effect[]).find((e) => e.in.includes(x.tier))!.cap!;
+
+/** Goods the land adds to what a site makes, given its own output. */
+export function landYield(s: GameState, x: Site, out: number): { good: Good; amount: number; label: string }[] {
+  const got: { good: Good; amount: number; label: string }[] = [];
+  for (const good of ["gold", "materials"] as const) for (const c of causes(good === "gold" ? "sideGold" : "sideMaterials", x, []))
+    got.push({ good, amount: out * c.by * c.at, label: `${x.name} ${C.land.traits[c.id as "copper"].name.toLowerCase()}` });
+  if (x.traits?.includes("crossing")) got.push({ good: "gold", amount: crossingGold(s, x), label: `${x.name} caravans` });
+  return got;
+}
+
 // ---------- costs ----------
-export const foundingCost = (s: GameState, p: number) => C.founding.baseCost + C.founding.costPerOwnedSite * sitesOf(s, p).length;
+/** Materials to found here, or on ordinary ground if no place is given. */
+export const foundingCost = (s: GameState, p: number, k?: HexKey) =>
+  (C.founding.baseCost + C.founding.costPerOwnedSite * sitesOf(s, p).length) * (k && s.map.hexes[k].spot?.poor ? C.hardGround.costMult : 1);
+export const buildCost = (x: Site, b: BuildingId) => C.slots.buildings[b].cost * mod("buildCost", x, []) * (b === "monument" ? mod("monumentCost", x, []) : 1);
+export const monumentCulture = (x: Site) => C.slots.buildings.monument.cultureLump * mod("monumentCulture", x, []);
+export const repairCost = (x: Site) => C.conquest.repairCost * mod("repairCost", x, []);
 export const slotsOpen = (x: Site) => C.slots.unlockAt[x.tier].filter((t) => x.bar >= t).length;
 export const buildingsFor = (x: Site) =>
   (Object.keys(C.slots.buildings) as BuildingId[]).filter((b) => C.slots.buildings[b].tier === x.tier);
+/** Hard ground goes unseen until a player has no ordinary place left in reach. */
+export const hidden = (s: GameState, p: number, k: HexKey) =>
+  !!s.map.hexes[k].spot?.poor && !s.sites[k] && (!inFoundingRange(s, p, k) ||
+  Object.keys(s.map.hexes).some((o) => { const t = s.map.hexes[o].spot; return t && !t.poor && !s.sites[o] && inFoundingRange(s, p, o); }));
 export const inFoundingRange = (s: GameState, p: number, k: HexKey) =>
   sitesOf(s, p).some((x) => distance(x.key, k) <= C.founding.range);

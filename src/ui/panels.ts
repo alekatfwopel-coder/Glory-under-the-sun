@@ -10,6 +10,7 @@ import { MAP_COLOURS, PANEL_COLOURS } from "./map.ts";
 import { lineKey, taken, troubleKey } from "./working.ts";
 import { habitsOf, mod } from "../engine/effects.ts";
 import { canAdopt, customName } from "./customs.ts";
+import { landCard, landWords } from "./land.ts";
 import { held } from "../engine/customs.ts";
 import { BAR, BUILDING, esc, GOOD, n0, n1, pct, PERSONALITY, sideGood, signed, TIER, turns, TYPE, TYPE_RULE } from "./text.ts";
 
@@ -123,19 +124,19 @@ export function hexPanel(s: GameState, me: number, k: HexKey, army: Army | null,
   const here = R.armyAt(s, k), shown = army ?? here ?? null;
   const armyPart = shown ? armyCard(s, me, shown, army !== null) : "";
   if (x) return `${army ? armyPart : ""}${sitePanel(s, me, x, charts)}${army ? "" : armyPart}`;
-  if (h.spot) {
-    const t = h.spot.type, cost = R.foundingCost(s, me), g = C.siteTypes[t].good, sources = R.pollutionSources(s, k).filter((q) => q.via !== "aquifer"), cut = R.pollutionCut(s, k), seep = R.seepInto(s, k);
-    return `${armyPart}<header>${thumb(works[t])}<div><h1>Unclaimed ${TYPE[t]}</h1><p>${icon(g)} ${GOOD[g]}</p></div><button class="quiet" data-do="close">Close</button></header>
-      <section><p>${TYPE_RULE[t]}</p>${sources.length ? `<p class="bad">Already fouled by ${list(sources.map((q) => s.sites[q.from].name))}: output cut ${tip(pct(cut), `calc:dirt:${k}`)}.</p>` : ""}${seep > 0.05 ? `<p class="bad">Other oases here would push its Extraction up by ${tip(n1(seep), `calc:seep:${k}`)} a turn.</p>` : ""}
+  if (h.spot && !R.hidden(s, me, k)) {
+    const t = h.spot.type, cost = R.foundingCost(s, me, k), g = C.siteTypes[t].good, sources = R.pollutionSources(s, k).filter((q) => q.via !== "aquifer"), cut = R.pollutionCut(s, k), seep = R.seepInto(s, k);
+    return `${armyPart}<header>${thumb(works[t])}<div><h1>${h.spot.poor ? "Dry well" : `Unclaimed ${TYPE[t]}`}</h1><p>${icon(g)} ${GOOD[g]}</p></div><button class="quiet" data-do="close">Close</button></header>
+      ${landCard(h.spot)}<section><p>${h.spot.poor && t === "oasis" ? "It shares water with nobody. You see it now because you have nothing better in reach." : TYPE_RULE[t]}</p>${sources.length ? `<p class="bad">Already fouled by ${list(sources.map((q) => s.sites[q.from].name))}: output cut ${tip(pct(cut), `calc:dirt:${k}`)}.</p>` : ""}${seep > 0.05 ? `<p class="bad">Other oases here would push its Extraction up by ${tip(n1(seep), `calc:seep:${k}`)} a turn.</p>` : ""}
       ${row("Output at first", tip(`${n1(R.prospect(s, me, k, 0))} ${g} a turn`, `calc:first:${k}:0`))}${row("Output at 100", tip(n1(R.prospect(s, me, k, 100, true)), `calc:first:${k}:100:clean`))}
-      <div class="btns">${doAct(s, me, `Found a Settlement for ${cost} materials`, { type: "found", site: k }, "go")}</div><p class="fine">${tip("The price", "calc:found")} rises by ${C.founding.costPerOwnedSite} for every site you own.</p></section>`;
+      <div class="btns">${doAct(s, me, `Found a Settlement for ${cost} materials`, { type: "found", site: k }, "go")}</div><p class="fine">${tip("The price", `calc:found:${k}`)} rises by ${C.founding.costPerOwnedSite * (h.spot.poor ? C.hardGround.costMult : 1)} for every site you own.</p></section>`;
   }
   return armyPart || `<header><h1>${h.terrain === "mountain" ? "Mountains" : h.terrain === "river" ? "The river" : "Open desert"}</h1><button class="quiet" data-do="close">Close</button></header><section><p>${h.terrain === "mountain" ? "No army can cross." : "Nothing to work here, but armies can pass."}</p></section>`;
 }
 const thumb = (art: string) => `<svg class="thumb" viewBox="-32 -40 64 60" aria-hidden="true">${art}</svg>`;
 
 function bigBar(x: Site): string {
-  const marks = x.tier === "city" ? [] : [[C.advance.minimumBar, "advance"], ...(x.tier === "settlement" && x.type !== "oasis" ? [[C.pollution.threshold, "fouls"]] : [])] as [number, string][];
+  const marks = x.tier === "city" ? [] : [[C.advance.minimumBar, "advance"], ...(x.tier === "settlement" && x.type !== "oasis" ? [[F.foulsFrom(x), "fouls"]] : [])] as [number, string][];
   const scale = x.tier === "city" ? Math.max(100, Math.ceil(x.bar / 50) * 50) : 100;
   return `<div class="bar"><div class="cap"><span>${BAR[x.tier]}</span><b>${x.tier === "city" ? n1(x.bar) : `${n0(x.bar)}%`}</b></div><div class="big"><i class="${x.tier}" style="width:${(100 * x.bar) / scale}%"></i>${marks.map(([v, t]) => `<s style="left:${v}%"><small>${t}</small></s>`).join("")}</div>
   ${x.debt > 0 ? `<div class="cap debt"><span>Inherited ${x.tier === "community" ? "Extraction" : "Unity"}</span><b>${n0(x.debt)}</b></div><div class="big thin"><i class="${x.tier === "community" ? "settlement" : "community"} hatch" style="width:${x.debt}%"></i></div>` : ""}</div>`;
@@ -143,13 +144,13 @@ function bigBar(x: Site): string {
 
 function sitePanel(s: GameState, me: number, x: Site, charts: Charts): string {
   const own = x.owner === me, who = x.owner < 0 ? "Free City" : own ? "Yours" : esc(s.players[x.owner].name);
-  const head = `<header>${thumb(siteArt(x, x.owner < 0 ? "#fff3da" : MAP_COLOURS[x.owner]))}<div><h1>${x.name}</h1><p>${flag(x.owner)} ${who} · ${TYPE[x.type]} ${TIER[x.tier]}</p></div><button class="quiet" data-do="close">Close</button></header>`;
+  const head = `<header>${thumb(siteArt(x, x.owner < 0 ? "#fff3da" : MAP_COLOURS[x.owner]))}<div><h1>${x.name}</h1><p>${flag(x.owner)} ${who} · ${TYPE[x.type]} ${TIER[x.tier]}</p>${landWords(x) ? `<p class="lands">${landWords(x)}</p>` : ""}</div><button class="quiet" data-do="close">Close</button></header>`;
   const facts = rightNow(s, x);
-  let body = `<section>${bigBar(x)}<ul class="facts">${facts.map((f) => `<li class="${f.bad ? "bad" : ""}">${f.text}</li>`).join("")}</ul></section>`;
+  let body = `<section>${bigBar(x)}<ul class="facts">${facts.map((f) => `<li class="${f.bad ? "bad" : ""}">${f.text}</li>`).join("")}</ul></section>${own ? "" : landCard(x)}`;
   if (own) {
     if (x.tier !== "city") body += advanceCard(s, me, x, charts);
     else body += cityCard(s, me, x, charts);
-    body += slotCard(s, me, x);
+    body += landCard(x) + slotCard(s, me, x);
     if (x.tier !== "settlement" && !R.armyHomedAt(s, x.key)) body += `<section><h2>Army</h2><p>${x.tier === "city" ? `A City army is paid in gold: ${C.army.cityPayBase} plus a fifth of Luxury, now ${tip(n1(C.army.cityPayBase + C.army.cityPayPerLuxury * x.bar), `calc:cityarmy:${x.key}`)} a turn. While it stands in a City its Unity drains away.` : `Eats ${C.army.grainUpkeep} grain a turn. It carries the Community's Unity into battle.`}</p><div class="btns">${doAct(s, me, `Raise an army for ${C.army.raiseCost} ${x.tier === "city" ? "gold" : "grain"}`, { type: "raise", site: x.key })}</div></section>`;
   } else {
     body += `<section>${row("Defence here", `<span data-tip="calc:defence:${x.key}">${n1(R.defenceAt(s, x.key))}</span>`)}${x.tier === "city" ? row("Culture for sacking it", R.sackBan(x, me) ? "none" : `about ${tip(n0(R.outcome(x, 0, "sack", me).culture), `calc:loot:${x.key}`)}`) : ""}<p class="fine">To attack, select one of your armies, then this site.</p></section>`;
@@ -160,7 +161,7 @@ function sitePanel(s: GameState, me: number, x: Site, charts: Charts): string {
 function rightNow(s: GameState, x: Site): { text: string; bad?: boolean }[] {
   const out: { text: string; bad?: boolean }[] = [], g = C.siteTypes[x.type].good, cut = R.pollutionCut(s, x.key), src = R.pollutionSources(s, x.key), seep = R.seepInto(s, x.key);
   const habits = habitsOf(s, x.owner), next = F.stepBars(x, { seep, flood: 0, habits });
-  if (x.wreck) return [{ text: `In ruins. ${tip(turns(x.wreck), `calc:ruin:${x.wreck}`)} of repairs left, at ${C.conquest.repairCost} materials each. It produces nothing until then.`, bad: true }];
+  if (x.wreck) return [{ text: `In ruins. ${tip(turns(x.wreck), `calc:ruin:${x.wreck}:${x.key}`)} of repairs left, at ${n0(R.repairCost(x))} materials each. It produces nothing until then.`, bad: true }];
   if (x.tier === "settlement") {
     out.push({ text: `Makes <b data-tip="calc:output:${x.key}">${n1(R.siteOutputNow(s, x))} ${g}</b> a turn, ${tip(`${signed((F.extractionMultiplier(x.bar) - 1) * 100)}%`, `calc:emult:${x.bar}`)} from Extraction.` });
     if (x.bar < 100) out.push({ text: `Extraction grows <b data-tip="calc:growth:${x.key}">${n1(next.bar - x.bar)}</b> a turn${seep > 0.05 ? `, ${tip(n1(seep), `calc:seep:${x.key}`)} of it seeping from other oases` : ""}.` });
@@ -173,12 +174,13 @@ function rightNow(s: GameState, x: Site): { text: string; bad?: boolean }[] {
     out.push({ text: `Makes <b data-tip="calc:culture:${x.key}">${n1(R.cultureOf(s, x))} Culture</b> a turn for <b data-tip="calc:bill:${x.key}">${n1(R.billOf(s, x))} gold</b>${x.owner < 0 ? "" : ` and <b data-tip="calc:meal:${x.key}">${n1(R.mealOf(s, x))} grain</b>`}. Luxury grows <b data-tip="calc:growth:${x.key}">${n1(next.bar - x.bar)}</b>.` });
     if (x.debt > 0) out.push({ text: `Its people are still parochial and slow to welcome strangers: inherited Unity slows Luxury by <b data-tip="calc:dmult:${x.debt}:Unity">${pct(1 - F.growthMultiplier(x.debt))}</b>. Less Culture, smaller bills. It drains ${tip(n1(x.debt - next.debt), `calc:drain:${x.debt}:0:city:${x.key}`)} a turn.` });
   }
+  for (const y of x.owner < 0 ? [] : R.landYield(s, x, R.siteOutputNow(s, x))) if (y.amount > 0.05) out.push({ text: `${y.label.endsWith("caravans") ? "Caravans bring" : "The land adds"} <b data-tip="${y.label.endsWith("caravans") ? `calc:crossing:${x.key}` : `calc:vein:${x.key}:${y.good}`}">${n1(y.amount)} ${y.good}</b> a turn.` });
   const hungry = x.owner === 0 ? R.ledger(s, 0).hungry.includes(x.key) : x.hungry;
   if (hungry) out.push({ bad: true, text: x.tier === "city" ? `Hungry. Without more grain it makes only <b data-tip="calc:culture:${x.key}">half its Culture</b> this turn.` : `Hungry. Without more grain its Unity doesn't grow this turn.` });
   if (x.trouble) out.push({ bad: true, text: `At 100% for ${turns(x.trouble)}. Trouble costs <b data-tip="${troubleKey(s, x)}">${F.troubleCost(x.trouble, R.biteOf(s, x))} ${x.tier === "settlement" ? "materials" : "grain"}</b> and cuts output ${tip(pct(F.troubleCut(x.trouble, x.unpaid, R.biteOf(s, x))), troubleKey(s, x))}. Worse every turn until you advance.` });
   if (cut > 0.005) out.push({ bad: true, text: `${list(src.map((q) => s.sites[q.from].name))} ${src.length > 1 ? "cut" : "cuts"} its ${x.tier === "city" ? "Culture" : "output"} by <b data-tip="calc:dirt:${x.key}">${pct(cut)}</b>.` });
   const harms = Object.keys(s.sites).filter((k) => k !== x.key && R.pollutionSources(s, k).some((q) => q.from === x.key && q.via !== "aquifer"));
-  if (harms.length) out.push({ bad: true, text: `Fouling ${list(harms.map((k) => s.sites[k].name))} by ${tip(pct((R.extractionIn(x) - C.pollution.threshold) * C.pollution.cutPerPoint * (harms.every((k) => s.sites[k].owner === x.owner) ? mod("foul", x, habits, R.extractionIn(x) / 100) : 1)), `calc:harm:${x.key}`)}.` });
+  if (harms.length) out.push({ bad: true, text: `Fouling ${list(harms.map((k) => s.sites[k].name))} by ${tip(pct((R.extractionIn(x) - F.foulsFrom(x)) * C.pollution.cutPerPoint * mod("foul", x, []) * (harms.every((k) => s.sites[k].owner === x.owner) ? R.easing(s, x) : 1)), `calc:harm:${x.key}`)}.` });
   if (x.type === "floodplain" && x.tier !== "city") { const f = R.turnsToFlood(s.turn); out.push({ text: `The river floods ${f === 0 ? `<b data-tip="calc:flood">at the end of this turn</b>` : `in <b data-tip="calc:flood">${turns(f)}</b>`}, washing away ${C.flood.strengths[0]} to ${C.flood.strengths[2]} ${x.tier === "community" ? "of the inherited Extraction" : "Extraction"}.` }); }
   return out;
 }
@@ -191,7 +193,7 @@ function advanceCard(s: GameState, me: number, x: Site, charts: Charts): string 
     const b = better ? Math.sign(better(now) - better(wait)) : 0;
     return `<tr><th>${label}</th><td class="${b > 0 ? "win" : ""}">${tip(f(now), `calc:path:${x.key}:now:${key}`)}</td><td class="${b < 0 ? "win" : ""}">${tip(f(wait), `calc:path:${x.key}:wait:${key}`)}</td></tr>`;
   };
-  const sum = (v: number[]) => v.slice(0, left).reduce((a, b) => a + b, 0), W = C.forecast.outputWindow;
+  const sum = (v: number[]) => v.slice(0, left).reduce((a, b) => a + b, 0), added = R.landYield(s, x, 1)[0]?.good, sides = (p: Path) => p.sides.slice(0, C.forecast.outputWindow).reduce((a, b) => a + b, 0), W = C.forecast.outputWindow;
   const soon = (n: number | null) => -(n ?? 999);
   const rows = toCity
     ? line("Unity it inherits", "inherit", (p) => n0(p.barAtAdvance)) + line("Unity gone, Luxury at full pace", "clear", (p) => when(p.debtClear)) +
@@ -202,6 +204,7 @@ function advanceCard(s: GameState, me: number, x: Site, charts: Charts): string 
     : line("Extraction it inherits", "inherit", (p) => n0(p.barAtAdvance)) + line("Debt cleared", "clear", (p) => when(p.debtClear), (p) => soon(p.debtClear)) +
       line(`First army (${C.unity.armyUnlock}% Unity)`, "army", (p) => when(p.firstArmy), (p) => soon(p.firstArmy)) + line(`Could be a City (${C.advance.minimumBar}%)`, "gate", (p) => when(p.nextGate), (p) => soon(p.nextGate)) +
       line(`${GOOD[g]}, next ${W} turns`, "goods", (p) => n0(p.output), (p) => p.output) + (wait.troubleCost ? line("Materials lost to trouble", "trouble", (p) => n0(p.troubleCost), (p) => -p.troubleCost) : "");
+  const landRow = added && sides(now) + sides(wait) > 0.5 ? line(`${GOOD[added]} from the land, next ${W} turns`, "side", (p) => n0(sides(p)), sides) : "";
   const gap = (a: number | null, b: number | null) => (a !== null && b !== null ? b - a : null);
   let verdict: string;
   if (toCity) {
@@ -220,7 +223,7 @@ function advanceCard(s: GameState, me: number, x: Site, charts: Charts): string 
     }) + `<p class="fine">${spare <= 0 ? "You have no spare gold income today, so your stores would pay from the start." : over < 0 ? "Today's spare gold covers it for all 50 turns." : `It outgrows today's spare gold on turn ${s.turn + over}. After that it eats into your stores.`}</p>`;
   }
   return `<section class="decide"><h2>${toCity ? "Make it a City?" : "Make it a Community?"}</h2><p>${verdict}</p>
-    <table><thead><tr><td></td><th>${late ? `At ${C.advance.minimumBar}%, turn ${s.turn + now.advanceIn}` : "Advance now"}</th><th>${late ? "5 turns later" : "Wait 5 turns"}</th></tr></thead><tbody>${rows}</tbody></table>${bill}
+    <table><thead><tr><td></td><th>${late ? `At ${C.advance.minimumBar}%, turn ${s.turn + now.advanceIn}` : "Advance now"}</th><th>${late ? "5 turns later" : "Wait 5 turns"}</th></tr></thead><tbody>${rows}${landRow}</tbody></table>${bill}
     <div class="btns">${doAct(s, me, toCity ? "Advance to City" : "Advance to Community", { type: "advance", site: x.key }, "go")}</div>
     <p class="fine">${toCity ? `It will stop making ${g}, its people will eat more grain as it grows rich, and there is no way back.` : `Output drops to a flat ${C.unity.communityOutput} ${g}, its people eat ${C.food.community} grain a turn, and there is no way back.`}${x.buildings.length ? " Its buildings are lost." : ""}</p></section>`;
 }
@@ -242,8 +245,9 @@ function slotCard(s: GameState, me: number, x: Site): string {
   const free = x.buildings.length < open;
   const opts = R.buildingsFor(x).filter((b) => !x.buildings.includes(b)).map((b) => {
     const d = C.slots.buildings[b], why = whyNot(s, me, { type: "build", site: x.key, building: b });
-    const text = b === "sideworks" ? `Adds 30% of its output again as ${sideGood(x).toLowerCase()}.` : BUILDING[b].text;
-    return `<div class="opt"><div><b>${BUILDING[b].name}</b><p>${text}</p></div><span${why ? ` data-tip="why:${esc(why)}"` : ""}><button data-do="act" data-arg="${esc(JSON.stringify({ type: "build", site: x.key, building: b }))}" ${why ? "disabled" : ""}>${d.cost} ${d.good}</button></span></div>`;
+    const text = b === "sideworks" ? `Adds 30% of its output again as ${sideGood(x).toLowerCase()}.` : b === "monument" ? `${tip(`${n1(R.monumentCulture(x))} Culture`, `calc:glory:${x.key}`)} at once.` : BUILDING[b].text;
+    const price = R.buildCost(x, b), less = d.cost - price > 0.5 ? ` ${tip("Cheaper here", `calc:build:${x.key}:${b}`)}, by ${pct(1 - price / d.cost)}.` : "";
+    return `<div class="opt"><div><b>${BUILDING[b].name}</b><p>${text}${less}</p></div><span${why ? ` data-tip="why:${esc(why)}"` : ""}><button data-do="act" data-arg="${esc(JSON.stringify({ type: "build", site: x.key, building: b }))}" ${why ? "disabled" : ""}>${n0(price)} ${d.good}</button></span></div>`;
   }).join("");
   return `<section><h2>Buildings</h2><ul class="slots">${slots}</ul>${x.buildings.length < at.length ? `<details ${free ? "open" : ""}><summary>What it can build</summary>${opts}</details>` : ""}</section>`;
 }
@@ -300,7 +304,7 @@ const poster = () => {
 
 export const help = () => `<h1>Rules in brief</h1><p>Have the most Culture after ${C.match.turns} turns. Only Cities make Culture, and every City starts as a Settlement.</p>
   <div class="life">${([["settlement", "Settlement", `Makes goods. <b>Extraction</b> climbs on its own and output climbs faster and faster with it. Above ${C.pollution.threshold} it fouls the neighbours, and at 100 trouble starts and keeps growing.`], ["community", "Community", "Raises an army. <b>Unity</b> makes that army strong and tireless. The land you spoiled is hard to live around, so inherited Extraction holds Unity back until it drains."], ["city", "City", "Turns gold into Culture. <b>Luxury</b> never stops growing, and the bill grows faster than the Culture. Parochial loyalty resists the open life of a City, so inherited Unity holds Luxury back for a while."]] as const).map(([t, n, d]) => `<div>${thumb(siteArt({ tier: t, type: "mine", lastPay: "full", defunded: false, wreck: 0 } as Site, MAP_COLOURS[0]))}<h3>${n}</h3><p>${d}</p></div>`).join("")}</div>
-  <h3>Reading the map</h3><ul><li>The ring around a site is its bar. The pale notch marks ${C.advance.minimumBar}%, where it may advance. The dashed inner ring is inherited debt.</li><li>Dark stains mean a neighbour's Extraction is cutting that site. Smoke marks the culprit.</li><li>A red triangle is trouble at 100%. A struck-through coin is an unpaid City.</li><li>Pale blue ground joins oases on one aquifer.</li></ul>
+  <h3>Reading the map</h3><ul><li>The ring around a site is its bar. The pale notch marks ${C.advance.minimumBar}%, where it may advance. The dashed inner ring is inherited debt.</li><li>Dark stains mean a neighbour's Extraction is cutting that site. Smoke marks the culprit.</li><li>A red triangle is trouble at 100%. A struck-through coin is an unpaid City.</li><li>Pale blue ground joins oases on one aquifer.</li><li>A small round mark is what is special about the land. It gives one thing while the place is young and another once it is a City, and it stays for life. Every mine has a vein of something.</li></ul>
   <h3>Goods</h3><ul><li><b>Grain</b> feeds Communities, Cities and armies. A City eats more as its Luxury grows. When grain runs out, Unity stops growing and Cities make half their Culture. Above ${C.food.storeLimit} in store it slowly spoils.</li><li> <b>Materials</b> found sites, build and repair. <b>Gold</b> pays for Cities and their armies.</li><li>Everyone shares one market. Each sale lowers the price and each purchase raises it, and it recovers over a few turns. So trade a little at a time. Tap a store at the top for the ledger and the market.</li><li>Cities also make <b>Ideas</b>, which buy customs: lasting habits of your whole people, one for each bar. Tap Ideas at the top to choose.</li><li>The top bar shows the turn when gold or grain will run short if nothing changes.</li></ul>
   <h3>War</h3><ul><li>An army is the people of one Community, not a professional force. After a conquest they want to go home, and only there do they recover.</li><li>Select an army's shield, then a dashed hex to march or a red one to attack. You always see the odds first.</li><li>Occupy a City and you keep it, bills and all, but the army's Unity is gone. Sack it and you take a lump of Culture and leave ruins.</li></ul><h3>Finding things out</h3><ul><li>Point at any underlined word or number for a tooltip. Words inside it have tooltips too. Click a word to keep its tooltip open.</li><li>Click the name of any site, army or people to go to it on the map.</li></ul><p class="fine">Keys: E ends the turn, Esc lets go, L opens the ledger.</p><div class="btns">${button("Got it", "closeDialog", "", null, "go")}</div>`;
 

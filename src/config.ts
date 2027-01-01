@@ -98,6 +98,43 @@ export const CONFIG = {
     },
   },
 
+  /**
+   * What the land itself gives a place, for life. `worth` only orders them: better ones lie nearer the
+   * middle, and rivals look for them. Effects follow the land page. [prov]
+   */
+  land: {
+    others: 5, //             sites in each player's land, mines aside, that carry a trait
+    doubleMines: 1, //        [guess] mines that also get one of the common traits
+    crossingRange: 3, //      hexes around a caravan crossing that count
+    incenseLimit: 60, //      Extraction above which incense trees are harmed
+    incenseWear: 0.05, //     [guess] share of their bonus lost for good each turn above it
+    traits: {
+      highrock: { name: "High rock", found: ["mine", "floodplain", "canal", "oasis"], worth: 3, effects: [{ on: "extractionGrowth", in: ["settlement"], by: -0.25 }, { on: "defence", in: ["settlement", "community"], by: 0.5, grows: true }, { on: "defence", in: ["city"], by: 1, grows: true }, { on: "luxuryGrowth", in: ["city"], by: -0.25 }] },
+      ruins: { name: "Old ruins", found: ["mine", "floodplain", "canal", "oasis"], worth: 3, effects: [{ on: "unityGrowth", in: ["community"], by: 0.25 }, { on: "monumentCulture", in: ["city"], by: 0.5, grows: true }] },
+      holyhill: { name: "Holy hill", found: ["mine", "floodplain", "canal", "oasis"], worth: 3, effects: [{ on: "unityGrowth", in: ["community"], by: 0.25 }, { on: "unityDrain", in: ["city"], by: -0.2 }, { on: "pilgrims", in: ["city"], by: 0.1 }] },
+      copper: { name: "Copper hills", found: ["mine"], worth: 3, effects: [{ on: "sideGold", in: ["settlement", "community"], by: 0.2, grows: true }, { on: "cityArmy", in: ["city"], by: 0.25, grows: true }] },
+      salt: { name: "Salt pan", found: ["mine"], worth: 4, effects: [{ on: "sideGold", in: ["settlement", "community"], by: 0.3, grows: true }, { on: "output", in: ["settlement", "community"], by: -0.2 }, { on: "culture", in: ["city"], by: 0.2, grows: true }, { on: "luxuryGrowth", in: ["city"], by: 0.25 }] },
+      marble: { name: "Marble face", found: ["mine"], worth: 2, effects: [{ on: "output", in: ["settlement", "community"], by: 0.3, grows: true }, { on: "trouble", in: ["settlement"], by: 1 }, { on: "monumentCost", in: ["city"], by: -0.4, grows: true }] },
+      pitch: { name: "Pitch seep", found: ["mine"], worth: 1, effects: [{ on: "output", in: ["settlement", "community"], by: 0.3, grows: true }, { on: "foul", in: ["settlement", "community"], by: 0.5 }, { on: "attackerLoss", in: ["city"], by: 0.5, grows: true }] },
+      pigment: { name: "Pigment cliffs", found: ["mine"], worth: 5, effects: [{ on: "sideGold", in: ["settlement", "community"], by: 0.25, grows: true }, { on: "foulsFrom", in: ["settlement", "community"], by: -0.25 }, { on: "culture", in: ["city"], by: 0.25, grows: true }] },
+      turquoise: { name: "Turquoise vein", found: ["mine"], worth: 6, effects: [{ on: "sideGold", in: ["settlement", "community"], by: 0.4, grows: true }, { on: "extractionGrowth", in: ["settlement"], by: 0.25 }, { on: "culture", in: ["city"], by: 0.3, grows: true }, { on: "bill", in: ["city"], by: 0.15, grows: true }] },
+      cedar: { name: "Cedar stand", found: ["floodplain"], worth: 4, effects: [{ on: "sideMaterials", in: ["settlement", "community"], by: 0.3, grows: true }, { on: "extractionGrowth", in: ["settlement"], by: 0.25 }, { on: "buildCost", in: ["city"], by: -0.3, grows: true }, { on: "repairCost", in: ["city"], by: -0.3 }] },
+      clay: { name: "Clay banks", found: ["floodplain", "canal"], worth: 2, effects: [{ on: "buildCost", in: ["settlement", "community"], by: -0.3, grows: true }, { on: "ideas", in: ["city"], by: 0.5, grows: true }] },
+      ford: { name: "River ford", found: ["floodplain"], worth: 1, effects: [{ on: "extractionGrowth", in: ["settlement"], by: 0.25 }, { on: "defence", in: ["settlement", "community"], by: -0.25 }, { on: "ideas", in: ["city"], by: 0.5, grows: true }] },
+      pasture: { name: "Horse pasture", found: ["floodplain", "oasis"], worth: 2, effects: [{ on: "tiring", in: ["community"], by: -0.5, grows: true }, { on: "garrisonDrain", in: ["city"], by: -0.4, grows: true }] },
+      spring: { name: "Sweet spring", found: ["canal", "oasis"], worth: 3, effects: [{ on: "extractionDrain", in: ["community"], by: 0.25 }, { on: "bill", in: ["city"], by: -0.15, grows: true }] },
+      crossing: { name: "Caravan crossing", found: ["oasis"], worth: 6, effects: [{ on: "crossing", in: ["settlement", "community"], by: 2, grows: true, cap: 10 }, { on: "crossing", in: ["city"], by: 2, grows: true, cap: 15 }] },
+      incense: { name: "Incense trees", found: ["oasis"], worth: 5, effects: [{ on: "output", in: ["settlement", "community"], by: 0.4, grows: true, wears: true }, { on: "unityDrain", in: ["city"], by: 0.25 }] },
+    },
+  },
+
+  /** The late way in: poor spots nobody sees until they have nothing better in reach. [prov] */
+  hardGround: {
+    spots: ["oasis", "oasis"], // in each player's land. Dry wells only: a played-out mine could never earn back the materials it costs
+    costMult: 2,
+    output: 0.6,
+  },
+
   /** Trouble at 100% on a capped bar. n = consecutive turns spent there. */
   threshold: {
     costBase: 2, //           [guess] cost = base + perTurn × n (materials, or grain in Communities)
@@ -258,6 +295,10 @@ export const CONFIG = {
       build: { settlement: ["sideworks", "tending"], community: ["barracks", "companytown"], city: ["monument"] },
       customs: ["patronage", "digging", "guestright"],
     },
+    landPull: 0.35, //        how much it wants a trait, for each point of the trait's worth
+    roughReturn: 1.3, //      founds on hard ground only if it should earn this many times what its price would sell for
+    /** How many points sooner it hurries a place with this land towards being a City, or later if below zero. */
+    cityPull: { pigment: 25, turquoise: 20, salt: 20, holyhill: 10, highrock: 10, spring: 10, copper: -5, crossing: -20, incense: -10 } as Partial<Record<string, number>>,
     foodAhead: 15, //         turns of City growth it allows for when it judges its grain
     farmsWanted: 15, //       keep every farm while grain grows by less than this a turn
     farmsNeeded: 5, //        and look for more while it grows by less than this

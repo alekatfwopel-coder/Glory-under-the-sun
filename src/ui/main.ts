@@ -3,12 +3,13 @@ import { aiTurn } from "../ai/ai.ts";
 import { act, newGame, resolveTurn, whyNot } from "../engine/game.ts";
 import * as R from "../engine/rules.ts";
 import { centre } from "../engine/hex.ts";
-import type { Action, GameEvent, GameState, HexKey, Personality } from "../engine/types.ts";
+import type { Action, GameEvent, GameState, HexKey, Personality, Spot } from "../engine/types.ts";
 import { mountChart } from "./chart.ts";
 import { drawLand, drawPieces, viewBox } from "./map.ts";
 import * as P from "./panels.ts";
 import { coachCard, lessonList, LESSONS, type Ctx, type Lesson } from "./tutorial.ts";
 import { customsPanel } from "./customs.ts";
+import { landWords } from "./land.ts";
 import { seat } from "./glossary.ts";
 import { closeTips, enrich, openTip, startTips, tipsOpen } from "./tips.ts";
 import { barWord, esc, TIER, TYPE } from "./text.ts";
@@ -313,9 +314,9 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("pointermove", (e) => {
   if (!game || e.pointerType !== "mouse" || (e.target as Element).closest?.(".chart")) return;
   if (tipsOpen()) { tip.hidden = true; return; }
-  const k = (e.target as Element).closest?.<SVGElement>("[data-hex]")?.dataset.hex, x = k && game.sites[k], spot = k && game.map.hexes[k].spot;
+  const k = (e.target as Element).closest?.<SVGElement>("[data-hex]")?.dataset.hex, x = k && game.sites[k], spot = k && !R.hidden(game, ME, k) && game.map.hexes[k].spot;
   if (!k || (!x && !spot)) { tip.hidden = true; return; }
-  tip.innerHTML = x ? `<b>${x.name}</b><span>${x.owner < 0 ? "Free" : x.owner === ME ? "Your" : esc(game.players[x.owner].name)} ${TIER[x.tier]}, ${barWord(x)}</span>` : `<b>Unclaimed ${TYPE[(spot as { type: "mine" }).type]}</b><span>${esc(whyNot(game, ME, { type: "found", site: k }) ?? `Found for ${R.foundingCost(game, ME)} materials`)}</span>`;
+  tip.innerHTML = x ? `<b>${x.name}</b><span>${x.owner < 0 ? "Free" : x.owner === ME ? "Your" : esc(game.players[x.owner].name)} ${TIER[x.tier]}, ${barWord(x)}</span>${landWords(x) ? `<span>${landWords(x)}</span>` : ""}` : `<b>Unclaimed ${TYPE[(spot as Spot).type]}</b>${landWords(spot as Spot) ? `<span>${landWords(spot as Spot)}</span>` : ""}<span>${esc(whyNot(game, ME, { type: "found", site: k }) ?? `Found for ${R.foundingCost(game, ME, k)} materials`)}</span>`;
   tip.hidden = false;
   tip.style.left = `${Math.min(e.clientX + 16, innerWidth - tip.offsetWidth - 8)}px`;
   tip.style.top = `${Math.min(e.clientY + 18, innerHeight - tip.offsetHeight - 8)}px`;

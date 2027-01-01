@@ -26,10 +26,10 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     const L = R.ledger(s, p), span = Math.min(P.lookahead, left());
     const income = L.income.filter((l) => l.good === "gold").reduce((t, l) => t + l.amount, 0);
     const spare = (["grain", "materials"] as const).reduce((t, g) => t + Math.max(0, L.net[g]) * 0.5, 0) / C.trade.surplusPerGold;
-    const cities = R.sitesOf(s, p).filter((x) => x.tier === "city").map((x) => x.bar), habits = habitsOf(s, p);
+    const cities = R.sitesOf(s, p).filter((x) => x.tier === "city"), habits = habitsOf(s, p);
     let gold = s.players[p].goods.gold;
     for (let t = 0; t < span; t++) {
-      gold += income + spare - [...cities, extraLuxury].reduce((b, l) => b + F.bill({ tier: "city", bar: l + t } as Site, habits), 0);
+      gold += income + spare - [...cities, { tier: "city", bar: extraLuxury } as Site].reduce((b, x) => b + F.bill({ ...x, bar: x.bar + t }, habits), 0);
       if (gold < 0) return false;
     }
     return true;
@@ -49,7 +49,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     if (!x) return { worth: 14, choice: "occupy" };
     if (x.tier !== "city") return { worth: x.tier === "community" ? 22 : 16, choice: "occupy" };
     const sack = R.sackBan(x, p) ? 0 : R.outcome(x, a.unity, "sack", p).culture * P.sackBias;
-    const keep = R.outcome(x, a.unity, "occupy", p).culture + (canFund(x.bar * 0.85) ? 0.5 * left() * F.culturePerTurn(x.bar) : 0);
+    const keep = R.outcome(x, a.unity, "occupy", p).culture + (canFund(x.bar * 0.85) ? 0.5 * left() * F.cityCulture({ ...x, wreck: 0 }, 0, habitsOf(s, p)) : 0);
     return keep > sack ? { worth: keep, choice: "occupy" } : { worth: sack, choice: "sack" };
   };
   const threats = () => s.armies.filter((e) => e.owner !== p && R.sitesOf(s, p).some((x) => distance(x.key, e.hex) <= 3));
@@ -94,17 +94,18 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
   // ---- Advance sites ----
   const working = (g?: Good) =>
     R.sitesOf(s, p).filter((x) => x.tier === "settlement" && (!g || C.siteTypes[x.type].good === g)).length;
-  for (const { key: k } of R.sitesOf(s, p).sort((a, b) => b.bar - a.bar)) {
+  const pull = (x: Site) => (x.traits ?? []).reduce((t, id) => t + (C.ai.cityPull[id] ?? 0), 0);
+  for (const { key: k } of R.sitesOf(s, p).sort((a, b) => b.bar + pull(b) - a.bar - pull(a))) {
     const x = s.sites[k];
     if (x.tier === "settlement") {
       const good = C.siteTypes[x.type].good;
-      const aim = Math.min(100, P.extractionTarget * (x.type === "floodplain" ? 0.6 : 1) + (good === "gold" ? P.oasisPatience : 0));
+      const aim = Math.min(100, P.extractionTarget * (x.type === "floodplain" ? 0.6 : 1) + (good === "gold" ? P.oasisPatience : 0) - pull(x));
       const spareGood = working(good) > (good === "materials" ? P.keepMines : C.ai.keepWorking[good]) && !(good === "grain" && grainTrend() < C.ai.farmsWanted);
       const spareSite = working() - 1 >= Math.max(C.ai.keepSettlements, P.settlementShare * R.sitesOf(s, p).length);
       if ((x.bar >= aim && spareGood && spareSite) || x.trouble >= (spareGood ? 2 : 8)) tryAct({ type: "advance", site: k });
     } else if (x.tier === "community") {
       const cities = R.sitesOf(s, p).filter((y) => y.tier === "city").length;
-      if (left() > 8 && ((cities < P.maxCities && x.bar >= P.unityTarget && canFund()) || x.trouble >= (P.maxCities > 1 ? 2 : 6))) tryAct({ type: "advance", site: k });
+      if (left() > 8 && ((cities < P.maxCities && x.bar >= P.unityTarget - pull(x) / 2 && canFund()) || x.trouble >= (P.maxCities > 1 ? 2 : 6))) tryAct({ type: "advance", site: k });
     }
   }
 
@@ -119,29 +120,38 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
 
   // ---- Found new sites where the mix is thinnest ----
   const need: Record<Good, number> = { gold: P.goldNeed, grain: P.grainNeed + (grainTrend() < C.ai.farmsNeeded ? C.ai.farmPull : 0), materials: P.materialsNeed };
+  /** Would this poor spot earn back its price before the end? */
+  const repays = (k: HexKey) => {
+    const good = C.siteTypes[s.map.hexes[k].spot!.type].good, each = (g: Good) => (g === "gold" ? 1 : 1 / C.trade.surplusPerGold), n = left();
+    let earned = 0;
+    for (let t = 1; t < n; t++) earned += R.prospect(s, p, k, Math.min(90, t * C.extraction.growth)) * each(good);
+    return earned > R.foundingCost(s, p, k) * each("materials") * C.ai.roughReturn;
+  };
+  const rough = Object.keys(s.map.hexes).filter((k) => s.map.hexes[k].spot?.poor && !s.sites[k] && !R.hidden(s, p, k) && R.inFoundingRange(s, p, k) && repays(k));
   for (let i = 0; i < 2 && left() > 15; i++) {
     const mine = R.sitesOf(s, p).filter((x) => x.tier === "settlement");
     const have = (g: Good) => mine.filter((x) => C.siteTypes[x.type].good === g).length / Math.max(1, mine.length);
     const spot = Object.keys(s.map.hexes)
-      .filter((k) => !whyNot(s, p, { type: "found", site: k }))
+      .filter((k) => s.map.hexes[k].spot && (!s.map.hexes[k].spot.poor || rough.includes(k)) && !whyNot(s, p, { type: "found", site: k }))
       .map((k) => {
         const g = C.siteTypes[s.map.hexes[k].spot!.type].good;
         const close = Math.min(...R.sitesOf(s, p).map((x) => distance(x.key, k)));
         const foe = Math.min(9, ...s.armies.filter((a) => a.owner !== p).map((a) => distance(a.hex, k)));
-        return { k, score: (need[g] - have(g)) * 10 - close * 0.4 - R.pollutionCut(s, k) * 5 - (foe <= 2 ? 6 : 0) };
+        const land = (s.map.hexes[k].spot!.traits ?? []).reduce((t, id) => t + C.land.traits[id].worth, 0) * C.ai.landPull;
+        return { k, score: land + (need[g] - have(g)) * 10 - close * 0.4 - R.pollutionCut(s, k) * 5 - (foe <= 2 ? 6 : 0) };
       })
       .sort((a, b) => b.score - a.score)[0];
     if (!spot || !tryAct({ type: "found", site: spot.k })) break;
   }
 
   // ---- Build, once founding has had first call on materials ----
-  const frontier = left() > 15 && Object.keys(s.map.hexes).some((k) => s.map.hexes[k].spot && !s.sites[k] && R.inFoundingRange(s, p, k));
+  const frontier = left() > 15 && Object.keys(s.map.hexes).some((k) => s.map.hexes[k].spot && !s.sites[k] && !R.hidden(s, p, k) && R.inFoundingRange(s, p, k));
   for (const x of R.sitesOf(s, p)) {
     for (const b of P.build[x.tier] as readonly BuildingId[]) {
-      const d = C.slots.buildings[b];
-      if (b === "monument" && s.players[p].goods.gold < d.cost + 60) continue;
+      const d = C.slots.buildings[b], cost = R.buildCost(x, b);
+      if (b === "monument" && s.players[p].goods.gold < cost + 60) continue;
       if (b === "festival" && !(canFund(10) && left() > 10)) continue;
-      if (d.good === "materials" && s.players[p].goods.materials < d.cost + (frontier ? R.foundingCost(s, p) * 0.5 : 20)) continue;
+      if (d.good === "materials" && s.players[p].goods.materials < cost + (rough.length ? R.foundingCost(s, p, rough[0]) : frontier ? R.foundingCost(s, p) * 0.5 : 20)) continue;
       tryAct({ type: "build", site: x.key, building: b });
     }
   }
@@ -149,7 +159,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
   // ---- Sell what is left over ----
   for (const good of ["grain", "materials"] as const) {
     const net = good === "grain" ? grainTrend() : R.ledger(s, p).net.materials;
-    const keep = C.ai.reserve[good] + (good === "materials" && left() > 15 ? R.foundingCost(s, p) : 30) + Math.max(0, -net) * Math.min(left(), 10);
+    const keep = C.ai.reserve[good] + (good === "materials" && left() > 15 ? R.foundingCost(s, p, rough.find((k) => !s.sites[k])) : 30) + Math.max(0, -net) * Math.min(left(), 10);
     // A flooded market pays badly, so it holds some back unless it needs the gold or the match is ending.
     const room = canFund() && left() > 10 ? Math.max(0, -C.trade.halving * Math.log2(C.ai.dumpLimit) - R.glut(s, good)) : Infinity;
     const extra = Math.floor(Math.min(room, s.players[p].goods[good] - keep));
