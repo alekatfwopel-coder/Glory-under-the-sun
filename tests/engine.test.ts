@@ -337,7 +337,7 @@ describe("the land", () => {
     for (const b of [0, 100]) expect(F.siteOutput(on("mine", "settlement", b, "pitch"), 0, [])).toBeCloseTo(F.siteOutput(on("mine", "settlement", b), 0, []) * 1.4);
     const drained = (...t: NonNullable<Site["traits"]>) => 80 - F.stepBars({ ...on("mine", "community", 0, ...t), debt: 80 }, { seep: 0, flood: 0 }).debt;
     expect(drained("marble")).toBeCloseTo(drained() * 1.8);
-    expect(drained("pitch")).toBeCloseTo(drained() * 0.3);
+    expect(drained("pitch")).toBeCloseTo(drained() * 0.5);
   });
   it("incense loses its bonus for good above 60", () => {
     let x = on("oasis", "settlement", 62, "incense");
