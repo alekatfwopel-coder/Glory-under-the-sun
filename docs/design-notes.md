@@ -140,7 +140,8 @@ of terms. 200 matches a pairing, with the land and buildings rounds in place.
 ## The peoples round
 
 Each people against tribes with no gift, the same temperament on both sides, seats swapped. 14 matches a cell, 26 for
-Kuhraz and Azghar, 12 for Nebhar-Ta and 10 for the last four, so read each cell as give or take 20 points or more, and 30 for the last four.
+Kuhraz and Azghar, 12 for Nebhar-Ta and 10 for the last four, so any
+cell could be off by 20 points, and by 30 in the last five rows.
 
 | Wins | Builder | Raider | Balanced |
 |---|---|---|---|
@@ -153,8 +154,8 @@ Kuhraz and Azghar, 12 for Nebhar-Ta and 10 for the last four, so read each cell 
 | God-Kings of Nebhar-Ta | 58% | 58% | 50% |
 | Farhavid Vezierate | 70% | 60% | 30% |
 | Old Empire of Vasilaros | 70% | 70% | 60% |
-| Toghranid Sultanate | 40% | 50% | 30% |
-| Colonists of Antheria | 30% | 40% | 30% |
+| Toghranid Sultanate | 40% | 50% | 20% |
+| Colonists of Antheria | 20% | 40% | 30% |
 
 - **Nobody runs away with it.** Among the first six, average Culture stays within about 18% of the other side in every cell. The widest gap since is God-Kings as Raider, 336 to 251.
 - **Slave-Sultans look weakest in a rival's hands.** Removing their extra army pay only moved Balanced from 27% to 38%, so the price is not the whole reason: rivals don't yet plan around buying an army the moment they need one.

@@ -74,7 +74,7 @@ export const PEOPLE: Record<PeopleId, Words> = {
   antheriad: {
     who: "Strangers who arrive with a city plan",
     gift: `They can found a Community outright on empty land. It starts at ${plant.unity}% Unity, with no spoiled ground to hold it back.`,
-    price: `That costs ${pct(plant.cost - 1)} more than a Settlement, and Unity grows ${by("antheriad", "unityGrowth")} slower in all their Communities. Such a place also has no gifts from a past.`,
+    price: `That costs ${pct(plant.cost - 1)} more than a Settlement, and Unity grows ${by("antheriad", "unityGrowth")} slower in all their Communities. Such a place has no gifts from a past, and can't become a City for ${plant.settle} turns.`,
     why: "The streets are straight, the theatre is finished, and nobody here knows their neighbour.", map: "#4a4f9c", panel: "#a7adf5",
   },
 };

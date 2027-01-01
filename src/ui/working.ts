@@ -39,7 +39,7 @@ export const taken = (x: Site): Site => ({ ...x, owner: ME, bar: x.tier === "cit
 export const troubleKey = (s: GameState, x: Site) => `calc:trouble:${x.trouble}:${x.tier}:${x.unpaid ? 1 : 0}:${biters(causes("trouble", x, habitsOf(s, x.owner)))}`;
 const biting = (tier: string, ids: string): { label: string; times: number }[] => ids.split("+").flatMap((id) => { const [label, by] = id.split("~"); if (by) return [{ label, times: Number(by) }]; const d = { ...C.customs.list, ...C.land.traits } as Record<string, { effects: readonly Effect[] }>; return ((d[id]?.effects ?? []) as readonly Effect[]).filter((e) => e.on === "trouble" && e.in.includes(tier as Tier)).map((e) => ({ label: C.customs.list[id as "fallow"]?.name ?? traitName(id as TraitId), times: 1 + e.by })); });
 function outputTip(s: GameState, x: Site, title: string): Tip {
-  if (x.fief) return { title, body: line("Granted to an army", "all of it") + total("A turn", `0 ${goodOf(x)}`) + p("The army that holds this land lives off it, so nothing is left for you. March it home to another place, or advance this one, and the grant ends.") };
+  if (x.fief) return { title, body: line("Granted to an army", "all of it") + total("A turn", `0 ${goodOf(x)}`) + p("The army that holds this land lives off it, so nothing is left for you. The grant ends if you disband the army, grant it other land or advance this place.") };
   const cut = R.pollutionCut(s, x.key), tr = F.troubleCut(x.trouble, x.unpaid, R.biteOf(s, x));
   const start = x.tier === "settlement"
     ? line("Any Settlement", n1(C.extraction.baseOutput)) + line(`Extraction at ${n0(x.bar)}`, num(times(F.extractionMultiplier(x.bar)), `calc:emult:${x.bar}`))

@@ -126,7 +126,7 @@ export function counted(s: GameState, x: Site, c: Cause): { amount: number; n: n
 export interface Give { good: Gives; amount: number; cause: Cause; n: number | null; full: number }
 /** Everything its buildings and memories hand over each turn. Below zero, what they need to keep going. */
 export function gives(s: GameState, x: Site, turn = s.turn): Give[] {
-  if (x.wreck || x.owner < 0 || (!x.buildings.length && !x.legacies)) return [];
+  if (x.wreck || x.fief || x.owner < 0 || (!x.buildings.length && !x.legacies)) return [];
   const out: Give[] = causes("give", x, []).map((cause) => ({ good: cause.e.good!, cause, ...counted(s, x, cause) }));
   for (const cause of causes("windfall", x, [])) { const amount = Math.round(cause.by * chance(s.seed, x.key, turn) * 10) / 10; out.push({ good: "gold", amount, cause, n: null, full: cause.by }); }
   for (const cause of causes("oldGood", x, [])) { const good = C.siteTypes[x.type].good, amount = cause.by * (good === "gold" ? 0.5 : 1); out.push({ good, amount, cause, n: null, full: amount }); }
@@ -264,7 +264,7 @@ export function armyPay(s: GameState, a: Army): { good: Good; amount: number } {
 export const healing = (s: GameState, a: Army) => C.army.healPerTurn * mod("heal", s.sites[a.home]) * (1 + realm(s, a.owner, "healAll"));
 export const regained = (home: Site) => C.army.unityPerTurnAtHome * mod("homeUnity", home);
 /** Rules of a people's own, beyond their effects. */
-const own = (s: GameState, p: number) => { const id = s.players[p]?.people; return id ? (C.peoples[id] as { spreads?: { share: number; within: number }; capital?: { luxury: number; gold: number }; grants?: { growth: number; most: number }; obelisk?: { from: number; bar: number; materials: number; culture: number; less: number }; plants?: { cost: number; unity: number }; bought?: { gold: number; health: number; unity: number }; seizes?: boolean; keepsUnity?: number; holdTurns?: number }) : {}; };
+const own = (s: GameState, p: number) => { const id = s.players[p]?.people; return id ? (C.peoples[id] as { spreads?: { share: number; within: number }; capital?: { luxury: number; gold: number }; grants?: { growth: number; most: number }; obelisk?: { from: number; bar: number; materials: number; culture: number; less: number }; plants?: { cost: number; unity: number; settle: number }; bought?: { gold: number; health: number; unity: number }; seizes?: boolean; keepsUnity?: number; holdTurns?: number }) : {}; };
 /** Where part of a site's debt would go if it advanced now: to sites nearby still in the tier it leaves. */
 export function spread(s: GameState, x: Site): { to: Site[]; share: number } {
   const r = own(s, x.owner).spreads, to = r && x.tier !== "city" ? sitesOf(s, x.owner).filter((y) => y.key !== x.key && y.tier === x.tier && y.bar < 100 && distance(y.key, x.key) <= r.within) : [];
@@ -532,6 +532,7 @@ export const crossingCap = (x: Site) => (C.land.traits.crossing.effects as reado
 export interface Side { good: Good; amount: number; label: string; key: string; cause: Cause }
 export function landYield(s: GameState, x: Site, out: number): Side[] {
   const got: Side[] = [];
+  if (x.fief) return got; // all of it goes to the army that holds the land
   for (const [good, on] of [["gold", "sideGold"], ["materials", "sideMaterials"], ["grain", "sideGrain"]] as const) causes(on, x, []).forEach((c, i) =>
     got.push({ good, amount: out * c.by * c.at * (c.kind === "land" && good === "gold" ? mod("vein", x) : 1), label: `${x.name} ${low(c.label)}`, key: `calc:vein:${x.key}:${good}:${i}`, cause: c }));
   if (x.traits?.includes("crossing")) { const c = causes("crossing", x, [])[0]; if (c) got.push({ good: "gold", amount: crossingGold(s, x), label: `${x.name} caravans`, key: `calc:crossing:${x.key}`, cause: c }); }

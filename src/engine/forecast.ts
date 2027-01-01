@@ -62,13 +62,13 @@ export function project(s: GameState, k: HexKey, advanceIn: number): Path {
   return p;
 }
 
-/** "Advance now" (or as soon as the minimum bar allows) against "wait 5 more turns". */
+/** "Advance now" (or as soon as it is allowed) against "wait 5 more turns". */
 export function compare(s: GameState, k: HexKey): { now: Path; wait: Path } | null {
   let x = s.sites[k];
   if (x.tier === "city") return null;
   const seep = seepInto(s, k), habits = habitsOf(s, x.owner);
   let first = 0;
-  while (x.bar < C.advance.minimumBar && first < HORIZON / 2) {
+  while ((x.bar < C.advance.minimumBar || s.turn + first < (x.rooted ?? 0)) && first < HORIZON / 2) {
     const flood = x.type === "floodplain" && turnsToFlood(s.turn + first) === 0 ? C.flood.strengths[1] : 0;
     x = F.stepBars(x, { seep, flood, habits, lift: liftOf(s, x), quick: clearing(s, x) });
     first++;

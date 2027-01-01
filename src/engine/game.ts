@@ -74,6 +74,7 @@ export function whyNot(s: GameState, p: number, a: Action): string | null {
       if (!x) return "Not your site.";
       if (x.tier === "city") return "A City is the last tier.";
       if (x.bar < C.advance.minimumBar) return `Needs ${C.advance.minimumBar}% ${x.tier === "settlement" ? "Extraction" : "Unity"}.`;
+      if (x.rooted && s.turn < x.rooted) return `Its people have only just arrived. It can become a City from turn ${x.rooted}.`;
       return null;
     }
     case "found": {
@@ -205,7 +206,7 @@ export function act(prev: GameState, p: number, a: Action): GameState {
     case "found": {
       me.goods.materials -= R.priceOf(s, p, a);
       const x = addSite(s, a.site, p);
-      if (a.as) { x.tier = "community"; x.bar = C.peoples.antheriad.plants.unity; x.offer = offerFor(s, x); }
+      if (a.as) { x.tier = "community"; x.bar = C.peoples.antheriad.plants.unity; x.rooted = s.turn + C.peoples.antheriad.plants.settle; x.offer = offerFor(s, x); }
       say(s, "found", [p], `The ${me.name} founded ${x.name}${a.as ? ", a Community from its first day" : ""}.`, x.key);
       break;
     }
@@ -254,7 +255,7 @@ export function act(prev: GameState, p: number, a: Action): GameState {
     }
     case "obelisk": {
       const x = s.sites[a.site], o = R.obelisk(s, x)!;
-      me.goods.materials -= o.materials; x.bar = Math.max(0, x.bar - o.bar); x.obelisks = (x.obelisks ?? 0) + 1; x.trouble = 0;
+      me.goods.materials -= o.materials; x.bar = Math.max(0, x.bar - o.bar); x.obelisks = (x.obelisks ?? 0) + 1; x.trouble = 0; delete x.card;
       me.culture += o.culture; if (me.small) me.small.works += o.culture;
       say(s, "build", [p], `${x.name} raised an obelisk, and the God-Kings gained ${Math.round(o.culture * 10) / 10} Culture.`, x.key);
       break;
