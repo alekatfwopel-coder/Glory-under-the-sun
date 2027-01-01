@@ -81,7 +81,7 @@ function render() {
   $(".top")!.innerHTML = P.topBar(s, ME);
   const w = s.over ? [] : P.band(s, ME), alert = $(".alert")!;
   alert.hidden = !w.length;
-  alert.innerHTML = w.map((t) => `<p>${esc(t)}</p>`).join("") + (P.warnings(s, ME).length ? `<button data-do="ledger">Ledger</button>` : "");
+  alert.innerHTML = w.map((t) => `<p>${esc(t)}</p>`).join("") + (P.warnings(s, ME).some((t) => !t.startsWith("No army")) ? `<button data-do="ledger">Ledger</button>` : "");
   const foundMode = s.players[ME].goods.materials >= R.foundingCost(s, ME) && army === null;
   $(".live")!.innerHTML = drawPieces(s, { selected: sel, army, me: ME, foundMode });
   const side = $("aside")!, cmd = s.armies.find((a) => a.id === army) ?? null;
