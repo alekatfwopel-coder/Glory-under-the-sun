@@ -1,8 +1,9 @@
 import { CARDS, type Answer } from "../buildings.ts";
 import { CONFIG as C } from "../config.ts";
 import { advanced, bynameOf, cardDue, fullName, leaves, offerFor, plan, whyNotBuild, work, IDS } from "./build.ts";
-import { adopt, whyNoCustom } from "./customs.ts";
-import { biters, causes, extra, habitsOf, has, LEGACY, mod } from "./effects.ts";
+import * as I from "./ideas.ts";
+import * as H from "./faith.ts";
+import { biters, causes, extra, GODS, habitsOf, has, keepsGod, LEGACY, mod, wide } from "./effects.ts";
 import * as F from "./formulas.ts";
 import { distance } from "./hex.ts";
 import { generateMap } from "./map.ts";
@@ -12,9 +13,11 @@ import * as R from "./rules.ts";
 import type { Action, Army, BuildingId, Choice, EventKind, Flow, GameState, HexKey, PeopleId, Personality, Site } from "./types.ts";
 
 const NO_FLOW: Flow = { grown: 0, eaten: 0, spoiled: 0, hungry: 0, sold: 0, spent: 0, bills: 0, gold: 0 };
-export interface Setup { seed: number; players: { human: boolean; personality: Personality; name?: string; people?: PeopleId }[] }
+export interface Setup { seed: number; players: { human: boolean; personality: Personality; name?: string; people?: PeopleId }[];
+  /** Leaves out gods, Faith and creeds, as the tutorial does. */
+  plain?: boolean }
 
-export function newGame({ seed, players }: Setup): GameState {
+export function newGame({ seed, players, plain }: Setup): GameState {
   if (players.length !== 2 && players.length !== 3) throw new Error("2 or 3 players");
   const who = players.flatMap((p) => p.people ?? []);
   if (new Set(who).size < who.length) throw new Error("each people can play once");
@@ -24,11 +27,11 @@ export function newGame({ seed, players }: Setup): GameState {
     seed, rng: rng.rng, turn: 1, map,
     players: players.map((p, id) => ({
       id, name: p.name ?? (p.people ? C.peoples[p.people].name : PEOPLES[id]), human: p.human, personality: p.personality, ...(p.people ? { people: p.people } : {}),
-      goods: { ...C.match.startingGoods }, culture: 0, cultureFromConquest: 0, ideas: 0, small: { songs: 0, kin: 0, works: 0 }, alive: true,
+      goods: { ...C.match.startingGoods }, culture: 0, cultureFromConquest: 0, ideas: 0, ...(plain ? {} : { faith: 0 }), small: { songs: 0, kin: 0, works: 0 }, alive: true,
     })),
     sites: {}, armies: [], nextArmyId: 1, events: [], history: [],
     stats: { advances: [], conquests: [], secessions: [], cityTurns: players.map(() => 0), forcedTurns: players.map(() => 0), unpaidTurns: players.map(() => 0), flow: players.map(() => ({ ...NO_FLOW })) },
-    market: { grain: 0, materials: 0 },
+    market: { grain: 0, materials: 0 }, invented: [], ...(plain ? {} : { creeds: [] }),
     over: false, winner: null,
   };
   map.starts.forEach((keys, p) => keys.forEach((k) => { addSite(s, k, p).bar = C.match.startingExtraction; }));
@@ -49,12 +52,14 @@ export function newGame({ seed, players }: Setup): GameState {
 function addSite(s: GameState, k: HexKey, owner: number): Site {
   const used = new Set(Object.values(s.sites).map((x) => x.name)), { type, traits, poor } = s.map.hexes[k].spot!;
   const x: Site = {
-    key: k, name: placeName(s, used), type, ...(traits ? { traits: [...traits] } : {}), ...(poor ? { poor } : {}), tier: "settlement", owner,
+    key: k, name: placeName(s, used), type, ...(traits ? { traits: [...traits] } : {}), ...(poor ? { poor } : {}), tier: "settlement", owner, ...(s.creeds ? { god: true } : {}),
     bar: 0, debt: 0, trouble: 0, unpaid: false, buildings: [], defunded: false, cooldown: 0, lastPay: null, wreck: 0, secededFrom: null,
   };
   x.offer = offerFor(s, x);
   return (s.sites[k] = x);
 }
+/** Figures in the news show one decimal, and none when they are whole. */
+const one = (x: number) => (Math.round(x * 10) / 10).toLocaleString("en-US");
 const say = (s: GameState, kind: EventKind, players: number[], text: string, hex?: HexKey, marks?: [string, string][]) =>
   s.events.push({ turn: s.turn, kind, players: players.filter((p) => p >= 0), text, hex, ...(marks ? { marks } : {}) });
 /** The map and everything already told never change, so they are shared rather than copied. */
@@ -80,12 +85,12 @@ export function whyNot(s: GameState, p: number, a: Action): string | null {
     case "found": {
       if (!s.map.hexes[a.site]?.spot || R.hidden(s, p, a.site)) return "Nothing to work here.";
       if (s.sites[a.site]) return "Already settled.";
-      if (!R.inFoundingRange(s, p, a.site)) return `Must be within ${C.founding.range} hexes of one of your sites.`;
+      if (!R.inFoundingRange(s, p, a.site)) return `Must be within ${R.foundReach(s, p)} hexes of one of your sites.`;
       const g = R.armyAt(s, a.site);
       if (g && g.owner !== p) return "An enemy army is camped here.";
       if (a.as && !R.plants(s, p)) return "Only the Antheriad found Communities.";
       const cost = R.priceOf(s, p, a);
-      if (goods.materials < cost) return `Costs ${cost} materials.`;
+      if (goods.materials + 1e-9 < cost) return `Costs ${Math.ceil(cost)} materials.`;
       return null;
     }
     case "build": {
@@ -110,10 +115,19 @@ export function whyNot(s: GameState, p: number, a: Action): string | null {
       return goods[a.good] + 1e-9 < a.amount ? "Not enough in store." : null;
     case "buy": {
       if (!(a.amount >= C.trade.lot)) return `Buy at least ${C.trade.lot}.`;
-      const cost = R.buyGold(s, a.good, a.amount);
+      const cost = R.buyGold(s, a.good, a.amount, p);
       return goods.gold + 1e-9 < cost ? `Costs ${Math.ceil(cost)} gold.` : null;
     }
-    case "custom": return whyNoCustom(s, p, a.id);
+    case "think": {
+      const x = own(a.site);
+      if (!x) return "Not your site.";
+      if (x.thought) return "It has had its great thought.";
+      if (x.bar < I.thinksAt(x)) return `Needs ${I.thinksAt(x)}${x.tier === "city" ? " Luxury" : x.tier === "community" ? "% Unity" : "% Extraction"}.`;
+      return I.thoughts(s, x).includes(a.id) ? null : I.invention(s, a.id) ? "Somebody has thought of it already." : "Nobody here would think of that.";
+    }
+    case "custom": return I.whyNotPractise(s, p, a.id);
+    case "copy": return I.whyNotCopy(s, p, a.site, a.id);
+    case "cleanse": case "preach": case "steadfast": case "creed": case "bless": case "pilgrimage": case "temple": return whyNotFaith(s, p, a);
     case "raise": {
       const x = own(a.site);
       if (!x) return "Not your site.";
@@ -123,7 +137,7 @@ export function whyNot(s: GameState, p: number, a: Action): string | null {
       if (R.armyHomedAt(s, a.site)) return "Its army is already in the field.";
       if (R.armyAt(s, a.site)) return "Another army is standing here.";
       const { good, cost } = R.recruits(s, x);
-      if (goods[good] < cost) return `Costs ${cost} ${good}.`;
+      if (goods[good] + 1e-9 < cost) return `Costs ${Math.ceil(cost)} ${good}.`;
       return null;
     }
     case "grant": {
@@ -142,7 +156,7 @@ export function whyNot(s: GameState, p: number, a: Action): string | null {
       if (!o) return "Your people raise no obelisks.";
       if (o.culture <= 0) return "Nobody would look up at another one here.";
       if (x.bar < o.from) return `Needs ${o.from}% Extraction.`;
-      return goods.materials < o.materials ? `Costs ${o.materials} materials.` : null;
+      return goods.materials + 1e-9 < o.materials ? `Costs ${Math.ceil(o.materials)} materials.` : null;
     }
     case "disband": return s.armies.some((x) => x.id === a.army && x.owner === p) ? null : "Not your army.";
     case "move": {
@@ -182,6 +196,48 @@ export function whyNot(s: GameState, p: number, a: Action): string | null {
   }
 }
 
+function whyNotFaith(s: GameState, p: number, a: Action): string | null {
+  const T = C.faith, x = "site" in a && s.sites[a.site]?.owner === p ? s.sites[a.site] : null, have = s.players[p].faith ?? 0;
+  const pay = (n: number) => (have + 1e-9 < n ? `Costs ${n} Faith.` : null);
+  if (!s.creeds) return "Faith has no part in this lesson.";
+  switch (a.type) {
+    case "cleanse": return !x ? "Not your site." : x.tier !== "community" || x.debt <= 0 ? "Only Communities with Extraction left over can be cleansed." : pay(T.cleanse.cost);
+    case "bless": {
+      const army = s.armies.find((y) => y.id === a.army && y.owner === p);
+      return !army ? "Not your army." : army.blessed ? "It is blessed already." : pay(T.bless.cost);
+    }
+    case "pilgrimage": return pay(H.pilgrimPrice(s, p));
+    case "preach": {
+      const mine = H.ownCreed(s, p), y = s.sites[a.site];
+      if (mine < 0) return "Your people have founded no creed.";
+      if (!y || y.owner < 0 || y.tier === "settlement" || y.wreck) return "Preachers only go to Communities and Cities.";
+      if (y.creed === mine) return "It follows your creed already.";
+      if (y.preached) return "A preacher is there already.";
+      return H.preaching(s, y).some((h) => h.creed === mine) ? pay(T.preach.cost) : y.steadfast ? "It holds to its old god for now." : "Your creed can't reach it yet.";
+    }
+    case "steadfast": return !x ? "Not your site." : !keepsGod(x) ? "It has no old god to hold to." : x.steadfast ? "It holds to its old god already." : pay(T.steadfast.cost);
+    case "creed":
+      if (!x) return "Not your site.";
+      if (H.ownCreed(s, p) >= 0) return "Your people have founded a creed already.";
+      if (x.tier !== "community" || x.bar < T.found.unity) return `Needs a Community at ${T.found.unity}% Unity.`;
+      return pay(H.creedPrice(s, x));
+    case "temple": return !x || x.tier !== "city" ? "Only your Cities have temples." : !x.temple && !keepsGod(x) ? "It no longer prays to its old god." : null;
+    default: return null;
+  }
+}
+/** A place takes up a creed, and everybody concerned hears of it. */
+function converted(s: GameState, x: Site, creed: number, from: Site) {
+  const c = s.creeds![creed], before = x.creed, won = H.convert(s, x, creed), by = s.players[c.by];
+  if (won) { by.culture += won; if (by.small) by.small.works += won; }
+  say(s, "faith", [x.owner, c.by], `${x.name} took up ${c.name}${before !== undefined ? `, leaving ${s.creeds![before].name}` : ""}, having heard it from ${from.name}.${won ? ` The ${by.name} gained ${won} Culture.` : ""}`, x.key);
+}
+/** Ideas nobody in a people knows any more fall out of use, and some are lost to the world. */
+function forgetting(s: GameState) {
+  const { gone, lost } = I.forget(s);
+  for (const [p, id] of gone) say(s, "idea", [p], `Nobody among the ${s.players[p].name} remembers ${I.idea(id).name}, so they no longer live by it.`);
+  for (const id of lost) say(s, "idea", s.players.map((q) => q.id), `The last place that knew ${I.idea(id).name} is gone, and the Idea with it.`);
+}
+
 /** Applies one action and returns the new state. The state passed in is never changed. */
 export function act(prev: GameState, p: number, a: Action): GameState {
   const no = whyNot(prev, p, a);
@@ -191,13 +247,13 @@ export function act(prev: GameState, p: number, a: Action): GameState {
     case "advance": {
       const x = s.sites[a.site], to = x.tier === "settlement" ? "community" : "city", left = leaves(x), out = R.spread(s, x);
       s.stats.advances.push({ turn: s.turn, owner: p, to, bar: x.bar, type: x.type });
-      const next = (s.sites[x.key] = advanced(x)), got = left.map((l) => `${LEGACY[l.id].name} at ${Math.round(l.at * 100)}%`);
-      say(s, "advance", [p], `${x.name} became a ${to === "city" ? "City" : "Community"}, inheriting ${Math.round(next.debt)} ${to === "city" ? "Unity" : "Extraction"}.${got.length ? ` Its past left it ${got.join(" and ")}.` : ""}${next.byname && next.byname !== x.byname ? ` People call it ${fullName(next)}.` : ""}`, x.key);
+      const next = (s.sites[x.key] = advanced(x)), got = left.map((l) => `${LEGACY[l.id].name} at ${one(l.at * 100)}%`);
+      say(s, "advance", [p], `${x.name} became a ${to === "city" ? "City" : "Community"}, inheriting ${one(next.debt)} ${to === "city" ? "Unity" : "Extraction"}.${got.length ? ` Its past left it ${got.join(" and ")}.` : ""}${next.byname && next.byname !== x.byname ? ` People call it ${fullName(next)}.` : ""}`, x.key);
       if (out.share) {
         const gone = next.debt * out.share, each = gone / out.to.length;
         next.debt -= gone;
         for (const y of out.to) y.bar = Math.min(100, y.bar + each);
-        say(s, "advance", [p], `The clerks of ${x.name} wrote ${Math.round(gone)} of its debt into the books of ${out.to.map((y) => y.name).join(", ").replace(/, ([^,]*)$/, " and $1")}.`, x.key);
+        say(s, "advance", [p], `The clerks of ${x.name} wrote ${one(gone)} of its debt into the books of ${out.to.map((y) => y.name).join(", ").replace(/, ([^,]*)$/, " and $1")}.`, x.key);
       }
       for (const y of s.armies) if (y.home === x.key) delete y.granted;
       next.offer = offerFor(s, next);
@@ -206,13 +262,14 @@ export function act(prev: GameState, p: number, a: Action): GameState {
     case "found": {
       me.goods.materials -= R.priceOf(s, p, a);
       const x = addSite(s, a.site, p);
+      x.bar = wide("foundStart", habitsOf(s, p));
       if (a.as) { x.tier = "community"; x.bar = C.peoples.antheriad.plants.unity; x.rooted = s.turn + C.peoples.antheriad.plants.settle; x.offer = offerFor(s, x); }
       say(s, "found", [p], `The ${me.name} founded ${x.name}${a.as ? ", a Community from its first day" : ""}.`, x.key);
       break;
     }
     case "build": {
       const x = s.sites[a.site], b = plan(a.building);
-      (x.works ??= []).push({ id: a.building, paid: 0, cost: R.buildCost(x, a.building), turns: b.turns });
+      (x.works ??= []).push({ id: a.building, paid: 0, cost: R.buildCost(s, x, a.building), turns: b.turns });
       break;
     }
     case "abandon": { const x = s.sites[a.site]; x.works = x.works!.filter((w) => w.id !== a.building); break; }
@@ -226,7 +283,7 @@ export function act(prev: GameState, p: number, a: Action): GameState {
     }
     case "sell": case "buy": {
       const m = (s.market ??= { grain: 0, materials: 0 }), n = a.type === "sell" ? a.amount : -a.amount;
-      const gold = a.type === "sell" ? R.saleGold(s, a.good, a.amount, p) : R.buyGold(s, a.good, a.amount), f = s.stats.flow?.[p];
+      const gold = a.type === "sell" ? R.saleGold(s, a.good, a.amount, p) : R.buyGold(s, a.good, a.amount, p), f = s.stats.flow?.[p];
       me.goods[a.good] -= n;
       me.goods.gold = Math.max(0, me.goods.gold + (a.type === "sell" ? gold : -gold));
       m[a.good] += n;
@@ -234,13 +291,71 @@ export function act(prev: GameState, p: number, a: Action): GameState {
       break;
     }
     case "custom": {
-      adopt(s, p, a.id);
-      say(s, "custom", s.players.map((q) => q.id), `The ${me.name} took up the custom of ${C.customs.list[a.id].name}.`);
+      const old = I.practise(s, p, a.id);
+      say(s, "idea", s.players.map((q) => q.id), `The ${me.name} now live by ${I.idea(a.id).name}${old ? ` instead of ${I.idea(old).name}` : ""}.`);
+      break;
+    }
+    case "think": {
+      const x = s.sites[a.site];
+      I.think(s, x, a.id);
+      say(s, "idea", s.players.map((q) => q.id), `The ${me.name} thought of something new in ${x.name}: ${I.idea(a.id).name}.`, x.key);
+      break;
+    }
+    case "copy": {
+      const x = s.sites[a.site];
+      me.ideas = Math.max(0, me.ideas - I.copyCost(s, p));
+      (x.knows ??= []).push(a.id);
+      if (x.hears) delete x.hears[a.id];
+      say(s, "idea", [p], `${I.idea(a.id).name} is now taught in ${x.name} too.`, x.key);
+      break;
+    }
+    case "cleanse": {
+      const x = s.sites[a.site], n = Math.min(x.debt, C.faith.cleanse.debt);
+      me.faith! -= C.faith.cleanse.cost; x.debt -= n;
+      say(s, "faith", [p], `The people of ${x.name} walked its old works barefoot, and ${one(n)} Extraction was forgiven.`, x.key);
+      break;
+    }
+    case "bless": {
+      const army = s.armies.find((x) => x.id === a.army)!;
+      me.faith! -= C.faith.bless.cost; army.blessed = C.faith.bless.turns;
+      say(s, "faith", [p], `The ${army.name} was blessed, and won't tire for ${C.faith.bless.turns} turns.`, army.hex);
+      break;
+    }
+    case "pilgrimage": {
+      me.faith! -= H.pilgrimPrice(s, p); me.pilgrimages = (me.pilgrimages ?? 0) + 1;
+      me.culture += C.faith.pilgrimage.culture; if (me.small) me.small.works += C.faith.pilgrimage.culture;
+      say(s, "faith", [p], `The ${me.name} called a pilgrimage, and came home with ${C.faith.pilgrimage.culture} Culture.`);
+      break;
+    }
+    case "preach": {
+      const x = s.sites[a.site], creed = H.ownCreed(s, p);
+      me.faith! -= C.faith.preach.cost; x.preached = { creed, left: C.faith.preach.turns };
+      say(s, "faith", [p, ...(x.owner === p ? [] : [x.owner])], `A preacher of ${s.creeds![creed].name} arrived in ${x.name}.`, x.key);
+      break;
+    }
+    case "steadfast": {
+      const x = s.sites[a.site];
+      me.faith! -= C.faith.steadfast.cost; x.steadfast = C.faith.steadfast.turns;
+      say(s, "faith", [p], `${x.name} swore to hold to ${GODS[x.type].replace(/^The/, "the")} for ${C.faith.steadfast.turns} turns.`, x.key);
+      break;
+    }
+    case "creed": {
+      const x = s.sites[a.site], name = H.creedName(s);
+      me.faith! -= H.creedPrice(s, x);
+      s.creeds!.push({ name, by: p, site: x.key, turn: s.turn, won: [] });
+      H.convert(s, x, s.creeds!.length - 1);
+      say(s, "faith", s.players.map((q) => q.id), `In ${x.name}, the ${me.name} stopped praying to the old god and founded a creed: ${name}.`, x.key);
+      break;
+    }
+    case "temple": {
+      const x = s.sites[a.site];
+      if (x.temple) delete x.temple; else x.temple = true;
+      say(s, "faith", [p], x.temple ? `The temple of ${GODS[x.type].replace(/^The/, "the")} in ${x.name} opened its gates.` : `The temple in ${x.name} was closed.`, x.key);
       break;
     }
     case "raise": {
       const x = s.sites[a.site], men = R.recruits(s, x);
-      me.goods[men.good] -= men.cost;
+      me.goods[men.good] = Math.max(0, me.goods[men.good] - men.cost);
       s.armies.push({
         id: s.nextArmyId++, name: armyName(s, new Set(s.armies.map((y) => y.name))), owner: p, home: x.key, hex: x.key,
         health: men.health, unity: men.unity, moves: 0,
@@ -255,9 +370,9 @@ export function act(prev: GameState, p: number, a: Action): GameState {
     }
     case "obelisk": {
       const x = s.sites[a.site], o = R.obelisk(s, x)!;
-      me.goods.materials -= o.materials; x.bar = Math.max(0, x.bar - o.bar); x.obelisks = (x.obelisks ?? 0) + 1; x.trouble = 0; delete x.card;
+      me.goods.materials = Math.max(0, me.goods.materials - o.materials); x.bar = Math.max(0, x.bar - o.bar); x.obelisks = (x.obelisks ?? 0) + 1; x.trouble = 0; delete x.card;
       me.culture += o.culture; if (me.small) me.small.works += o.culture;
-      say(s, "build", [p], `${x.name} raised an obelisk, and the God-Kings gained ${Math.round(o.culture * 10) / 10} Culture.`, x.key);
+      say(s, "build", [p], `${x.name} raised an obelisk, and the God-Kings gained ${one(o.culture)} Culture.`, x.key);
       break;
     }
     case "disband": s.armies = s.armies.filter((x) => x.id !== a.army); break;
@@ -270,7 +385,7 @@ export function act(prev: GameState, p: number, a: Action): GameState {
     case "attack": attack(s, s.armies.find((x) => x.id === a.army)!, a.to, a.choice, a.alone); break;
     case "besiege": {
       const army = s.armies.find((x) => x.id === a.army)!;
-      army.hex = R.targets(s, army).get(a.to)!; army.moves = 0; army.unity = R.unityAgainst(s, army, a.to); army.siege = a.to;
+      army.hex = R.targets(s, army).get(a.to)!; army.moves = 0; army.unity = R.unityAgainst(s, army, a.to); army.siege = a.to; if (s.sites[a.to].tier === "city") s.sites[a.to].besieged = true;
       say(s, "siege", [p, s.sites[a.to].owner], `The ${army.name} of the ${me.name} laid siege to ${s.sites[a.to].name}.`, a.to);
       break;
     }
@@ -282,6 +397,7 @@ export function act(prev: GameState, p: number, a: Action): GameState {
     }
     case "reply": answer(s, a.site, a.yes); break;
   }
+  forgetting(s);
   checkSurvivors(s);
   fiefs(s);
   return s;
@@ -296,8 +412,8 @@ function fiefs(s: GameState) {
 }
 
 /** A beaten army limps home, hurt worse the farther it has to go. */
-function beaten(s: GameState, a: Army, site?: HexKey) {
-  a.health *= 1 - Math.min(0.9, C.war.beatenLoss + C.war.beatenPerHex * distance(a.hex, a.home));
+function beaten(s: GameState, a: Army, site?: HexKey, toll = 1) {
+  a.health *= 1 - Math.min(0.9, (C.war.beatenLoss + C.war.beatenPerHex * distance(a.hex, a.home)) * toll);
   Object.assign(a, { siege: null, spent: "beaten", moves: 0 });
   const free = (k: HexKey) => k !== site && !s.armies.some((b) => b !== a && b.hex === k);
   const to = free(a.home) && s.sites[a.home].owner === a.owner ? a.home : R.sitesOf(s, a.owner).filter((x) => free(x.key)).sort((x, y) => distance(x.key, a.hex) - distance(y.key, a.hex))[0]?.key;
@@ -312,18 +428,18 @@ function attack(s: GameState, army: Army, to: HexKey, choice: Choice, alone = fa
   const place = site ? site.name : "open desert", them = victim >= 0 ? `the ${s.players[victim].name}` : "the free city";
   const roll = () => 1 - C.combat.luck + 2 * C.combat.luck * next(s);
   army.hex = R.targets(s, army).get(to)!;
-  const host = R.attackOf(s, army, to, alone).armies, guard = R.defenders(s, to);
+  const host = R.attackOf(s, army, to, alone).armies, quarrel = R.quarrelOf(s, host), toll = R.toll(s, site), guard = R.defenders(s, to);
   const atk = R.attackOf(s, army, to, alone).strength * roll(), def = R.defenceAt(s, to, raid) * roll();
   for (const a of host) { a.unity = R.unityAgainst(s, a, to); Object.assign(a, { moves: 0, siege: null }); }
-  if (host.length > 1) for (const a of host) { a.unity = Math.max(0, a.unity - W.hostQuarrel * (host.length - 1)); a.spent = "host"; }
+  if (host.length > 1) for (const a of host) { a.unity = Math.max(0, a.unity - quarrel); if (R.shared(s, host) <= 0) a.spent = "host"; }
 
   if (atk <= def) {
-    for (const a of host) beaten(s, a);
+    for (const a of host) beaten(s, a, undefined, toll);
     for (const a of guard) a.health *= 1 - R.battleLoss(atk, def);
     say(s, "battle", [p, victim], `The ${army.name} of the ${me.name} ${raid ? "was driven off by" : "broke against"} ${them} at ${place}.`, to);
     return;
   }
-  for (const a of host) a.health *= 1 - R.battleLoss(def, atk, site ? mod("attackerLoss", site) : 1);
+  for (const a of host) a.health *= 1 - R.battleLoss(def, atk, toll);
   if (!site) {
     for (const a of guard) if (a === foe) beaten(s, a, to); else a.health *= 0.8;
     army.hex = to;
@@ -332,7 +448,7 @@ function attack(s: GameState, army: Army, to: HexKey, choice: Choice, alone = fa
     return;
   }
   if (raid) {
-    const l = R.loot(s, site);
+    const l = R.loot(s, site, p);
     me.goods[l.good] += l.amount;
     if (victim >= 0) s.players[victim].goods[l.good] -= l.amount;
     if (!(site.tier === "community" && has("unityHold", site))) site.bar = Math.max(0, site.bar - (site.tier === "city" ? W.raidLuxury : W.raidBar));
@@ -341,12 +457,12 @@ function attack(s: GameState, army: Army, to: HexKey, choice: Choice, alone = fa
     army.unity *= 1 - W.raidUnityLoss;
     army.won = Math.max(army.won ?? 0, C.scoring.songs.raid);
     s.stats.conquests.push({ turn: s.turn, owner: p, from: victim, kind: "raid", culture: 0 });
-    say(s, "raid", [p, victim], `The ${army.name} raided ${site.name} and carried off ${Math.round(l.amount)} ${l.good}.`, to);
+    say(s, "raid", [p, victim], `The ${army.name} raided ${site.name} and carried off ${one(l.amount)} ${l.good}.`, to);
     return;
   }
   const o = R.outcome(site, army.unity, choice, p, R.keepsUnity(s, p));
   const working = { name: site.name, luxury: site.tier === "city" ? site.bar - o.luxuryAfter : 0, unity: army.unity - o.armyUnity, before: army.unity };
-  const won: [string, string][] = o.culture > 0 ? [[`${Math.round(o.culture)} Culture`, `calc:won:${s.stats.conquests.length}`]] : [];
+  const won: [string, string][] = o.culture > 0 ? [[`${one(o.culture)} Culture`, `calc:won:${s.stats.conquests.length}`]] : [];
   army.unity = o.armyUnity;
   army.won = Math.max(army.won ?? 0, site.tier === "city" ? C.scoring.songs.city : C.scoring.songs.seize);
   me.culture += o.culture;
@@ -355,16 +471,16 @@ function attack(s: GameState, army: Army, to: HexKey, choice: Choice, alone = fa
   for (const a of R.besiegers(s, to)) a.siege = null;
   site.terms = null;
   if (site.tier === "city" && choice === "sack") {
-    delete site.card; delete site.loan;
+    delete site.card; delete site.loan; delete site.temple; delete site.knows; delete site.hears;
     Object.assign(site, { bar: o.luxuryAfter, wreck: C.conquest.repairTurns, buildings: [], works: [], idle: false, defunded: false, cooldown: 0, lastPay: null });
     s.stats.conquests.push({ turn: s.turn, owner: p, from: victim, kind: "sack", culture: o.culture, ...working });
-    say(s, "sack", [p, victim], `The ${me.name} sacked ${site.name} for ${Math.round(o.culture)} Culture and left it in ruins.`, to, won);
+    say(s, "sack", [p, victim], `The ${me.name} sacked ${site.name} for ${one(o.culture)} Culture and left it in ruins.`, to, won);
     return;
   }
   const city = site.tier === "city";
   if (city) site.bar = o.luxuryAfter;
   if (site.tier === "community" && !has("unityHold", site)) site.bar *= 1 - C.combat.seizedCommunityUnityLoss;
-  delete site.card; delete site.loan;
+  delete site.card; delete site.loan; delete site.temple;
   const back = site.held && site.held.from === p;
   Object.assign(site, { owner: p, works: [], idle: false, defunded: false, cooldown: 0, trouble: 0, unpaid: false, lastPay: null, secededFrom: null, held: back ? null : { from: victim, left: R.holdTurns(s, p) } });
   // What a garrison people's army loses stays behind: loyalty to the camp in a City, resentment of it in a Community.
@@ -374,7 +490,7 @@ function attack(s: GameState, army: Army, to: HexKey, choice: Choice, alone = fa
   army.hex = to;
   rehome(s);
   s.stats.conquests.push({ turn: s.turn, owner: p, from: victim, kind: city ? "occupy" : "seize", culture: o.culture, ...working });
-  say(s, "occupy", [p, victim], `The ${me.name} took ${site.name} from ${them}${o.culture > 0 ? `, for ${Math.round(o.culture)} Culture` : ""}.`, to, won);
+  say(s, "occupy", [p, victim], `The ${me.name} took ${site.name} from ${them}${o.culture > 0 ? `, for ${one(o.culture)} Culture` : ""}.`, to, won);
 }
 
 /** Carries out an answer to a trouble. */
@@ -386,12 +502,13 @@ function settle(s: GameState, x: Site, which: 0 | 1) {
   if (o.slack) x.slack = o.slack;
   if (o.strike) x.strike = o.strike;
   if (o.fine) x.fine = o.fine;
+  if (o.leavesCreed) delete x.creed;
   if (o.leaves && !x.legacies?.some((l) => l.id === o.leaves)) x.legacies = [...(x.legacies ?? []), { id: o.leaves, at: 1 }];
   if (o.downstream) {
     const at = s.map.hexes[x.key].spot!;
     for (const k of Object.keys(s.sites)) { const y = s.sites[k], b = s.map.hexes[k].spot!, gap = (b.order ?? -1) - (at.order ?? 0); if (b.canal === at.canal && gap > 0 && gap <= C.pollution.canalReach) { if (y.tier === "settlement") y.bar = Math.min(100, y.bar + o.downstream); else if (y.tier === "community") y.debt = Math.min(100, y.debt + o.downstream); } }
   }
-  x.cards = [...(x.cards ?? []), card];
+  if (!("creed" in CARDS[card])) x.cards = [...(x.cards ?? []), card];
   if (x.trouble && x.bar < F.troubleFrom(x)) { x.trouble = 0; x.unpaid = false; }
   delete x.card;
   say(s, "card", [x.owner], `${CARDS[card].title} in ${x.name}. The ${pl.name} ${o.did}.${o.leaves ? ` It will be remembered as ${LEGACY[o.leaves].name}.` : ""}`, x.key);
@@ -408,13 +525,13 @@ function answer(s: GameState, k: HexKey, yes: boolean) {
     s.players[was].goods.gold -= g; to.goods.gold += g;
     for (const b of R.besiegers(s, k)) b.siege = null;
     x.truce = { with: a.owner, left: C.war.truceTurns };
-    say(s, "siege", [was, a.owner], `${x.name} paid ${Math.round(g)} gold, and the siege was lifted.`, k);
+    say(s, "siege", [was, a.owner], `${x.name} paid ${one(g)} gold, and the siege was lifted.`, k);
     return;
   }
   const g = R.armyAt(s, k);
   for (const b of R.besiegers(s, k)) b.siege = null;
   a.unity *= 1 - C.war.yieldUnityLoss; a.won = Math.max(a.won ?? 0, x.tier === "city" ? C.scoring.songs.city : C.scoring.songs.seize); a.moves = 0;
-  delete x.card; delete x.loan;
+  delete x.card; delete x.loan; delete x.temple;
   Object.assign(x, { works: [], idle: false, owner: a.owner, defunded: false, cooldown: 0, trouble: 0, unpaid: false, lastPay: null, secededFrom: null, held: null, resent: undefined });
   if (g) { if (g.home === k) s.armies = s.armies.filter((b) => b !== g); else { g.hex = g.home; if (s.armies.some((b) => b !== g && b.hex === g.home)) s.armies = s.armies.filter((b) => b !== g); } }
   a.hex = k;
@@ -472,7 +589,15 @@ export function upgrade(s: GameState): GameState {
   const sites = Object.fromEntries(Object.entries(s.sites).map(([k, x]) => [k, { ...x, buildings: [...new Set((x.buildings as string[]).map((b) => { const to = OLD[b]; return (typeof to === "object" ? to[x.type] : to ?? b) as BuildingId; }).filter((b) => IDS.includes(b)))] }]));
   // A people renamed since the match was saved goes by its new name.
   const players = s.players.map((p) => (p.people ? { ...p, name: C.peoples[p.people].name } : p));
-  return { ...s, sites, players };
+  const out: GameState = { ...s, sites, players, invented: s.invented ?? [] };
+  if (!s.invented) {
+    // Customs bought before Ideas had birthplaces are known in that people's leading place.
+    for (const q of out.players) { const x = q.customs?.length ? R.sitesOf(out, q.id).sort((a, b) => ["settlement", "community", "city"].indexOf(b.tier) - ["settlement", "community", "city"].indexOf(a.tier) || b.bar - a.bar)[0] : undefined; if (x) x.knows = [...q.customs!]; }
+    out.creeds = [];
+    for (const x of Object.values(out.sites)) x.god = true;
+    for (const q of out.players) q.faith ??= 0;
+  }
+  return out;
 }
 
 /** A City leaves its people and rules itself. */
@@ -498,6 +623,7 @@ export function resolveTurn(prev: GameState): GameState {
     p.goods = { ...b.after };
     p.culture += b.culture;
     p.ideas += b.ideas;
+    if (s.creeds) p.faith = (p.faith ?? 0) + b.faith;
     if (p.small) { p.small.kin += b.kin; p.small.works += b.works; }
     const f = s.stats.flow?.[p.id];
     if (f) {
@@ -512,7 +638,7 @@ export function resolveTurn(prev: GameState): GameState {
       if (st === "lent") {
         const T = C.slots.lender, owed = R.billOf(s, x) * extra("lender", x);
         x.loan = { each: owed / T.turns, left: T.turns, ready: s.turn + T.rest };
-        say(s, "defund", [p.id], `The moneylenders of ${x.name} covered its bill. They want ${Math.round(owed)} gold back over ${T.turns} turns.`, k);
+        say(s, "defund", [p.id], `The moneylenders of ${x.name} covered its bill. They want ${one(owed)} gold back over ${T.turns} turns.`, k);
       }
       if (st === "forced") {
         s.stats.forcedTurns[p.id]++;
@@ -558,8 +684,8 @@ export function resolveTurn(prev: GameState): GameState {
     const words = x.tier === "settlement"
       ? ["A gallery slumped at", "Workers downed tools at", "A collapse buried the works at", "Riots broke out at"]
       : ["Old families quarrelled in", "A blood feud split", "Strangers were stoned in", "Clans took up arms in"];
-    say(s, "trouble", [x.owner], `${words[Math.min(3, Math.floor((n - 1) / 3))]} ${x.name}. Cost ${F.troubleCost(n, m)} ${x.tier === "settlement" ? "materials" : "grain"}, output down ${Math.round(100 * F.troubleCut(n, false, m))}%.`, x.key,
-      [[`${F.troubleCost(n, m)} ${x.tier === "settlement" ? "materials" : "grain"}`, why], [`${Math.round(100 * F.troubleCut(n, false, m))}%`, why]]);
+    say(s, "trouble", [x.owner], `${words[Math.min(3, Math.floor((n - 1) / 3))]} ${x.name}. Cost ${one(F.troubleCost(n, m))} ${x.tier === "settlement" ? "materials" : "grain"}, output down ${one(100 * F.troubleCut(n, false, m))}%.`, x.key,
+      [[`${one(F.troubleCost(n, m))} ${x.tier === "settlement" ? "materials" : "grain"}`, why], [`${one(100 * F.troubleCut(n, false, m))}%`, why]]);
   }
 
   // Bars
@@ -568,7 +694,7 @@ export function resolveTurn(prev: GameState): GameState {
     const i = R.floodLevel(s, s.turn);
     flood = C.flood.strengths[i];
     say(s, "flood", s.players.map((p) => p.id), `The river rose ${["low", "well", "high"][i]}, washing ${flood} Extraction from every floodplain.`);
-    for (const x of Object.values(s.sites)) if (x.type === "floodplain" && x.owner >= 0 && !x.wreck) for (const c of causes("onFlood", x, [])) {
+    for (const x of Object.values(s.sites)) if (x.owner >= 0 && !x.wreck) for (const c of causes("onFlood", x, habitsOf(s, x.owner))) if (x.type === "floodplain" || c.e.types) {
       const n = c.by * c.at, pl = s.players[x.owner];
       if (c.e.good === "culture") { pl.culture += n; if (pl.small) pl.small.works += n; } else if (c.e.good === "grain") pl.goods.grain += n;
     }
@@ -590,6 +716,10 @@ export function resolveTurn(prev: GameState): GameState {
     if (due) { site.card = { id: due, turn: s.turn + 1 }; say(s, "trouble", [site.owner], `${CARDS[due].title} in ${site.name}. They want an answer.`); }
   }
 
+  // What people have heard from their neighbours
+  for (const t of I.travel(s)) say(s, "idea", [t.x.owner, t.from.owner], `${t.x.name} learned ${I.idea(t.id).name} from ${t.from.name}.`, t.x.key);
+  if (s.creeds) for (const t of H.preach(s)) converted(s, t.x, t.creed, t.from);
+
   // Armies
   for (const a of s.armies) {
     const at = s.sites[a.hex], home = s.sites[a.home];
@@ -599,22 +729,21 @@ export function resolveTurn(prev: GameState): GameState {
     else if (a.hex === a.home && home.tier === "community" && a.unity < home.bar) a.unity = Math.min(home.bar, a.unity + R.regained(home));
     else if (a.hex === a.home && a.unity < (a.granted ?? 0)) a.unity = Math.min(a.granted!, a.unity + R.regained(home));
     if (a.won && a.hex === a.home) {
-      const n = a.won * mod("songs", home), pl = s.players[a.owner];
+      const n = a.won * mod("songs", home, habitsOf(s, a.owner)), pl = s.players[a.owner];
       pl.culture += n; if (pl.small) pl.small.songs += n;
-      say(s, "song", [a.owner], `The ${a.name} came home to ${home.name} singing. Their songs are worth ${Math.round(n * 10) / 10} Culture.`, home.key);
+      say(s, "song", [a.owner], `The ${a.name} came home to ${home.name} singing. Their songs are worth ${one(n)} Culture.`, home.key);
       delete a.won;
     }
     a.moves = R.movesOf(s, a);
     if (a.siege) {
       const by = R.besiegers(s, a.siege);
       if (s.sites[a.siege].owner === a.owner || s.sites[a.siege].wreck) a.siege = null;
-      else a.unity = Math.max(0, a.unity - C.war.siegeUnity - C.war.siegeQuarrel * (by.length - 1));
-      if (by.length > 1) a.spent ??= "host";
+      else a.unity = Math.max(0, a.unity - R.campToll(s, by));
+      if (by.length > 1 && R.shared(s, by) <= 0) a.spent ??= "host";
       if (a.siege && a.unity <= 0) { a.siege = null; say(s, "siege", [a.owner], `The ${a.name} had waited long enough, and broke camp.`, a.hex); }
     }
-    if (a.hex === a.home) {
-      a.spent = null;
-    }
+    if (a.blessed && !--a.blessed) delete a.blessed;
+    if (a.hex === a.home) a.spent = null;
   }
   // Stores, truces, and places that were taken but not held
   for (const x of Object.values(s.sites)) {
@@ -640,13 +769,14 @@ export function resolveTurn(prev: GameState): GameState {
   for (const at of atRisk) {
     const x = s.sites[at.key];
     if (x.owner < 0) continue; // its own army has just taken it
-    if (next(s) < C.defund.secessionChance * Math.max(0, 1 + extra("secession", x))) {
+    if (next(s) < C.defund.secessionChance * Math.max(0, 1 + extra("secession", x, habitsOf(s, x.owner)))) {
       const was = x.owner;
       breakAway(s, x);
       say(s, "secede", s.players.map((p) => p.id), `Unpaid and unthanked, ${x.name} broke from the ${s.players[was].name} and is now a free City.`, x.key);
     } else say(s, "secede", [x.owner], `${x.name} got nothing this turn. It may secede.`, x.key);
   }
   if (atRisk.length) rehome(s);
+  forgetting(s);
 
   fiefs(s);
   s.history.push({ culture: s.players.map((p) => p.culture), sites: s.players.map((p) => R.sitesOf(s, p.id).length) });

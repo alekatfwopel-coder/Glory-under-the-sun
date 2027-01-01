@@ -52,11 +52,12 @@ export function siteArt(x: Site, flag: string): string {
 export const smoke = `<g class="smoke" fill="#33222a"><circle cx="-4" cy="-19" r="4.5"/><circle cx="1" cy="-25" r="6"/><circle cx="8" cy="-31" r="7.5"/></g>`;
 export const unrest = `<g transform="translate(21 -16)"><path d="M0 -9L9 7H-9z" fill="#d11f3a" stroke="#fff3da" stroke-width="1.6"/><path d="M0 -3.500v5" stroke="#fff3da" stroke-width="2.2"/><circle cx="0" cy="4.3" r="1.2" fill="#fff3da"/></g>`;
 export const unpaidMark = `<g transform="translate(21 -16)"><circle r="7.5" fill="#f7c62f" stroke="${INK}" stroke-width="1.3"/><path d="M-6 6L6 -6" stroke="#b3122f" stroke-width="2.6"/></g>`;
-export const good = (g: "grain" | "materials" | "gold" | "culture" | "ideas") => {
+export const good = (g: "grain" | "materials" | "gold" | "culture" | "ideas" | "faith") => {
   const p = {
     grain: `<path d="M8 15V4" stroke="#e9d36a" stroke-width="1.5"/><path d="M8 5q-4 -1 -4 -4q4 0 4 4q0 -4 4 -4q0 3 -4 4M8 9q-4 -1 -4 -4q4 0 4 4q0 -4 4 -4q0 3 -4 4M8 13q-4 -1 -4 -4q4 0 4 4q0 -4 4 -4q0 3 -4 4" fill="#e9d36a"/>`,
     materials: `<path d="M1 14V9h6v5zM8 14V9h7v5zM4 8V3h7v5z" fill="#d79a66"/>`,
     gold: `<circle cx="8" cy="8" r="6.5" fill="#f7c62f"/><circle cx="8" cy="8" r="3.5" fill="none" stroke="#8a5a10" stroke-width="1.3"/>`,
+    faith: `<path d="M8 1.500C11 5 12.500 7 12.500 10A4.500 4.500 0 0 1 3.500 10C3.500 7 5 5 8 1.500z" fill="#9fd8e8"/><path d="M8 6.500C9.300 8 9.800 9 9.800 10.300A1.800 1.800 0 0 1 6.200 10.300C6.200 9 6.700 8 8 6.500z" fill="#fff3da"/>`,
     ideas: `<path d="M3 9.500h10q-.5 3.500 -4 4h-2q-3.500 -.5 -4 -4z" fill="#d79a66"/><path d="M12.500 10q2.500 -.3 2.500 -2.500" stroke="#d79a66" stroke-width="1.5" fill="none"/><path d="M4.500 9q-2 -3.500 1 -7.500q2.500 3.500 1 7.500z" fill="#f7c62f"/>`,
     culture: `<path d="M1 14h14v-3h-2V8h-2V5H9.500L8 1L6.5 5H5v3H3v3H1z" fill="#ff9db8"/>`,
   }[g];

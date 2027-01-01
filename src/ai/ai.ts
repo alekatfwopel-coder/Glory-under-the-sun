@@ -1,11 +1,13 @@
 import { CONFIG as C } from "../config.ts";
-import { habitsOf, mod } from "../engine/effects.ts";
+import { habitsOf, keepsGod, mod } from "../engine/effects.ts";
 import * as F from "../engine/formulas.ts";
 import { offerOf, plan, slotsOpen, slotsUsed } from "../engine/build.ts";
 import { act, resolveTurn, whyNot } from "../engine/game.ts";
 import { distance, neighbours } from "../engine/hex.ts";
+import * as H from "../engine/faith.ts";
+import * as I from "../engine/ideas.ts";
 import * as R from "../engine/rules.ts";
-import type { Action, Army, GameState, Good, HexKey, Site } from "../engine/types.ts";
+import type { Action, Army, CustomId, GameState, Good, HexKey, Site } from "../engine/types.ts";
 
 /** `truce` stops an AI from starting fights; used to test the "if left alone" leg of the triangle. */
 export interface AiOptions { truce?: boolean }
@@ -42,8 +44,11 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     return L.net.grain + L.spoiled - cities.reduce((t, x) => t + F.appetite({ ...x, bar: x.bar + Math.min(left(), C.ai.foodAhead) }, habitsOf(s, p)) - R.mealOf(s, x), 0);
   };
 
-  // ---- Turn Ideas into customs, in the order its temperament likes ----
-  for (const id of P.customs) tryAct({ type: "custom", id });
+  // ---- Ideas: think of them, live by the ones its temperament likes, and keep them from being lost ----
+  const mood = (["builder", "raider", "balanced"] as const).indexOf(s.players[p].personality), likes = (id: CustomId) => I.idea(id).want[mood];
+  for (const { key } of R.sitesOf(s, p)) { const top = I.thoughts(s, s.sites[key]).sort((a, b) => likes(b) - likes(a))[0]; if (top) tryAct({ type: "think", site: key, id: top }); }
+  for (const id of I.known(s, p).sort((a, b) => likes(b) - likes(a))) { const old = I.replaces(s, p, id); if (!old || likes(id) >= likes(old) + 2) tryAct({ type: "custom", id }); }
+  for (const id of I.held(s, p)) if (s.players[p].ideas >= 2 * I.copyCost(s, p) && I.knownAt(s, p, id).length === 1) { const x = R.sitesOf(s, p).filter((y) => !y.knows?.includes(id) && !y.wreck).sort((a, b) => b.bar - a.bar)[0]; if (x) tryAct({ type: "copy", site: x.key, id }); }
 
   // ---- War first, while the board is known ----
   type Pick = "occupy" | "sack" | "raid";
@@ -54,7 +59,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     const keep = R.outcome(x, a.unity, "occupy", p).culture + (canFund(x.bar * 0.85) ? 0.5 * left() * F.cityCulture({ ...x, wreck: 0 }, 0, habitsOf(s, p)) : 0);
     return keep > sack ? { worth: keep, choice: "occupy" } : { worth: sack, choice: "sack" };
   };
-  const raidWorth = (x: Site) => { const l = R.loot(s, x); return (4 + (l.good === "gold" ? l.amount / 3 : l.amount / 9)) * P.raidBias; };
+  const raidWorth = (x: Site) => { const l = R.loot(s, x, p); return (4 + (l.good === "gold" ? l.amount / 3 : l.amount / 9)) * P.raidBias; };
   const threats = () => s.armies.filter((e) => e.owner !== p && R.sitesOf(s, p).some((x) => distance(x.key, e.hex) <= 3));
   const goTo = (a: Army, goal: HexKey) => {
     const step = stepTowards(s, a, goal);
@@ -70,9 +75,9 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
   const ready = (a: Army) => a.spent !== "beaten" && a.unity >= P.marchUnity && a.health >= (a.hex === a.home ? 0.85 : 0.5);
   /** The chance that a siege camp of these armies stands up to whoever is near enough to break it. */
   const campHolds = (x: Site, by: Army[]) => {
-    const host = (l: number[]) => l.reduce((m, n) => m + n, 0) * (l.length > 1 ? C.war.hostOrder : 1);
-    const near = s.armies.filter((e) => e.owner === x.owner && e.spent !== "beaten" && e.hex !== x.key && distance(e.hex, x.key) <= 3).map((e) => R.strengthOf(s, e)).sort((m, n) => n - m).slice(0, 3);
-    return near.length ? 1 - R.winChance(host(near), host(by.map((a) => R.strengthOf(s, a))) * (1 + C.war.camp)) : 1;
+    const host = (l: Army[]) => R.together(l.map((a) => R.strengthOf(s, a)), R.hostOrder(s, l));
+    const near = s.armies.filter((e) => e.owner === x.owner && e.spent !== "beaten" && e.hex !== x.key && distance(e.hex, x.key) <= 3).sort((m, n) => R.strengthOf(s, n) - R.strengthOf(s, m)).slice(0, 3);
+    return near.length ? 1 - R.winChance(host(near), host(by) * (1 + C.war.camp)) : 1;
   };
   /** The best place to march on, for every army that could come along. */
   const campaign = (() => {
@@ -85,7 +90,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
       for (const n of [1, 2, 3]) {
         const by = near.slice(0, n);
         if (by.length < n || (n > 1 && by.some((a) => a.spent))) break;
-        const str = by.reduce((m, a) => m + R.strengthOf(s, a), 0) * (n > 1 ? C.war.hostOrder : 1) * 0.94;
+        const str = R.together(by.map((a) => R.strengthOf(s, a)), R.hostOrder(s, by)) * 0.94;
         const storm = R.winChance(str, R.defenceAt(s, x.key));
         const waited = x.tier === "settlement" ? 0 : Math.max(0, ...R.siegeForecast(s, by, x, 10)) * 0.9 * campHolds(x, by);
         const raid = x.raided ? 0 : raidWorth(x) * R.winChance(str, R.defenceAt(s, x.key, true));
@@ -235,15 +240,14 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
 
   // ---- Build, once founding has had first call on materials ----
   const frontier = left() > 15 && Object.keys(s.map.hexes).some((k) => s.map.hexes[k].spot && !s.sites[k] && !R.hidden(s, p, k) && R.inFoundingRange(s, p, k));
-  const mood = (["builder", "raider", "balanced"] as const).indexOf(s.players[p].personality);
   const aside = rough.length ? R.foundingCost(s, p, rough[0]) : frontier ? R.foundingCost(s, p) * C.ai.foundFirst : 20;
   for (const { key: k } of R.sitesOf(s, p).sort((a, b) => b.bar - a.bar)) {
     const x = s.sites[k];
     if (slotsUsed(x) >= slotsOpen(x)) continue;
     const grow = Math.max(0.1, F.growthOf(x, habitsOf(s, p))), due = x.tier === "city" ? Infinity : x.tier === "community" && P.maxCities < 2 ? 40 : staying(x) ? 30 : Math.max(0, aimOf(x) - x.bar) / grow;
-    const fit = offerOf(s, x).filter((b) => plan(b).want[mood] >= C.ai.wantAtLeast && (b !== "musterground" || x.fief) && (b !== "causeway" || staying(x)) && !whyNot(s, p, { type: "build", site: k, building: b })).sort((a, b) => plan(b).want[mood] - plan(a).want[mood]);
+    const fit = offerOf(s, x).filter((b) => plan(b).want[mood] >= C.ai.wantAtLeast && (b !== "musterground" || x.fief) && (b !== "housewisdom" || !R.sitesOf(s, p).some((y) => y.buildings.includes(b) || y.works?.some((w) => w.id === b))) && (b !== "causeway" || staying(x)) && !whyNot(s, p, { type: "build", site: k, building: b })).sort((a, b) => plan(b).want[mood] - plan(a).want[mood]);
     for (const b of fit) {
-      const d = plan(b), cost = R.buildCost(x, b), net = R.ledger(s, p).net;
+      const d = plan(b), cost = R.buildCost(s, x, b), net = R.ledger(s, p).net;
       // Worth starting only if there is time to enjoy it, and if the stores can carry it beside new sites.
       if (d.turns + (d.effects.every((e) => e.on === "now") ? 1 : C.ai.payback[x.tier]) > Math.min(due, left())) continue;
       if (d.good === "gold" ? !canFund() || s.players[p].goods.gold + net.gold * d.turns < cost + 60 : s.players[p].goods.materials + Math.min(net.materials, 15) * d.turns * 0.7 < cost + aside) continue;
@@ -252,6 +256,27 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     }
   }
   for (const x of R.sitesOf(s, p)) if (x.card) tryAct({ type: "answer", site: x.key, answer: 0 });
+
+  // ---- Faith ----
+  if (s.creeds) {
+    const have = () => s.players[p].faith ?? 0, seats = () => R.sitesOf(s, p).filter((x) => x.tier !== "settlement");
+    // It saves for a creed of its own while one can still pay.
+    const pulpit = seats().filter((x) => x.tier === "community" && x.bar >= 50 && !x.wreck).sort((a, b) => H.creedPrice(s, a) - H.creedPrice(s, b) || b.bar - a.bar);
+    const hopes = H.ownCreed(s, p) < 0 && left() > C.ai.creedBefore && pulpit.length > 0;
+    if (hopes) for (const x of pulpit) if (tryAct({ type: "creed", site: x.key })) break;
+    const kept = () => (H.ownCreed(s, p) < 0 && hopes ? H.creedPrice(s, pulpit[0]) : 0), spare = (cost: number) => have() >= cost + kept();
+    for (const a of R.armiesOf(s, p)) if (!a.blessed && distance(a.hex, a.home) >= 3 && a.unity < C.army.tirelessUnity && spare(C.faith.bless.cost)) tryAct({ type: "bless", army: a.id });
+    for (const x of seats()) if (x.tier === "community" && x.debt >= 35 && left() > 15 && spare(C.faith.cleanse.cost)) tryAct({ type: "cleanse", site: x.key });
+    const mine = H.ownCreed(s, p);
+    if (mine >= 0) {
+      const reach = Object.values(s.sites).filter((x) => !whyNot(s, p, { type: "preach", site: x.key })).sort((a, b) => (a.owner === p ? 0 : 1) - (b.owner === p ? 0 : 1) || (b.belief?.[mine] ?? 0) - (a.belief?.[mine] ?? 0))[0];
+      if (reach && left() > 8 && (reach.belief?.[mine] ?? 0) < 70) tryAct({ type: "preach", site: reach.key });
+      for (const x of seats()) if (keepsGod(x) && Object.entries(x.belief ?? {}).some(([c, v]) => +c !== mine && v > 60)) tryAct({ type: "steadfast", site: x.key });
+    }
+    while (spare(H.pilgrimPrice(s, p)) && tryAct({ type: "pilgrimage" }));
+    // A temple turns gold nobody needs into Culture.
+    for (const x of seats()) if (x.tier === "city") { const g = R.ledger(s, p).net.gold, rich = canFund() && s.players[p].goods.gold > 150; if (x.temple ? g < 0 && s.players[p].goods.gold < 80 : rich && g > C.faith.patron.temple.gold) tryAct({ type: "temple", site: x.key }); }
+  }
 
   // ---- Sell what is left over ----
   for (const good of ["grain", "materials"] as const) {
@@ -269,7 +294,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     const eat = (x: Site) => R.mealOf(s, x), need = R.sitesOf(s, p).reduce((t, x) => t + eat(x), 0) + R.armiesOf(s, p).reduce((t, a) => { const w = R.armyPay(s, a); return t + (w.good === "grain" ? w.amount : 0); }, 0);
     const grown = L.income.filter((l) => l.good === "grain").reduce((t, l) => t + l.amount, 0);
     const short = Math.ceil(need - grown - s.players[p].goods.grain) + 1;
-    if (short > 0) tryAct({ type: "buy", good: "grain", amount: Math.max(C.trade.lot, Math.min(short, R.affordable(s, "grain", L.after.gold))) });
+    if (short > 0) tryAct({ type: "buy", good: "grain", amount: Math.max(C.trade.lot, Math.min(short, R.affordable(s, "grain", L.after.gold, p))) });
   }
   // An army that would take its City if it went unpaid is sent home in good time
   if (R.seizes(s, p)) for (const id of R.ledger(s, p).unpaidArmies) tryAct({ type: "disband", army: id });

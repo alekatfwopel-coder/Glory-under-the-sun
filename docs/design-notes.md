@@ -43,11 +43,10 @@ A shared market, people who eat, grain that spoils and City bills cut 11%. 200 m
 The rivals were taught to keep farms when grain is short, to sell a little at a time, and to buy grain
 rather than starve.
 
-## Customs
+## Customs (replaced by Ideas in round 5)
 
-Ideas now buy customs: three at most, one for each bar, for 5, 15 and 30 Ideas, and 10 to swap. It is a
-placeholder, kept apart so it can be replaced: `customs` in config, `src/engine/customs.ts`,
-`src/engine/effects.ts` and `src/ui/customs.ts`. 200 matches a pairing.
+Ideas now buy customs: three at most, one for each bar, for 5, 15 and 30 Ideas, and 10 to swap. It was a
+placeholder. 200 matches a pairing.
 
 | | Before | With customs |
 |---|---|---|
@@ -161,6 +160,25 @@ cell could be off by 20 points, and by 30 in the last five rows.
 - **Slave-Sultans look weakest in a rival's hands.** Removing their extra army pay only moved Balanced from 27% to 38%, so the price is not the whole reason: rivals don't yet plan around buying an army the moment they need one.
 - **The Colonists and the Toghranids look weakest of the newer five.** Rivals grant one piece of land at most, and two made them poorer. Both ask for timing that a person can judge better than these rules do.
 - **Highland Villages suit Raider**, who already keeps Communities. They made about 60 Culture from festivals a match, against 2 to 20 for anyone else.
+
+## The faith and Ideas round
+
+Plain tribes, 24 matches a pairing, so any win rate could be off by 20 points.
+
+| | Wins |
+|---|---|
+| Raider v Builder | 46% v 54% |
+| Balanced v Raider | 38% v 63% |
+| Builder v Balanced | 67% v 33% |
+| All three: Builder, Raider, Balanced | 38%, 33%, 29% |
+
+- **Ideas:** two rivals end up knowing about five each. The first creed is founded around turn 50 to 65, and in four trial matches about nine places in ten followed it at the end.
+- **Temples are the biggest new source of Culture**, about a sixth of it in rivals' hands. Watch that they stay behind Cities.
+- **Poet-Princes of Zahren**, 10 to 12 matches a cell against plain tribes: Builder 42%, Raider 50%, Balanced 8%. On
+  Culture they trail by 2%, 16% and 9%. With the designed price, a 25% slower Unity, Builder trailed by about 14%. Balanced stays
+  weak in a rival's hands, as it does for the Toghranids and the Slave-Sultans.
+
+Ideas live in `src/engine/ideas.ts` and `links.ts`, Faith in `faith.ts`, all numbers in `customs` and `faith` in config.
 
 ## Is the advance decision real?
 
