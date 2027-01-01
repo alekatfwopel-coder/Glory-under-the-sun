@@ -27,11 +27,11 @@ export function play(seed: number, who: Personality[], truce = false): GameState
 interface Row {
   games: number; wins: number; culture: number[]; conquest: number[]; toCommunity: number[]; toCity: number[];
   barCommunity: number[]; barCity: number[]; firstCity: number[]; cities: number[]; cityTurns: number; forced: number; unpaid: number;
-  secessions: number; sacks: number; occupied: number; seized: number; eliminated: number; decided: number[];
+  secessions: number; sacks: number; occupied: number; seized: number; eliminated: number; decided: number[]; flow: Record<string, number>;
 }
 const row = (): Row => ({
   games: 0, wins: 0, culture: [], conquest: [], toCommunity: [], toCity: [], barCommunity: [], barCity: [], firstCity: [], cities: [],
-  cityTurns: 0, forced: 0, unpaid: 0, secessions: 0, sacks: 0, occupied: 0, seized: 0, eliminated: 0, decided: [],
+  cityTurns: 0, forced: 0, unpaid: 0, secessions: 0, sacks: 0, occupied: 0, seized: 0, eliminated: 0, decided: [], flow: {},
 });
 function tally(rows: Record<string, Row>, s: GameState) {
   for (const p of s.players) {
@@ -46,6 +46,7 @@ function tally(rows: Record<string, Row>, s: GameState) {
     r.cityTurns += st.cityTurns[p.id]; r.forced += st.forcedTurns[p.id]; r.unpaid += st.unpaidTurns[p.id];
     r.secessions += st.secessions.filter((x) => x.owner === p.id).length;
     for (const q of st.conquests) if (q.owner === p.id) r[q.kind === "sack" ? "sacks" : q.kind === "occupy" ? "occupied" : "seized"]++;
+    for (const [k, v] of Object.entries(st.flow![p.id])) r.flow[k] = (r.flow[k] ?? 0) + v;
     if (!p.alive) r.eliminated++;
   }
 }
@@ -56,6 +57,11 @@ function report(title: string, rows: Record<string, Row>) {
   for (const [k, r] of Object.entries(rows)) {
     const g = (x: number) => f(x / r.games, 2);
     console.log(`| ${k} | ${pc(r.wins, r.games)} | ${f(mean(r.culture), 0)} | ${f(mean(r.conquest), 0)} | ${f(mean(r.toCommunity), 0)}, ${f(mean(r.barCommunity), 0)}% | ${f(mean(r.toCity), 0)}, ${f(mean(r.barCity), 0)}% | ${f(mean(r.firstCity), 0)} | ${f(mean(r.cities))} | ${pc(r.forced, r.cityTurns)} | ${pc(r.unpaid, r.cityTurns)} | ${g(r.secessions)} | ${g(r.sacks)} | ${g(r.occupied)} | ${g(r.seized)} | ${pc(r.eliminated, r.games)} |`);
+  }
+  console.log("\n| | Gold from oases | Gold from sales | Gold spent buying | Gold paid to Cities | Gold for each Culture made | Grain grown | Grain eaten | Grain spoiled | Hungry site-turns |\n|---|---|---|---|---|---|---|---|---|---|");
+  for (const [k, r] of Object.entries(rows)) {
+    const g = (x: string) => f(r.flow[x] / r.games, 0), made = r.culture.reduce((a, b) => a + b, 0) - r.conquest.reduce((a, b) => a + b, 0);
+    console.log(`| ${k} | ${g("gold")} | ${g("sold")} | ${g("spent")} | ${g("bills")} | ${f(r.flow.bills / made)} | ${g("grown")} | ${pc(r.flow.eaten, r.flow.grown)} | ${pc(r.flow.spoiled, r.flow.grown)} | ${g("hungry")} |`);
   }
 }
 const pair = (a: Personality, b: Personality, truce = false) => {

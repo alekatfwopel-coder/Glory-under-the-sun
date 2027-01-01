@@ -23,10 +23,15 @@ Everything here is a guess made while building, not a design decision. Every num
 - **Site defence without a garrison:** Settlement 15, Community 17 (raised by its Unity), City 15. A full-strength army is 10 to 17.5.
 - **Seceded Cities:** the former owner may retake one, but may not sack it and earns no Culture for taking it. Otherwise letting a City secede and retaking it is a Culture farm. A free City's Luxury stands still.
 - **Ruins:** 8 paid repairs of 10 materials, then Luxury starts again from nothing.
+- **The market:** one for all players. 3 grain or materials sell for 1 gold at the normal price, and buying costs twice as much. The price halves for every 300 sold and doubles for every 300 bought, and a fifth of the change wears off each turn.
+- **Food:** a Community eats 2 grain a turn, a City 3 + Luxury²/400. Ruined and free Cities eat nothing. Communities eat first, then armies, then Cities, smallest first.
+- **Hunger:** a Community's Unity stops growing and a City makes half its Culture. Ideas and the gold bill are not affected.
+- **Spoilage:** grain above 100 in store loses 5% of the excess each turn.
+- **City bills** are Luxury × (Luxury + 30) ÷ 45, where the spec had ÷ 40, to make up for the lost gold from dumped grain.
 - **Trouble at 100%:** costs 2 + 2n materials (grain in a Community) and cuts output 5% x n, where n is the turns spent there. Community feuds also wound its army.
 - **Armies:** one per Community or City, 25 grain or gold to raise, starting at half health, 2 hexes a turn. Away from home they lose health with distance, less with Unity, none at 90%.
 - **Battle:** strengths are compared after each swings by up to 15%. The loser is destroyed.
-- **Payout:** Culture = Luxury destroyed + a tenth of the Unity lost, for both Occupy and Sack.
+- **Payout:** Culture = Luxury destroyed + a tenth of the Unity lost, for both Occupy and Sack. A sack then pays double, as a stopgap.
 - **Founding:** 30 materials plus 10 per site owned, within 3 hexes of a site you own.
 - **Start:** three Settlements each (mine, canal, oasis) at 20% Extraction. Each player's land is an identical rotated copy.
 - **Winning:** highest Culture after 100 turns, or the last people left holding land.

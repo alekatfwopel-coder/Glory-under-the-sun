@@ -34,6 +34,12 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     return true;
   };
 
+  /** Grain gained a turn once today's Cities have grown a while, leaving aside what rots in a full store. */
+  const grainTrend = () => {
+    const L = R.ledger(s, p), cities = R.sitesOf(s, p).filter((x) => x.tier === "city");
+    return L.net.grain + L.spoiled - cities.reduce((t, x) => t + F.appetite({ ...x, bar: x.bar + Math.min(left(), C.ai.foodAhead) }) - F.appetite(x), 0);
+  };
+
   // ---- War first, while the board is known ----
   const value = (x: Site | undefined, a: Army): { worth: number; choice: "occupy" | "sack" } => {
     if (!x) return { worth: 14, choice: "occupy" };
@@ -89,7 +95,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     if (x.tier === "settlement") {
       const good = C.siteTypes[x.type].good;
       const aim = Math.min(100, P.extractionTarget * (x.type === "floodplain" ? 0.6 : 1) + (good === "gold" ? P.oasisPatience : 0));
-      const spareGood = working(good) > (good === "materials" ? P.keepMines : C.ai.keepWorking[good]);
+      const spareGood = working(good) > (good === "materials" ? P.keepMines : C.ai.keepWorking[good]) && !(good === "grain" && grainTrend() < C.ai.farmsWanted);
       const spareSite = working() - 1 >= Math.max(C.ai.keepSettlements, P.settlementShare * R.sitesOf(s, p).length);
       if ((x.bar >= aim && spareGood && spareSite) || x.trouble >= (spareGood ? 2 : 8)) tryAct({ type: "advance", site: k });
     } else if (x.tier === "community") {
@@ -108,7 +114,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
   }
 
   // ---- Found new sites where the mix is thinnest ----
-  const need: Record<Good, number> = { gold: P.goldNeed, grain: P.grainNeed, materials: P.materialsNeed };
+  const need: Record<Good, number> = { gold: P.goldNeed, grain: P.grainNeed + (grainTrend() < C.ai.farmsNeeded ? C.ai.farmPull : 0), materials: P.materialsNeed };
   for (let i = 0; i < 2 && left() > 15; i++) {
     const mine = R.sitesOf(s, p).filter((x) => x.tier === "settlement");
     const have = (g: Good) => mine.filter((x) => C.siteTypes[x.type].good === g).length / Math.max(1, mine.length);
@@ -138,10 +144,21 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
 
   // ---- Sell what is left over ----
   for (const good of ["grain", "materials"] as const) {
-    const net = R.ledger(s, p).net[good];
-    const keep = C.ai.reserve[good] + (good === "materials" && left() > 15 ? R.foundingCost(s, p) : 30);
-    const extra = Math.floor((s.players[p].goods[good] - keep) / C.trade.surplusPerGold) * C.trade.surplusPerGold;
-    if (extra > 0 && net > -5) tryAct({ type: "sell", good, amount: extra });
+    const net = good === "grain" ? grainTrend() : R.ledger(s, p).net.materials;
+    const keep = C.ai.reserve[good] + (good === "materials" && left() > 15 ? R.foundingCost(s, p) : 30) + Math.max(0, -net) * Math.min(left(), 10);
+    // A flooded market pays badly, so it holds some back unless it needs the gold or the match is ending.
+    const room = canFund() && left() > 10 ? Math.max(0, -C.trade.halving * Math.log2(C.ai.dumpLimit) - R.glut(s, good)) : Infinity;
+    const extra = Math.floor(Math.min(room, s.players[p].goods[good] - keep));
+    if (extra >= C.trade.lot) tryAct({ type: "sell", good, amount: extra });
+  }
+
+  // ---- Buy grain rather than let anyone go hungry ----
+  const L = R.ledger(s, p);
+  if (L.hungry.length || L.unfedArmies.length) {
+    const eat = (x: Site) => F.appetite(x), need = R.sitesOf(s, p).reduce((t, x) => t + eat(x), 0) + R.armiesOf(s, p).reduce((t, a) => { const w = R.armyPay(s, a); return t + (w.good === "grain" ? w.amount : 0); }, 0);
+    const grown = L.income.filter((l) => l.good === "grain").reduce((t, l) => t + l.amount, 0);
+    const short = Math.ceil(need - grown - s.players[p].goods.grain) + 1;
+    if (short > 0) tryAct({ type: "buy", good: "grain", amount: Math.max(C.trade.lot, Math.min(short, R.affordable(s, "grain", L.after.gold))) });
   }
   return s;
 }

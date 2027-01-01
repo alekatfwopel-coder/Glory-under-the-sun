@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CONFIG as C } from "../src/config.ts";
 import * as F from "../src/engine/formulas.ts";
-import { compare, project } from "../src/engine/forecast.ts";
+import { compare, project, treasury } from "../src/engine/forecast.ts";
 import { act, newGame, resolveTurn, whyNot } from "../src/engine/game.ts";
 import { distance, neighbours } from "../src/engine/hex.ts";
 import * as R from "../src/engine/rules.ts";
@@ -35,7 +35,7 @@ describe("anchor numbers", () => {
     expect(F.extractionOutput(0)).toBe(10);
     expect(F.extractionOutput(100)).toBe(25);
   });
-  it.each([[10, 1, 10, 10], [25, 2.5, 34, 13.75], [50, 5, 100, 20], [100, 10, 325, 32.5], [150, 15, 675, 45], [200, 20, 1150, 57.5]])(
+  it.each([[10, 1, 9, 8.889], [25, 2.5, 31, 12.222], [50, 5, 89, 17.778], [100, 10, 289, 28.889], [150, 15, 600, 40], [200, 20, 1022, 51.111]])(
     "Luxury %i gives %d Culture for %d gold", (l, culture, gold, rate) => {
       expect(F.culturePerTurn(l)).toBeCloseTo(culture);
       expect(Math.round(F.luxuryBill(l))).toBe(gold);
@@ -63,10 +63,10 @@ describe("the ledger", () => {
     expect(L.culture).toBeCloseTo(5);
   });
   it("forces a defund when it can't, for 25% and no Culture, without a cooldown", () => {
-    const s = city(99), L = R.ledger(s, 0), n = resolveTurn(s);
+    const s = city(80), bill = F.luxuryBill(50), L = R.ledger(s, 0), n = resolveTurn(s);
     expect(Object.values(L.cityPay)).toEqual(["forced"]);
     expect(L.culture).toBe(0);
-    expect(L.after.gold).toBeCloseTo(74);
+    expect(L.after.gold).toBeCloseTo(80 - bill * C.defund.payShare);
     const x = n.sites[first(s).key];
     expect(x.cooldown).toBe(0);
     expect(x.defunded).toBe(false);
@@ -76,7 +76,7 @@ describe("the ledger", () => {
     const s = city(500), k = first(s).key, n = act(s, 0, { type: "defund", site: k });
     expect(n.sites[k].cooldown).toBe(C.defund.cooldown);
     expect(whyNot(n, 0, { type: "defund", site: k })).toMatch(/again/);
-    expect(R.ledger(n, 0).expenses.find((e) => e.hex === k)!.amount).toBeCloseTo(25);
+    expect(R.ledger(n, 0).expenses.find((e) => e.hex === k && e.good === "gold")!.amount).toBeCloseTo(F.luxuryBill(50) * C.defund.payShare);
   });
   it("below 25% the City secedes about half the time", () => {
     let gone = 0;
@@ -195,5 +195,70 @@ describe("the engine", () => {
     while (!s.over) s = resolveTurn(s);
     expect(s.turn).toBe(C.match.turns);
     expect(s.winner).toBe(1);
+  });
+});
+
+describe("the market", () => {
+  const rich = () => { const s = start(); s.players[0].goods = { grain: 1000, materials: 1000, gold: 1000 }; return s; };
+  const sell = (s: GameState, amount: number, p = 0) => act(s, p, { type: "sell", good: "grain", amount });
+  it("pays less for a hoard than for steady trade", () => {
+    const s = rich(), gold = (n: number) => sell(s, n).players[0].goods.gold - 1000;
+    expect(gold(30)).toBeCloseTo(9.66, 1);
+    expect(gold(1000)).toBeCloseTo(130, 0);
+    let t = s, got = 0;
+    for (let i = 0; i < 33; i++) { const n = sell(t, 30); got += n.players[0].goods.gold - t.players[0].goods.gold; t = { ...n, market: { ...n.market!, grain: n.market!.grain * (1 - C.trade.recovery) } }; }
+    expect(got).toBeGreaterThan(230);
+  });
+  it("splitting a sale within a turn gains nothing", () => expect(sell(sell(rich(), 100), 200).players[0].goods.gold).toBeCloseTo(sell(rich(), 300).players[0].goods.gold));
+  it("is shared with rivals, and recovers", () => {
+    const s = sell(rich(), 300);
+    s.players[1].goods.grain = 300;
+    expect(R.saleGold(s, "grain", 30)).toBeCloseTo(R.saleGold(rich(), "grain", 30) / 2);
+    expect(resolveTurn(s).market!.grain).toBeCloseTo(300 * (1 - C.trade.recovery));
+  });
+  it("buying and selling back never makes a profit", () => {
+    for (const n of [3, 50, 400]) {
+      const s = act(rich(), 0, { type: "buy", good: "grain", amount: n });
+      expect(sell(s, n).players[0].goods.gold).toBeLessThan(1000);
+      expect(sell(s, n).market!.grain).toBeCloseTo(0);
+    }
+    expect(whyNot(rich(), 0, { type: "buy", good: "grain", amount: 3000 })).toMatch(/Costs/);
+  });
+  it("still works for a match saved before there was a market", () => {
+    const s = rich(); delete s.market; delete s.stats.flow;
+    expect(resolveTurn(sell(s, 30)).market!.grain).toBeCloseTo(24);
+  });
+});
+
+describe("food", () => {
+  const fed = (grain: number, tier: Site["tier"], bar: number) => {
+    const s = start();
+    for (const k of Object.keys(s.sites)) if (k !== first(s).key && s.sites[k].owner === 0) delete s.sites[k];
+    Object.assign(first(s), { tier, bar, type: "mine" });
+    s.players[0].goods = { grain, materials: 0, gold: 5000 };
+    return s;
+  };
+  it("feeds Communities and Cities", () => {
+    expect(resolveTurn(fed(50, "community", 30)).players[0].goods.grain).toBeCloseTo(48);
+    expect(resolveTurn(fed(50, "city", 50)).players[0].goods.grain).toBeCloseTo(50 - 9.25);
+  });
+  it("hunger stops Unity and halves Culture", () => {
+    const a = resolveTurn(fed(1, "community", 30)), b = resolveTurn(fed(1, "city", 50));
+    expect(first(a)).toMatchObject({ bar: 30, hungry: true });
+    expect(a.players[0].goods.grain).toBe(0);
+    expect(b.players[0].culture).toBeCloseTo(2.5);
+    expect(first(b).bar).toBe(51);
+  });
+  it("spoils only what is above the limit", () => {
+    expect(resolveTurn(fed(300, "settlement", 0)).players[0].goods.grain).toBeCloseTo(290);
+    expect(resolveTurn(fed(90, "settlement", 0)).players[0].goods.grain).toBe(90);
+  });
+  it("sees the turn when gold runs out, and that is when it does", () => {
+    let s = fed(5000, "city", 30);
+    s.players[0].goods.gold = 400;
+    const o = treasury(s, 0, "gold");
+    expect(o.behind).toBe(s.turn);
+    while (R.ledger(s, 0).cityPay[first(s).key] === "full") s = resolveTurn(s);
+    expect(s.turn).toBe(o.dry);
   });
 });

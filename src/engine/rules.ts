@@ -156,7 +156,7 @@ export function previewBattle(s: GameState, a: Army, to: HexKey): BattlePreview 
 }
 
 // ---------- the ledger: next turn's income and expenses ----------
-export interface Line { good: Good; amount: number; label: string; hex?: HexKey }
+export interface Line { good: Good; amount: number; label: string; hex?: HexKey; city?: boolean }
 export interface Ledger {
   income: Line[]; expenses: Line[];
   net: Goods; after: Goods;
@@ -164,6 +164,8 @@ export interface Ledger {
   cityPay: Record<HexKey, "full" | "defunded" | "forced" | "unpaid">;
   unpaidArmies: number[]; unfedArmies: number[];
   unpaidTrouble: HexKey[]; paidRepairs: HexKey[];
+  /** Sites whose people go without, grain eaten by sites and armies, and grain lost to rot. */
+  hungry: HexKey[]; eaten: number; spoiled: number;
 }
 
 /** Exactly what the end of this turn will do to a player's stores. resolveTurn applies this same object. */
@@ -171,7 +173,7 @@ export function ledger(s: GameState, p: number): Ledger {
   const have: Goods = { ...s.players[p].goods };
   const L: Ledger = {
     income: [], expenses: [], net: { grain: 0, materials: 0, gold: 0 }, after: have, culture: 0, ideas: 0,
-    cityPay: {}, unpaidArmies: [], unfedArmies: [], unpaidTrouble: [], paidRepairs: [],
+    cityPay: {}, unpaidArmies: [], unfedArmies: [], unpaidTrouble: [], paidRepairs: [], hungry: [], eaten: 0, spoiled: 0,
   };
   const earn = (l: Line) => { if (l.amount > 0) { L.income.push(l); have[l.good] += l.amount; L.net[l.good] += l.amount; } };
   const pay = (l: Line) => { if (l.amount > 0) L.expenses.push(l); have[l.good] = Math.max(0, have[l.good] - l.amount); L.net[l.good] -= l.amount; };
@@ -184,7 +186,20 @@ export function ledger(s: GameState, p: number): Ledger {
     if (x.buildings.includes("sideworks")) earn({ good: T.sideGood, amount: out * C.slots.buildings.sideworks.sideShare, label: `${x.name} side works`, hex: x.key });
   }
 
-  // Cities first: the largest bill is defunded first when money runs short.
+  // Grain goes to Communities, then armies, then Cities, the smallest appetite first. Whoever can't be fed eats what is left.
+  const eat = (l: Line) => { const fed = afford(l), amount = fed ? l.amount : have.grain; pay({ ...l, amount }); L.eaten += amount; return fed; };
+  const feed = (tier: Site["tier"]) => {
+    for (const x of mine.filter((y) => y.tier === tier && F.appetite(y) > 0).sort((a, b) => a.bar - b.bar))
+      if (!eat({ good: "grain", amount: F.appetite(x), label: `${x.name} people`, hex: x.key })) L.hungry.push(x.key);
+  };
+  feed("community");
+  for (const a of armiesOf(s, p)) {
+    const w = armyPay(s, a);
+    if (w.good === "grain" && !eat({ ...w, label: a.name, hex: a.hex })) L.unfedArmies.push(a.id);
+  }
+  feed("city");
+
+  // Then Cities' gold: the largest bill is defunded first when money runs short.
   const cities = mine.filter((x) => x.tier === "city" && !x.wreck).sort((a, b) => b.bar - a.bar);
   const due = (x: Site) => {
     const st = L.cityPay[x.key];
@@ -196,16 +211,16 @@ export function ledger(s: GameState, p: number): Ledger {
   for (const x of cities) if (total() > have.gold + 1e-9) L.cityPay[x.key] = "unpaid";
   for (const x of cities) {
     const st = L.cityPay[x.key];
-    pay({ good: "gold", amount: due(x), label: `${x.name} ${st === "full" ? "Luxury" : "(defunded)"}`, hex: x.key });
+    pay({ good: "gold", amount: due(x), label: `${x.name} ${st === "full" ? "Luxury" : "(defunded)"}`, hex: x.key, city: true });
     if (st === "full") {
-      L.culture += F.cityCulture(x, pollutionCut(s, x.key));
+      L.culture += F.cityCulture(x, pollutionCut(s, x.key)) * (L.hungry.includes(x.key) ? C.food.hungryCulture : 1);
       L.ideas += x.bar * C.luxury.ideasPerLuxury * (x.buildings.includes("austerity") ? C.slots.buildings.austerity.ideasMult : 1);
     }
   }
   for (const a of armiesOf(s, p)) {
     const w = armyPay(s, a), line: Line = { ...w, label: a.name, hex: a.hex };
-    if (afford(line)) pay(line);
-    else (w.good === "gold" ? L.unpaidArmies : L.unfedArmies).push(a.id);
+    if (w.good !== "gold") continue;
+    if (afford(line)) pay(line); else L.unpaidArmies.push(a.id);
   }
   for (const x of mine) {
     if (x.trouble > 0) {
@@ -217,7 +232,21 @@ export function ledger(s: GameState, p: number): Ledger {
       if (afford(line)) { pay(line); L.paidRepairs.push(x.key); }
     }
   }
+  const over = have.grain - C.food.storeLimit;
+  if (over > 0) { L.spoiled = over * C.food.spoilage; pay({ good: "grain", amount: L.spoiled, label: "Spoiled in store" }); }
   return L;
+}
+
+// ---------- the market ----------
+export type Traded = "grain" | "materials";
+export const glut = (s: GameState, g: Traded) => s.market?.[g] ?? 0;
+export const saleGold = (s: GameState, g: Traded, n: number) => F.saleGold(glut(s, g), n);
+export const buyGold = (s: GameState, g: Traded, n: number) => F.buyGold(glut(s, g), n);
+/** The most of a good that `gold` will buy. */
+export function affordable(s: GameState, g: Traded, gold: number): number {
+  let lo = 0, hi = 5000;
+  while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (buyGold(s, g, mid) <= gold) lo = mid; else hi = mid; }
+  return lo;
 }
 export const siteOutputNow = (s: GameState, x: Site) => F.siteOutput(x, x.tier === "city" ? 0 : pollutionCut(s, x.key));
 

@@ -190,7 +190,7 @@ function endTurn() {
   game = s; army = null; view = "map";
   store(); draw();
   if (s.over) dialog(P.endDialog(s, ME, charts));
-  else { const hit = s.events.slice(from).filter((e) => e.players.includes(ME) && ["sack", "occupy", "secede", "battle"].includes(e.kind)); if (hit.length) toast(hit.map((e) => tell(e).text).join(" ")); }
+  else { const hit = s.events.slice(from).filter((e) => e.players.includes(ME) && ["sack", "occupy", "secede", "battle", "hunger"].includes(e.kind)); if (hit.length) toast(hit.map((e) => tell(e).text).join(" ")); }
 }
 let toastTimer = 0;
 function toast(html: string) {

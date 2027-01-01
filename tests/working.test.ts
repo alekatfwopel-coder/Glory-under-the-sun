@@ -19,7 +19,7 @@ function check(s: GameState, html: string) {
     const t = lookUp(s, m[1]);
     expect(t, m[1]).not.toBeNull();
     expect(t!.title + t!.body, m[1]).not.toMatch(/undefined|NaN|Infinity|null/);
-    const what = m[1].split(":")[1], want = nums(m[2])[0];
+    const what = m[1].split(":")[1], all = nums(m[2]), want = /calc:(sell|buy):/.test(m[1]) ? all[all.length - 1] : all[0];
     seen.set(what, (seen.get(what) ?? 0) + 1);
     if (want === undefined) continue;
     const got = nums(t!.body);

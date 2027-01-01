@@ -22,6 +22,27 @@ beat Builder only 5% of the time, so sacking alone did not pay for a raiding emp
 Raider now seizes about 5.5 lesser sites a match. With all three in one match the wins split
 29% Builder, 36% Raider, 36% Balanced, against 15%, 49% and 37% before.
 
+## The economy round
+
+A shared market, people who eat, grain that spoils and City bills cut 11%. 200 matches a pairing.
+
+| | Before | After |
+|---|---|---|
+| Raider beats Builder | 60% | 75% |
+| Balanced beats Raider | 42% | 45% |
+| Builder beats Balanced when left alone | 90% | 80% |
+| Wins with all three: Builder, Raider, Balanced | 29%, 36%, 36% | 23%, 34%, 43% |
+| Average Culture in the pairings | about 274 | about 256 |
+
+- **Grain has a use.** 60 to 80% of it is now eaten, against about a third before.
+- **Cities are a little harder to pay for.** AIs fell short on a City's bill on about 9% of its turns, against 7 to 8% before. They pay 10 to 15 gold for each Culture a City makes, and sales cover about a tenth to a seventh of the bills.
+- **Cheaper bills were tried.** Dividing by 40, 45, 50 and 56 (48 matches each) raised Culture by about 4 to 8% a step, without making Cities go short less often, because the AIs then build more. Cheaper bills also seemed to help Raider against Balanced, so 45 stayed.
+- **Hunger comes at the end.** Builder's Cities go hungry almost only in the last ten turns, when gold has run out as well. Against Raider it loses river farms and buys back about 260 gold of grain.
+- **Raider against Builder is now too one-sided**, and swings by 10 points or more between sets of maps. The war round should settle it.
+
+The rivals were taught to keep farms when grain is short, to sell a little at a time, and to buy grain
+rather than starve.
+
 ## Is the advance decision real?
 
 Partly. Playing Builder with attacks off and changing only when it advances its Settlements (12 matches each):

@@ -1,6 +1,6 @@
 import { CONFIG as C } from "../config.ts";
 import * as F from "./formulas.ts";
-import { pollutionCut, seepInto, turnsToFlood } from "./rules.ts";
+import { ledger, pollutionCut, seepInto, turnsToFlood } from "./rules.ts";
 import type { GameState, HexKey, Site } from "./types.ts";
 
 /** One future for one site, with its surroundings held as they are today and every flood a normal one. */
@@ -20,6 +20,8 @@ export interface Path {
   goldBill: number;
   bills: number[];
   cultures: number[];
+  /** Grain its people eat each turn. */
+  meals: number[];
   /** The site at the start of each turn, for showing the working. */
   bars: number[];
   debts: number[];
@@ -34,10 +36,10 @@ export function advanced(x: Site): Site {
 export function project(s: GameState, k: HexKey, advanceIn: number): Path {
   let x: Site = { ...s.sites[k] };
   const from = x.tier, cut = pollutionCut(s, k), seep = seepInto(s, k);
-  const p: Path = { advanceIn, barAtAdvance: 0, debtClear: null, firstArmy: null, nextGate: null, output: 0, troubleCost: 0, culture: 0, goldBill: 0, bills: [], cultures: [], bars: [], debts: [], outputs: [] };
+  const p: Path = { advanceIn, barAtAdvance: 0, debtClear: null, firstArmy: null, nextGate: null, output: 0, troubleCost: 0, culture: 0, goldBill: 0, bills: [], cultures: [], meals: [], bars: [], debts: [], outputs: [] };
   for (let t = 0; t < HORIZON; t++) {
     if (t === advanceIn) { p.barAtAdvance = x.bar; x = advanced(x); }
-    p.bars.push(x.bar); p.debts.push(x.debt); p.outputs.push(F.siteOutput(x, cut));
+    p.bars.push(x.bar); p.debts.push(x.debt); p.outputs.push(F.siteOutput(x, cut)); p.meals.push(F.appetite(x));
     if (t < C.forecast.outputWindow) { p.output += F.siteOutput(x, cut); p.troubleCost += F.troubleCost(x.trouble); }
     if (t < C.forecast.cityWindow) {
       const bill = x.tier === "city" ? F.luxuryBill(x.bar) : 0, cul = F.cityCulture(x, cut);
@@ -79,4 +81,32 @@ export function cityOutlook(s: GameState, k: HexKey, turns = C.forecast.cityWind
     x = F.stepBars(x, { seep: 0, flood: 0 });
   }
   return { bills, cultures, gold: bills.reduce((a, b) => a + b, 0), culture: cultures.reduce((a, b) => a + b, 0) };
+}
+
+/** Where a store is heading if the player changes nothing and trades nothing. Turns are turn numbers, or null if it doesn't happen. */
+export interface Outlook {
+  /** The first turn that costs more than it brings in. */
+  behind: number | null;
+  /** The first turn the store can't cover. */
+  dry: number | null;
+  turns: number[]; income: number[]; costs: number[]; stores: number[];
+}
+export function treasury(s: GameState, p: number, good: "gold" | "grain"): Outlook {
+  const o: Outlook = { behind: null, dry: null, turns: [], income: [], costs: [], stores: [] };
+  let now: GameState = { ...s, sites: { ...s.sites }, players: s.players.map((q) => ({ ...q })) };
+  for (let turn = s.turn; turn <= C.match.turns; turn++) {
+    const L = ledger(now, p), sum = (ls: { good: string; amount: number; label: string }[]) => ls.reduce((t, l) => t + (l.good === good && l.label !== "Spoiled in store" ? l.amount : 0), 0);
+    const short = good === "gold" ? L.unpaidArmies.length > 0 || Object.values(L.cityPay).some((v) => v === "forced" || v === "unpaid") : L.hungry.length + L.unfedArmies.length > 0;
+    const costs = good === "gold" && short ? o.costs[o.costs.length - 1] ?? sum(L.expenses) : sum(L.expenses), income = sum(L.income);
+    o.turns.push(turn); o.income.push(income); o.costs.push(costs); o.stores.push(now.players[p].goods[good]);
+    if (o.behind === null && (costs > income + 1e-9 || short)) o.behind = turn;
+    if (short) { o.dry = turn; break; }
+    const flood = turnsToFlood(turn) === 0 ? C.flood.strengths[1] : 0;
+    const sites: GameState["sites"] = {};
+    for (const [k, x] of Object.entries(now.sites)) sites[k] = x.owner < 0 ? x : F.stepBars(x, { seep: seepInto(now, k), flood: x.type === "floodplain" ? flood : 0 });
+    now = { ...now, turn: turn + 1, sites, players: now.players.map((q) => (q.id === p ? { ...q, goods: { ...L.after } } : q)) };
+  }
+  // Falling behind only counts if it is still so at the end: one bad turn that mends itself isn't a warning.
+  if (o.dry === null && o.behind !== null) { let i = o.turns.length; while (i > 0 && o.costs[i - 1] > o.income[i - 1] + 1e-9) i--; o.behind = i < o.turns.length ? o.turns[i] : null; }
+  return o;
 }

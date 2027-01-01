@@ -5,8 +5,9 @@ import { generateMap } from "./map.ts";
 import { armyName, PEOPLES, placeName } from "./names.ts";
 import { next } from "./rng.ts";
 import * as R from "./rules.ts";
-import type { Action, Army, EventKind, GameState, HexKey, Personality, Site } from "./types.ts";
+import type { Action, Army, EventKind, Flow, GameState, HexKey, Personality, Site } from "./types.ts";
 
+const NO_FLOW: Flow = { grown: 0, eaten: 0, spoiled: 0, hungry: 0, sold: 0, spent: 0, bills: 0, gold: 0 };
 export interface Setup { seed: number; players: { human: boolean; personality: Personality; name?: string }[] }
 
 export function newGame({ seed, players }: Setup): GameState {
@@ -20,7 +21,8 @@ export function newGame({ seed, players }: Setup): GameState {
       goods: { ...C.match.startingGoods }, culture: 0, cultureFromConquest: 0, ideas: 0, alive: true,
     })),
     sites: {}, armies: [], nextArmyId: 1, events: [], history: [],
-    stats: { advances: [], conquests: [], secessions: [], cityTurns: players.map(() => 0), forcedTurns: players.map(() => 0), unpaidTurns: players.map(() => 0) },
+    stats: { advances: [], conquests: [], secessions: [], cityTurns: players.map(() => 0), forcedTurns: players.map(() => 0), unpaidTurns: players.map(() => 0), flow: players.map(() => ({ ...NO_FLOW })) },
+    market: { grain: 0, materials: 0 },
     over: false, winner: null,
   };
   map.starts.forEach((keys, p) => keys.forEach((k) => { addSite(s, k, p).bar = C.match.startingExtraction; }));
@@ -79,8 +81,13 @@ export function whyNot(s: GameState, p: number, a: Action): string | null {
       return null;
     }
     case "sell":
-      if (!(a.amount >= C.trade.surplusPerGold)) return `Sell at least ${C.trade.surplusPerGold}.`;
+      if (!(a.amount >= C.trade.lot)) return `Sell at least ${C.trade.lot}.`;
       return goods[a.good] + 1e-9 < a.amount ? "Not enough in store." : null;
+    case "buy": {
+      if (!(a.amount >= C.trade.lot)) return `Buy at least ${C.trade.lot}.`;
+      const cost = R.buyGold(s, a.good, a.amount);
+      return goods.gold + 1e-9 < cost ? `Costs ${Math.ceil(cost)} gold.` : null;
+    }
     case "raise": {
       const x = own(a.site);
       if (!x) return "Not your site.";
@@ -143,10 +150,15 @@ export function act(prev: GameState, p: number, a: Action): GameState {
       say(s, "defund", [p], x.defunded ? `You cut funding to ${x.name}.` : `You restored funding to ${x.name}.`, x.key);
       break;
     }
-    case "sell":
-      me.goods[a.good] -= a.amount;
-      me.goods.gold += a.amount / C.trade.surplusPerGold;
+    case "sell": case "buy": {
+      const m = (s.market ??= { grain: 0, materials: 0 }), n = a.type === "sell" ? a.amount : -a.amount;
+      const gold = a.type === "sell" ? R.saleGold(s, a.good, a.amount) : R.buyGold(s, a.good, a.amount), f = s.stats.flow?.[p];
+      me.goods[a.good] -= n;
+      me.goods.gold = Math.max(0, me.goods.gold + (a.type === "sell" ? gold : -gold));
+      m[a.good] += n;
+      if (f) f[a.type === "sell" ? "sold" : "spent"] += gold;
       break;
+    }
     case "raise": {
       const x = s.sites[a.site];
       me.goods[x.tier === "city" ? "gold" : "grain"] -= C.army.raiseCost;
@@ -257,6 +269,13 @@ export function resolveTurn(prev: GameState): GameState {
     p.goods = { ...b.after };
     p.culture += b.culture;
     p.ideas += b.ideas;
+    const f = s.stats.flow?.[p.id];
+    if (f) {
+      const add = (ls: R.Line[], on: (l: R.Line) => unknown) => ls.reduce((t, l) => (on(l) ? t + l.amount : t), 0);
+      f.grown += add(b.income, (l) => l.good === "grain"); f.gold += add(b.income, (l) => l.good === "gold");
+      f.eaten += b.eaten; f.spoiled += b.spoiled; f.hungry += b.hungry.length;
+      f.bills += add(b.expenses, (l) => l.city);
+    }
     for (const [k, st] of Object.entries(b.cityPay)) {
       const x = s.sites[k];
       s.stats.cityTurns[p.id]++;
@@ -278,6 +297,11 @@ export function resolveTurn(prev: GameState): GameState {
       say(s, "army", [p.id], `The ${a.name} went hungry.`, a.hex);
     }
     for (const k of Object.keys(s.sites)) if (s.sites[k].owner === p.id) s.sites[k].unpaid = b.unpaidTrouble.includes(k);
+    for (const k of Object.keys(s.sites)) if (s.sites[k].owner === p.id) {
+      const x = s.sites[k], now = b.hungry.includes(k);
+      if (now && !x.hungry) say(s, "hunger", [p.id], `There wasn't enough grain for ${x.name}. ${x.tier === "city" ? "It made half its Culture." : "Its Unity stopped growing."}`, k);
+      x.hungry = now;
+    }
     for (const k of b.paidRepairs) if (--s.sites[k].wreck === 0) say(s, "repair", [p.id], `${s.sites[k].name} has been rebuilt.`, k);
   }
 
@@ -304,7 +328,7 @@ export function resolveTurn(prev: GameState): GameState {
   for (const k of Object.keys(s.sites)) {
     const x = s.sites[k];
     if (x.owner < 0) { x.debt = F.drain(x.debt); continue; } // a free City keeps its Luxury as it is
-    s.sites[k] = F.stepBars(x, { seep: seep[k], flood: x.type === "floodplain" ? flood : 0 });
+    s.sites[k] = F.stepBars(x, { seep: seep[k], flood: x.type === "floodplain" ? flood : 0, hungry: x.hungry });
     if (x.cooldown > 0) s.sites[k].cooldown--;
   }
 
@@ -339,6 +363,7 @@ export function resolveTurn(prev: GameState): GameState {
     const best = Math.max(...s.players.filter((p) => p.alive).map((p) => p.culture));
     finish(s, s.players.find((p) => p.alive && p.culture === best)!.id);
   }
+  if (s.market) for (const g of ["grain", "materials"] as const) s.market[g] *= 1 - C.trade.recovery;
   if (!s.over) s.turn++;
   return s;
 }

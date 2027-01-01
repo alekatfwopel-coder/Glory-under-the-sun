@@ -66,7 +66,7 @@ export const CONFIG = {
     growth: 1, //             [prov]  per turn, suppressed by inherited Unity [prov]
     culturePerLuxury: 1 / 10, // [spec]
     costOffset: 30, //        [spec]  gold per turn = L × (L + offset) / divisor
-    costDivisor: 40, //       [spec]
+    costDivisor: 45, //       [guess] was 40 [spec]; bills dropped 11% because grain can no longer be dumped for gold
     ideasPerLuxury: 1 / 20, // [guess] banked and shown, not spendable in this version
   },
 
@@ -92,8 +92,23 @@ export const CONFIG = {
     range: 3, //              [guess] hexes from a site you own
   },
 
+  /** One market for everybody. Selling lowers a good's price, buying raises it, and it drifts back. */
   trade: {
-    surplusPerGold: 3, //     [prov]  grain or materials sold for 1 gold
+    surplusPerGold: 3, //     [prov]  grain or materials sold for 1 gold, at the normal price
+    halving: 300, //          [guess] the price halves for every this many sold, and doubles for every this many bought
+    recovery: 0.2, //         [guess] share of that change undone each turn
+    buyMarkup: 2, //          [guess] buying costs this many times the selling price
+    lot: 3, //                [guess] smallest amount to trade
+  },
+
+  /** Who eats, and what hunger does. */
+  food: {
+    community: 2, //          [guess] grain a turn
+    cityBase: 3, //           [guess] grain a turn for a City = base + Luxury² / luxurySquare
+    luxurySquare: 400, //     [guess]
+    hungryCulture: 0.5, //    [guess] share of its Culture a hungry City still makes
+    storeLimit: 100, //       [guess] grain above this spoils
+    spoilage: 0.05, //        [guess] share of the excess lost each turn
   },
 
   army: {
@@ -218,6 +233,11 @@ export const CONFIG = {
       materialsNeed: 0.33,
       build: { settlement: ["sideworks", "tending"], community: ["barracks", "companytown"], city: ["monument"] },
     },
+    foodAhead: 15, //         turns of City growth it allows for when it judges its grain
+    farmsWanted: 15, //       keep every farm while grain grows by less than this a turn
+    farmsNeeded: 5, //        and look for more while it grows by less than this
+    farmPull: 0.25, //        how much more it then wants new farms
+    dumpLimit: 0.6, //        won't push a price below this share of normal, unless gold is short
     keepSettlements: 4, //     never thin out working Settlements below this
     keepWorking: { grain: 1, gold: 2 }, // Settlements of each good to keep, short of serious trouble
     reserve: { grain: 30, materials: 30 }, // kept back before selling surplus

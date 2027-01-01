@@ -43,6 +43,8 @@ export interface Site {
   trouble: number;
   /** Repairs or feud costs went unpaid last turn. */
   unpaid: boolean;
+  /** Went without grain last turn. */
+  hungry?: boolean;
   buildings: BuildingId[];
   defunded: boolean;
   cooldown: number;
@@ -79,11 +81,13 @@ export interface Player {
 
 export type EventKind =
   | "advance" | "found" | "trouble" | "flood" | "battle" | "occupy" | "sack"
-  | "defund" | "secede" | "army" | "build" | "repair" | "end";
+  | "defund" | "secede" | "army" | "build" | "repair" | "hunger" | "end";
 export interface GameEvent { turn: number; kind: EventKind; players: number[]; hex?: HexKey; text: string;
   /** Figures in the text that can show their working: the words, and the tooltip behind them. */
   marks?: [string, string][] }
 
+/** `sold` and `spent` are gold from selling and gold spent buying; `bills` is gold paid to Cities. */
+export interface Flow { grown: number; eaten: number; spoiled: number; hungry: number; sold: number; spent: number; bills: number; gold: number }
 export interface Stats {
   advances: { turn: number; owner: number; to: "community" | "city"; bar: number; type: SiteType }[];
   conquests: { turn: number; owner: number; from: number; kind: "seize" | "occupy" | "sack"; culture: number;
@@ -93,6 +97,8 @@ export interface Stats {
   cityTurns: number[];
   forcedTurns: number[];
   unpaidTurns: number[];
+  /** Running totals for each player, for the balance report. Older saves lack it. */
+  flow?: Flow[];
 }
 
 export interface GameState {
@@ -107,6 +113,8 @@ export interface GameState {
   events: GameEvent[];
   history: { culture: number[]; sites: number[] }[];
   stats: Stats;
+  /** How flooded the market is: units sold and not yet absorbed. Below zero, units bought. Saves from before the market lack it. */
+  market?: { grain: number; materials: number };
   over: boolean;
   winner: number | null;
 }
@@ -118,6 +126,7 @@ export type Action =
   | { type: "build"; site: HexKey; building: BuildingId }
   | { type: "defund"; site: HexKey }
   | { type: "sell"; good: "grain" | "materials"; amount: number }
+  | { type: "buy"; good: "grain" | "materials"; amount: number }
   | { type: "raise"; site: HexKey }
   | { type: "disband"; army: number }
   | { type: "move"; army: number; to: HexKey }

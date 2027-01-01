@@ -15,6 +15,16 @@ export const armyMultiplier = (u: number) => 1 + u / C.army.unityLinear + (u * u
 export const culturePerTurn = (l: number) => l * C.luxury.culturePerLuxury;
 export const luxuryBill = (l: number) => (l * (l + C.luxury.costOffset)) / C.luxury.costDivisor;
 
+/** Price against normal when `glut` units are waiting to be absorbed. */
+export const priceLevel = (glut: number) => Math.pow(2, -glut / C.trade.halving);
+/** Gold for selling n. Each unit sells at the price the last one left behind. */
+export const saleGold = (glut: number, n: number) => ((priceLevel(glut) - priceLevel(glut + n)) * C.trade.halving) / Math.LN2 / C.trade.surplusPerGold;
+export const buyGold = (glut: number, n: number) => saleGold(glut - n, n) * C.trade.buyMarkup;
+
+/** Grain a site's people eat in a turn. */
+export const appetite = (x: Site) =>
+  x.wreck || x.owner < 0 || x.tier === "settlement" ? 0 : x.tier === "community" ? C.food.community : C.food.cityBase + (x.bar * x.bar) / C.food.luxurySquare;
+
 export const troubleCost = (n: number) => (n > 0 ? C.threshold.costBase + C.threshold.costPerTurn * n : 0);
 export const troubleCut = (n: number, unpaid: boolean) =>
   n > 0 ? Math.min(C.threshold.maxOutputCut, C.threshold.outputCutPerTurn * n + (unpaid ? C.threshold.unpaidExtraCut : 0)) : 0;
@@ -34,17 +44,17 @@ export function growthOf(site: Site): number {
 }
 
 /** What the land is doing to a site this turn. */
-export interface Conditions { seep: number; flood: number }
+export interface Conditions { seep: number; flood: number; hungry?: boolean }
 
 /** Advances a site's bars by one turn. The forecast and the real turn both use this. */
-export function stepBars(site: Site, { seep, flood }: Conditions): Site {
+export function stepBars(site: Site, { seep, flood, hungry }: Conditions): Site {
   const s = { ...site };
   if (s.tier === "settlement") {
     s.bar = clamp(s.bar + growthOf(site) + seep, 0, 100);
     s.bar = Math.max(0, s.bar - flood);
   } else if (s.tier === "community") {
     const f = flush(site.debt);
-    s.bar = clamp(s.bar + growthOf(site), 0, 100);
+    s.bar = clamp(s.bar + (hungry ? 0 : growthOf(site)), 0, 100);
     s.debt = site.debt > 0 ? Math.max(0, site.debt - (f - Math.min(seep, f * C.aquifer.maxSeepShareOfFlush)) - flood) : 0;
   } else {
     if (!s.wreck) s.bar += growthOf(site);
