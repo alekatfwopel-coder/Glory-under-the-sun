@@ -75,7 +75,7 @@ Sixteen traits, a vein in every mine, and two hard-ground spots for each player.
 
 - **All three legs of the triangle now point the right way**, for the first time. But Balanced is strong in a three-way match, and Builder weak.
 - **River traits don't make Builder's losses to Raider worse.** On the same 100 maps Raider won 70 with them, 79 with river traits removed, and 79 with only the ford removed. That is within luck. Raider took about as many river farms either way.
-- **Hard ground is used about once a match** against an aggressor, and about as often in peace. It makes no clear difference to the score. Players run out of ordinary places around turn 45 to 85, usually near 68.
+- **Hard ground is used about once a match** when Builder plays, and about once in four when Balanced meets Raider. It makes no clear difference to the score. Players run out of ordinary places around turn 45 to 85, usually near 68.
 
 ### Does the best time to advance now differ between sites?
 
