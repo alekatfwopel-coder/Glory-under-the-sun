@@ -18,7 +18,7 @@ h1:focus{outline:none!important}
 .fine{font-size:15px;color:var(--soft);margin-top:8px}
 .ico{width:20px;height:20px;flex:none;vertical-align:-4px}
 .flag{display:inline-block;width:12px;height:14px;flex:none;vertical-align:-2px;clip-path:polygon(0 0,100% 0,100% 100%,0 100%)}
-.f1{clip-path:polygon(0 0,100% 50%,0 100%)}.f2{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}.f3{clip-path:polygon(0 0,100% 0,55% 50%,100% 100%,0 100%)}.f4{clip-path:polygon(0 0,100% 0,100% 55%,50% 100%,0 55%)}.f5{clip-path:polygon(50% 0,100% 100%,0 100%)}.f-1{border-radius:50%}
+.f1{clip-path:polygon(0 0,100% 50%,0 100%)}.f2{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}.f3{clip-path:polygon(0 0,100% 0,55% 50%,100% 100%,0 100%)}.f4{clip-path:polygon(0 0,100% 0,100% 55%,50% 100%,0 55%)}.f5{clip-path:polygon(50% 0,100% 100%,0 100%)}.f6{clip-path:polygon(0 0,100% 0,100% 35%,50% 35%,50% 100%,0 100%)}.f7{clip-path:polygon(0 0,50% 30%,100% 0,100% 100%,50% 70%,0 100%)}.f8{clip-path:polygon(0 0,100% 30%,100% 70%,0 100%)}.f9{clip-path:polygon(30% 0,70% 0,100% 100%,0 100%)}.f10{clip-path:polygon(33% 0,67% 0,67% 33%,100% 33%,100% 67%,67% 67%,67% 100%,33% 100%,33% 67%,0 67%,0 33%,33% 33%)}.f-1{border-radius:50%}
 .track{display:block;height:7px;background:#210a20;border-radius:4px;overflow:hidden;flex:1}.track i{display:block;height:100%}
 
 /* playing */
@@ -86,7 +86,7 @@ dialog h1{margin-bottom:10px}dialog li{padding-block:3px}dialog ul:not(.warnlist
 .folk input{position:absolute;opacity:0;width:1px;min-height:0;height:1px;padding:0}.folk .flag{width:18px;height:21px}.folk b{display:block;font-size:16px}.folk small{color:var(--soft);font-size:14px}
 #mine{grid-column:1/-1;min-height:190px;font-size:16px}#mine p{margin:0 0 6px}#mine .why{color:var(--soft);font-style:italic}select:disabled{opacity:.45}
 
-@media(max-width:1180px){.race{max-width:220px}.top{gap:8px;flex-wrap:wrap}}
+@media(max-width:1180px){.race{max-width:220px;min-width:200px}.top{gap:8px;flex-wrap:wrap}}
 @media(max-width:900px){
   .playing #app{height:auto;min-height:100dvh}.top{position:sticky;top:0;z-index:5;padding:6px 8px;gap:4px 8px}
   .stats{width:100%;display:grid;grid-template-columns:repeat(5,1fr);gap:0}.stat{padding:2px 4px;gap:5px}.stat em{display:none}.stat .ico{width:20px;height:20px}.stat b{font-size:18px}.stat small{font-size:13px}

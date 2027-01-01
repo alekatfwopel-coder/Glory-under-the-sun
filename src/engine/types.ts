@@ -5,7 +5,7 @@ export type Tier = "settlement" | "community" | "city";
 export type SiteType = "mine" | "floodplain" | "canal" | "oasis";
 export type Terrain = "sand" | "hills" | "river" | "mountain";
 export type Personality = "builder" | "raider" | "balanced";
-export type PeopleId = "qorridim" | "temeshti" | "ashuvari" | "kuhrazi" | "azgharid" | "jundari";
+export type PeopleId = "qorridim" | "temeshti" | "ashuvari" | "kuhrazi" | "azgharid" | "jundari" | "farhavid" | "vasilarii" | "toghrani" | "nebhari" | "antheriad";
 export type BuildingId = keyof typeof BUILDINGS;
 export type CardId = keyof typeof CARDS;
 /** A gift or scar is known by the building that left it, or by its own name if a trouble did. */
@@ -60,6 +60,10 @@ export interface Site {
   debt: number;
   /** What a Community holds against the garrison that took it. Slows Unity and drains as a debt does. */
   resent?: number;
+  /** Granted to an army, which lives off it. It pays nothing and its Extraction climbs faster. */
+  fief?: boolean;
+  /** Obelisks raised from its Extraction. */
+  obelisks?: number;
   /** Consecutive turns spent at 100%. */
   trouble: number;
   /** Repairs or feud costs went unpaid last turn. */
@@ -115,6 +119,8 @@ export interface Army {
   health: number; // 0..1
   unity: number; // 0..100
   moves: number;
+  /** Settled on granted land: the Unity it brought there, and the most it regains at home. */
+  granted?: number;
   /** Culture their songs will be worth once they are home. */
   won?: number;
   /** The place it is besieging. */
@@ -184,7 +190,9 @@ export interface GameState {
 export type Choice = "occupy" | "sack" | "raid";
 export type Action =
   | { type: "advance"; site: HexKey }
-  | { type: "found"; site: HexKey }
+  | { type: "found"; site: HexKey; as?: "community" }
+  | { type: "grant"; army: number; site: HexKey }
+  | { type: "obelisk"; site: HexKey }
   | { type: "build"; site: HexKey; building: BuildingId }
   | { type: "abandon"; site: HexKey; building: BuildingId }
   | { type: "answer"; site: HexKey; answer: 0 | 1 }

@@ -1,10 +1,12 @@
 import { expect, it } from "vitest";
 import { CONFIG as C } from "../src/config.ts";
 import { aiTurn } from "../src/ai/ai.ts";
+import { compare } from "../src/engine/forecast.ts";
 import { offerOf, ownWork, plan, IDS } from "../src/engine/build.ts";
 import { act, newGame, resolveTurn, upgrade, whyNot } from "../src/engine/game.ts";
 import * as F from "../src/engine/formulas.ts";
 import { habitsOf } from "../src/engine/effects.ts";
+import { distance } from "../src/engine/hex.ts";
 import * as R from "../src/engine/rules.ts";
 import type { GameState, PeopleId, Site } from "../src/engine/types.ts";
 import { lookUp } from "../src/ui/glossary.ts";
@@ -12,6 +14,8 @@ import * as P from "../src/ui/panels.ts";
 import { PEOPLE_IDS, peopleText } from "../src/ui/peoples.ts";
 
 const match = (me?: PeopleId, foe?: PeopleId, seed = 4242) => newGame({ seed, players: [{ human: true, personality: "balanced", ...(me ? { people: me } : {}) }, { human: false, personality: "raider", ...(foe ? { people: foe } : {}) }] });
+/** The same match, with a seat's sites gathered onto the ground around its first. */
+const gather = (s: GameState, p: number) => { const [x, ...rest] = R.sitesOf(s, p); const free = Object.keys(s.map.hexes).filter((k) => !s.sites[k]).sort((a, b) => distance(a, x.key) - distance(b, x.key)); rest.forEach((y, i) => { const k = free[i]; s.map.hexes[k].spot = s.map.hexes[y.key].spot; delete s.sites[y.key]; s.sites[k] = { ...y, key: k }; }); return s; };
 /** The first site of a seat, changed in place. */
 const site = (s: GameState, p: number, o: Partial<Site>) => Object.assign(R.sitesOf(s, p)[0], o);
 const grow = (me: PeopleId | undefined, o: Partial<Site>) => { const s = match(me), x = site(s, 0, { trouble: 0, debt: 0, ...o }); return F.growthOf(x, habitsOf(s, 0)); };
@@ -77,7 +81,7 @@ it("no people plays twice, and a map number always gives the same rivals", () =>
   }
 });
 it.each(PEOPLE_IDS)("the %s play to the end, and every figure on the way shows its working", (me) => {
-  const foe = PEOPLE_IDS[(PEOPLE_IDS.indexOf(me) + 1) % 6], marks = /data-tip="(calc:[^"]+)"/g;
+  const foe = PEOPLE_IDS[(PEOPLE_IDS.indexOf(me) + 1) % PEOPLE_IDS.length], marks = /data-tip="(calc:[^"]+)"/g;
   expect(peopleText(me)).not.toMatch(/undefined|NaN/);
   let s = match(me, foe, 77);
   while (!s.over) {
@@ -109,4 +113,78 @@ it("a saved match picks up a people's new name, and a match without peoples keep
   s.players[0].name = "Garrison Lords of Jundar";
   expect(upgrade(s).players.map((p) => p.name)).toEqual([C.peoples.jundari.name, C.peoples.ashuvari.name]);
   expect(upgrade(old).players.map((p) => p.name)).toEqual(old.players.map((p) => p.name));
+});
+it("the Farhavid move a quarter of a debt to like places nearby, and keep it all when there are none", () => {
+  const s = gather(match("farhavid"), 0), [x, y, z] = R.sitesOf(s, 0);
+  for (const q of [x, y, z]) Object.assign(q, { bar: 50 });
+  y.bar = 98;
+  const { to } = R.spread(s, x), t = act(s, 0, { type: "advance", site: x.key });
+  expect(to.length).toBe(2);
+  expect(t.sites[x.key].debt).toBeCloseTo(37.5);
+  expect(t.sites[y.key].bar).toBe(100); expect(t.sites[z.key].bar).toBeCloseTo(56.25);
+  for (const q of [y, z]) delete s.sites[q.key];
+  expect(act(s, 0, { type: "advance", site: x.key }).sites[x.key].debt).toBe(50);
+  // What the panel promises is what happens
+  const c = match("farhavid"), a = R.sitesOf(c, 0)[0]; a.bar = 40;
+  expect(compare(c, a.key)!.now.debts[0]).toBeCloseTo(act(c, 0, { type: "advance", site: a.key }).sites[a.key].debt, 5);
+});
+it("a House of Records clears debt faster in Communities near it", () => {
+  const s = gather(match("farhavid"), 0), [x, y] = R.sitesOf(s, 0);
+  Object.assign(x, { tier: "community", bar: 10, debt: 40 }); Object.assign(y, { tier: "city", bar: 10 });
+  const before = resolveTurn(s).sites[x.key].debt;
+  y.buildings = ["houserecords"];
+  expect(40 - resolveTurn(s).sites[x.key].debt).toBeCloseTo((40 - before) * 1.5, 1);
+});
+it("the Old Empire starts with a City that grows at half speed, and savings", () => {
+  const s = match("vasilarii"), n = match(), city = R.sitesOf(s, 0).find((x) => x.tier === "city")!;
+  expect(R.sitesOf(s, 0)).toHaveLength(4); expect(city.bar).toBe(10);
+  expect(s.players[0].goods.gold).toBe(n.players[0].goods.gold + 150);
+  expect(F.growthOf(city, habitsOf(s, 0))).toBeCloseTo(C.luxury.growth / 2);
+  expect(R.ledger(s, 0).expenses.some((l) => l.good === "gold" && l.hex === city.key)).toBe(true);
+});
+it("an army settled on land feeds itself, frees its old home, and keeps its Unity there", () => {
+  const s = match("toghrani"), [home, land] = R.sitesOf(s, 0);
+  Object.assign(home, { tier: "community", bar: 80 }); s.players[0].goods.grain = 500; s.players[0].goods.materials = 500; s.players[0].goods.gold = 500;
+  let t = act(s, 0, { type: "raise", site: home.key }); const id = t.armies[0].id;
+  expect(whyNot(t, 0, { type: "grant", army: id, site: land.key })).toContain("stand there");
+  t.armies[0].hex = land.key;
+  const usual = F.growthOf(t.sites[land.key], habitsOf(t, 0));
+  t = act(t, 0, { type: "grant", army: id, site: land.key });
+  expect(t.sites[land.key].fief).toBe(true);
+  expect(R.siteOutputNow(t, t.sites[land.key])).toBe(0);
+  expect(R.armyPay(t, t.armies[0]).amount).toBe(0);
+  expect(F.growthOf(t.sites[land.key], habitsOf(t, 0))).toBeCloseTo(usual * 2);
+  expect(whyNot(t, 0, { type: "raise", site: home.key })).toBeNull();
+  t.armies[0].unity = 79; t = resolveTurn(t);
+  expect(t.armies.find((a) => a.id === id)!.unity).toBeCloseTo(80); expect(t.armies.find((a) => a.id === id)!.home).toBe(land.key);
+  t.sites[land.key].bar = 30;
+  const up = act(t, 0, { type: "advance", site: land.key });
+  expect(up.sites[land.key].fief).toBeUndefined(); expect(up.armies[0].granted).toBeUndefined();
+  expect(act(t, 0, { type: "disband", army: id }).sites[land.key].fief).toBeUndefined();
+  const p = match("qorridim"), h = site(p, 0, { tier: "community", bar: 80 }), q = act(Object.assign(p, {}), 0, { type: "raise", site: h.key });
+  q.armies[0].hex = R.sitesOf(q, 0)[1].key;
+  expect(whyNot(q, 0, { type: "grant", army: q.armies[0].id, site: q.armies[0].hex })).toContain("pay their armies");
+});
+it("obelisks use up Extraction, and each one in a place is worth less", () => {
+  let s = match("nebhari"); const x = site(s, 0, { bar: 59 }), O = C.peoples.nebhari.obelisk, a = { type: "obelisk", site: x.key } as const;
+  s.players[0].goods.materials = 1000;
+  expect(whyNot(s, 0, a)).toContain("60%");
+  for (let n = 0; n < O.culture / O.less; n++) {
+    s.sites[x.key].bar = 100; const had = s.players[0].culture;
+    s = act(s, 0, a);
+    expect(s.players[0].culture - had).toBeCloseTo(O.culture - n * O.less); expect(s.sites[x.key].bar).toBe(60);
+  }
+  expect(whyNot(s, 0, a)).toContain("Nobody");
+  s = match("nebhari"); site(s, 0, { bar: 80, buildings: ["causeway"] }); s.players[0].goods.materials = 100;
+  expect(act(s, 0, a).sites[x.key].bar).toBe(50);
+});
+it("only the Colonists found a Community outright, at a price and with no debt", () => {
+  const s = match("antheriad"), n = match();
+  const k = Object.keys(s.map.hexes).find((h) => !whyNot(s, 0, { type: "found", site: h }))!, a = { type: "found", site: k, as: "community" } as const;
+  s.players[0].goods.materials = n.players[0].goods.materials = 500;
+  expect(whyNot(n, 0, a)).toContain("Antheriad");
+  const t = act(s, 0, a), x = t.sites[k];
+  expect(x).toMatchObject({ tier: "community", debt: 0, bar: C.peoples.antheriad.plants.unity });
+  expect(500 - t.players[0].goods.materials).toBe(Math.round(R.foundingCost(s, 0, k) * C.peoples.antheriad.plants.cost));
+  expect(F.growthOf(x, habitsOf(t, 0))).toBeCloseTo(C.unity.growth * 0.75);
 });

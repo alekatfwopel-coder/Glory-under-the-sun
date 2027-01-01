@@ -69,7 +69,7 @@ describe("buildings", () => {
   it("all say what they do, and what they leave", () => {
     for (const id of IDS) { expect(buildingText(id), id).toMatch(/\.$/); expect(buildingTip(id), id).not.toMatch(/undefined|NaN|null/); }
     for (const id of LEGACIES) expect(legacyText(id, 0.64), id).not.toMatch(/undefined|NaN|null/);
-    expect(IDS.length).toBe(105);
+    expect(IDS.length).toBe(110);
   });
   it("old saves carry their buildings across", () => {
     const [s, k] = given({ bar: 50 });

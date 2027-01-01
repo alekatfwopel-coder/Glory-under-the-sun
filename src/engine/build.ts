@@ -59,7 +59,7 @@ export function advanced(x: Site): Site {
     ...x, tier: x.tier === "settlement" ? "community" : "city", debt: x.bar * mod("inherits", x), bar: 0, resent: undefined, trouble: 0, unpaid: false, buildings: [], works: [],
     defunded: false, idle: false, lastPay: null, ...(left.length ? { legacies: [...(x.legacies ?? []), ...left] } : {}),
   };
-  delete next.offer; delete next.card; delete next.quiet; delete next.slack;
+  delete next.fief; delete next.offer; delete next.card; delete next.quiet; delete next.slack;
   if (next.tier === "community") next.bar = Math.min(100, extra("unityStart", next));
   const name = bynameOf(next);
   if (name) next.byname = name;

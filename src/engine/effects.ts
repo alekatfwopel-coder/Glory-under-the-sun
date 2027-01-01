@@ -28,7 +28,7 @@ export type EffectKey =
   // War round
   | "stores" | "sortie" | "awe" | "slowsFoes"
   // Peoples
-  | "festivals" | "drill" /** Unity added to an army bought here */;
+  | "festivals" | "drill" /** Unity added to an army bought here */ | "clears" /** debt in your Communities nearby */ | "hauling" /** Extraction an obelisk uses */;
 export interface Effect extends Omit<Fx, "in"> {
   /** Tiers it works in. */
   in: readonly Tier[];

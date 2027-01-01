@@ -118,6 +118,16 @@ export const CONFIG = {
       // "debt" brings back the first rule: inherited Extraction, which also fouls the land.
       community: "resentment" as "resentment" | "debt",
       holdTurns: 2 }, // instead of war.holdTurns
+    farhavid: { name: "Farhavid Vezierate", short: "Farhavid", effects: [], ai: {},
+      spreads: { share: 0.25, within: 4 } }, // this much of the debt goes to sites near it still in the tier it left, when a site advances
+    vasilarii: { name: "Old Empire of Vasilaros", short: "Vasilarii", effects: [], ai: {},
+      capital: { luxury: 10, gold: 150 } }, // a fourth site, already a City, and savings to run it. Its slow Luxury is the `oldcapital` scar
+    toghrani: { name: "Toghranid Sultanate", short: "Toghranid", effects: [], ai: {},
+      grants: { growth: 2, most: 1 } }, // Extraction grows this many times as fast on granted land. `most` is for rivals only
+    nebhari: { name: "God-Kings of Nebhar-Ta", short: "Nebhari", effects: [], ai: {},
+      obelisk: { from: 60, bar: 40, materials: 40, culture: 6, less: 2 } }, // Extraction needed, Extraction spent, price, Culture, and how much less each further one gives
+    antheriad: { name: "Colonists of Antheria", short: "Antheriad", effects: [{ on: "unityGrowth", in: ["community"], by: -0.25 }], ai: {},
+      plants: { cost: 1.5, unity: 60 } }, // a Community can be founded outright, for this many times the price of a Settlement, and it starts with this much Unity
   },
 
   /**

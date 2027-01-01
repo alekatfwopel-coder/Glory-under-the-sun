@@ -15,7 +15,7 @@ const q = (v: number) => String(Math.round(Math.abs(v) * 100) / 100);
 const hi = (v: number, up = "higher", down = "lower") => `${P(v)} ${v > 0 ? up : down}`;
 const plus = (v: number) => (v > 0 ? "+" : "−") + q(v);
 const GOODS: Record<string, string> = { grain: "grain", materials: "materials", gold: "gold", culture: "Culture", ideas: "Ideas" };
-const COUNTED: Record<Count["of"], string> = {
+const COUNTED: Record<Count["of"], string> = { cities: "other City of yours",
   sites: "of your other sites", communities: "of your other Communities", kinds: "kind of land you hold", gifts: "gift it remembers", sacked: "City you have sacked",
   downstream: "canal site downstream, whoever holds it", rivalArmies: "rival army", chronicle: "line in its chronicle",
 };
@@ -98,6 +98,8 @@ const WORDS: Record<EffectKey, Say> = {
   stores: (v) => `Under siege its stores last ${hi(v, "longer", "less long")}`,
   sortie: (v) => `Its garrison is ${hi(v, "stronger", "weaker")} when it attacks besiegers`,
   awe: (v) => `An army that attacks or besieges it loses ${n0(v)} Unity at once`,
+  clears: (v) => `Inherited Extraction drains ${hi(v, "faster", "slower")} in your Communities within ${C.peoples.farhavid.spreads.within} hexes`,
+  hauling: (v) => `An obelisk here uses up ${hi(v, "more", "less")} Extraction`,
   festivals: (v) => `Festivals make ${hi(v, "more", "less")} Culture`,
   drill: (v) => `An army bought here arrives with ${q(v)} more Unity`,
   slowsFoes: (v) => `Rival armies within ${C.slots.guardRange} hexes move ${q(v)} hex less`,

@@ -2,7 +2,7 @@ import { CONFIG as C } from "../config.ts";
 import { habitsOf } from "./effects.ts";
 import * as F from "./formulas.ts";
 import { advanced, work } from "./build.ts";
-import { gives, landYield, ledger, liftOf, pollutionCut, seepInto, turnsToFlood } from "./rules.ts";
+import { clearing, gives, landYield, ledger, liftOf, pollutionCut, seepInto, spread, turnsToFlood } from "./rules.ts";
 import type { GameState, Good, HexKey, Site } from "./types.ts";
 
 /** One future for one site, with its surroundings held as they are today and every flood a normal one. */
@@ -35,10 +35,10 @@ const HORIZON = 80;
 
 export function project(s: GameState, k: HexKey, advanceIn: number): Path {
   let x: Site = { ...s.sites[k] };
-  const habits = habitsOf(s, x.owner), from = x.tier, cut = pollutionCut(s, k), seep = seepInto(s, k), lift = liftOf(s, x);
+  const habits = habitsOf(s, x.owner), from = x.tier, cut = pollutionCut(s, k), seep = seepInto(s, k), lift = liftOf(s, x), quick = clearing(s, { ...x, tier: "community", debt: 1 }), passed = spread(s, x).share;
   const p: Path = { advanceIn, barAtAdvance: 0, debtClear: null, firstArmy: null, nextGate: null, output: 0, troubleCost: 0, culture: 0, goldBill: 0, bills: [], cultures: [], meals: [], bars: [], debts: [], outputs: [], sides: [] };
   for (let t = 0; t < HORIZON; t++) {
-    if (t === advanceIn) { p.barAtAdvance = x.bar; x = advanced(x); }
+    if (t === advanceIn) { p.barAtAdvance = x.bar; x = advanced(x); x.debt *= 1 - passed; }
     p.bars.push(x.bar); p.debts.push(x.debt); const out = F.siteOutput(x, cut, habits);
     p.outputs.push(out); p.meals.push(F.appetite(x, habits));
     const more = gives(s, x, s.turn + t), side: Record<Good, number> = { grain: 0, materials: 0, gold: 0 };
@@ -50,7 +50,7 @@ export function project(s: GameState, k: HexKey, advanceIn: number): Path {
       p.goldBill += bill; p.culture += cul; p.bills.push(bill); p.cultures.push(cul);
     }
     const flood = x.type === "floodplain" && turnsToFlood(s.turn + t) === 0 ? C.flood.strengths[1] : 0;
-    x = work(F.stepBars(x, { seep, flood, habits, lift }), (x.works ?? []).map((w) => w.id)).site;
+    x = work(F.stepBars(x, { seep, flood, habits, lift, quick }), (x.works ?? []).map((w) => w.id)).site;
     if (x.tier !== from) {
       if (p.debtClear === null && x.debt <= 0) p.debtClear = t + 1;
       if (x.tier === "community") {
@@ -70,7 +70,7 @@ export function compare(s: GameState, k: HexKey): { now: Path; wait: Path } | nu
   let first = 0;
   while (x.bar < C.advance.minimumBar && first < HORIZON / 2) {
     const flood = x.type === "floodplain" && turnsToFlood(s.turn + first) === 0 ? C.flood.strengths[1] : 0;
-    x = F.stepBars(x, { seep, flood, habits, lift: liftOf(s, x) });
+    x = F.stepBars(x, { seep, flood, habits, lift: liftOf(s, x), quick: clearing(s, x) });
     first++;
   }
   return { now: project(s, k, first), wait: project(s, k, first + C.forecast.wait) };
@@ -107,7 +107,7 @@ export function treasury(s: GameState, p: number, good: "gold" | "grain"): Outlo
     if (short) { o.dry = turn; break; }
     const flood = turnsToFlood(turn) === 0 ? C.flood.strengths[1] : 0;
     const sites: GameState["sites"] = {};
-    for (const [k, x] of Object.entries(now.sites)) sites[k] = x.owner < 0 ? x : work(F.stepBars(x, { seep: seepInto(now, k), flood: x.type === "floodplain" ? flood : 0, habits: habitsOf(now, x.owner), lift: liftOf(now, x) }), L.building[k] ?? []).site;
+    for (const [k, x] of Object.entries(now.sites)) sites[k] = x.owner < 0 ? x : work(F.stepBars(x, { seep: seepInto(now, k), flood: x.type === "floodplain" ? flood : 0, habits: habitsOf(now, x.owner), lift: liftOf(now, x), quick: clearing(now, x) }), L.building[k] ?? []).site;
     for (const k of L.repaid) if (sites[k].loan) sites[k] = { ...sites[k], loan: { ...sites[k].loan!, left: sites[k].loan!.left - 1 } };
     now = { ...now, turn: turn + 1, sites, players: now.players.map((q) => (q.id === p ? { ...q, goods: { ...L.after } } : q)) };
   }

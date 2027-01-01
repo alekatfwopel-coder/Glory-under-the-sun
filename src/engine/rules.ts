@@ -95,6 +95,9 @@ export function lifts(s: GameState, x: Site): { label: string; amount: number }[
   for (const y of sitesOf(s, x.owner)) if (y.buildings.length && y.key !== x.key) { const m = extra("matchmaking", y); if (m > 0 && nearest(s, y)?.key === x.key) out.push({ label: `Marriage fairs in ${y.name}`, amount: m }); }
   return out.filter((l) => l.amount > 0);
 }
+/** What your other places do for a Community's old Extraction, and how much faster it drains for it. */
+export const clearers = (s: GameState, x: Site) => (x.tier !== "community" || x.owner < 0 || !x.debt ? [] : sitesOf(s, x.owner).filter((y) => y.buildings.length && distance(y.key, x.key) <= C.peoples.farhavid.spreads.within).flatMap((y) => causes("clears", y, []).map((c) => ({ label: `${c.label} in ${y.name}`, by: c.by * c.at }))).slice(0, 1));
+export const clearing = (s: GameState, x: Site) => clearers(s, x).reduce((t, c) => t * (1 + c.by), 1);
 export const liftOf = (s: GameState, x: Site) => lifts(s, x).reduce((t, l) => t + l.amount, 0);
 
 // ---------- what buildings and memories give ----------
@@ -102,6 +105,7 @@ export function count(s: GameState, x: Site, c: Count): number {
   const near = (k: HexKey) => !c.within || distance(k, x.key) <= c.within;
   switch (c.of) {
     case "sites": return sitesOf(s, x.owner).filter((y) => y.key !== x.key && near(y.key)).length;
+    case "cities": return sitesOf(s, x.owner).filter((y) => y.key !== x.key && y.tier === "city" && near(y.key)).length;
     case "communities": return sitesOf(s, x.owner).filter((y) => y.key !== x.key && y.tier === "community" && near(y.key)).length;
     case "kinds": return new Set(sitesOf(s, x.owner).map((y) => y.type)).size;
     case "gifts": return giftsAt(x);
@@ -254,13 +258,31 @@ export function armyPay(s: GameState, a: Army): { good: Good; amount: number } {
   const home = s.sites[a.home];
   return home.tier === "city"
     ? { good: "gold", amount: cityPay(s, home) }
-    : { good: "grain", amount: C.army.grainUpkeep * mod("armyUpkeep", home) };
+    : { good: "grain", amount: home.tier === "settlement" ? 0 : C.army.grainUpkeep * mod("armyUpkeep", home) }; // granted land feeds its own army
 }
 /** Health an army gets back in a turn at home. */
 export const healing = (s: GameState, a: Army) => C.army.healPerTurn * mod("heal", s.sites[a.home]) * (1 + realm(s, a.owner, "healAll"));
 export const regained = (home: Site) => C.army.unityPerTurnAtHome * mod("homeUnity", home);
 /** Rules of a people's own, beyond their effects. */
-const own = (s: GameState, p: number) => { const id = s.players[p]?.people; return id ? (C.peoples[id] as { bought?: { gold: number; health: number; unity: number }; seizes?: boolean; keepsUnity?: number; holdTurns?: number }) : {}; };
+const own = (s: GameState, p: number) => { const id = s.players[p]?.people; return id ? (C.peoples[id] as { spreads?: { share: number; within: number }; capital?: { luxury: number; gold: number }; grants?: { growth: number; most: number }; obelisk?: { from: number; bar: number; materials: number; culture: number; less: number }; plants?: { cost: number; unity: number }; bought?: { gold: number; health: number; unity: number }; seizes?: boolean; keepsUnity?: number; holdTurns?: number }) : {}; };
+/** Where part of a site's debt would go if it advanced now: to sites nearby still in the tier it leaves. */
+export function spread(s: GameState, x: Site): { to: Site[]; share: number } {
+  const r = own(s, x.owner).spreads, to = r && x.tier !== "city" ? sitesOf(s, x.owner).filter((y) => y.key !== x.key && y.tier === x.tier && y.bar < 100 && distance(y.key, x.key) <= r.within) : [];
+  return { to, share: to.length ? r!.share : 0 };
+}
+export const capitalOf = (s: GameState, p: number) => own(s, p).capital;
+export const grantsLand = (s: GameState, p: number) => own(s, p).grants;
+/** The next obelisk here: what it takes and what it gives. Null for a people who raise none. */
+export function obelisk(s: GameState, x: Site): { from: number; bar: number; materials: number; culture: number } | null {
+  const o = own(s, x.owner).obelisk;
+  return o ? { from: o.from, bar: o.bar * mod("hauling", x), materials: o.materials, culture: o.culture - o.less * (x.obelisks ?? 0) } : null;
+}
+/** Materials to found something on a spot. */
+export const priceOf = (s: GameState, p: number, a: { site?: HexKey; as?: "community" }) => Math.round(foundingCost(s, p, a.site) * (a.as ? plants(s, p) : 1));
+/** The most Unity an army can regain at home. */
+export const unityCap = (a: Army, home: Site) => (home.tier === "community" ? home.bar : home.tier === "settlement" ? a.granted ?? 0 : 0);
+/** How many times the usual price a Community founded outright costs, for a people who can. */
+export const plants = (s: GameState, p: number) => own(s, p).plants?.cost ?? 0;
 /** Share of its Unity an army keeps once it has taken a place. */
 export const keepsUnity = (s: GameState, p: number) => own(s, p).keepsUnity ?? 0;
 /** What the rest turns into where it was spent: the place's own debt, or a Community's resentment. */

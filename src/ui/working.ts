@@ -18,7 +18,7 @@ import type { Tip } from "./glossary.ts";
  * functions, so it can't drift from what the game does.
  */
 const ME = 0;
-const COUNTING: Record<Count["of"], string> = { sites: "Your other sites", communities: "Your other Communities", kinds: "Kinds of land you hold", gifts: "Gifts it remembers", sacked: "Cities you have sacked", downstream: "Canal sites downstream", rivalArmies: "Rival armies", chronicle: "Lines in its chronicle" };
+const COUNTING: Record<Count["of"], string> = { cities: "Your other Cities", sites: "Your other sites", communities: "Your other Communities", kinds: "Kinds of land you hold", gifts: "Gifts it remembers", sacked: "Cities you have sacked", downstream: "Canal sites downstream", rivalArmies: "Rival armies", chronicle: "Lines in its chronicle" };
 const line = (a: string, b: string, sum = false) => `<div class="row${sum ? " sum" : ""}"><span>${a}</span><b>${b}</b></div>`;
 const total = (a: string, b: string) => line(a, b, true);
 const p = (t: string) => `<p>${t}</p>`;
@@ -39,6 +39,7 @@ export const taken = (x: Site): Site => ({ ...x, owner: ME, bar: x.tier === "cit
 export const troubleKey = (s: GameState, x: Site) => `calc:trouble:${x.trouble}:${x.tier}:${x.unpaid ? 1 : 0}:${biters(causes("trouble", x, habitsOf(s, x.owner)))}`;
 const biting = (tier: string, ids: string): { label: string; times: number }[] => ids.split("+").flatMap((id) => { const [label, by] = id.split("~"); if (by) return [{ label, times: Number(by) }]; const d = { ...C.customs.list, ...C.land.traits } as Record<string, { effects: readonly Effect[] }>; return ((d[id]?.effects ?? []) as readonly Effect[]).filter((e) => e.on === "trouble" && e.in.includes(tier as Tier)).map((e) => ({ label: C.customs.list[id as "fallow"]?.name ?? traitName(id as TraitId), times: 1 + e.by })); });
 function outputTip(s: GameState, x: Site, title: string): Tip {
+  if (x.fief) return { title, body: line("Granted to an army", "all of it") + total("A turn", `0 ${goodOf(x)}`) + p("The army that holds this land lives off it, so nothing is left for you. March it home to another place, or advance this one, and the grant ends.") };
   const cut = R.pollutionCut(s, x.key), tr = F.troubleCut(x.trouble, x.unpaid, R.biteOf(s, x));
   const start = x.tier === "settlement"
     ? line("Any Settlement", n1(C.extraction.baseOutput)) + line(`Extraction at ${n0(x.bar)}`, num(times(F.extractionMultiplier(x.bar)), `calc:emult:${x.bar}`))
@@ -47,7 +48,7 @@ function outputTip(s: GameState, x: Site, title: string): Tip {
 }
 /** What a debt of `v` loses in a turn at a site like this, floods aside. */
 function drains(s: GameState, x: Site, v: number, seep: number): number {
-  const f = F.flush(v) * mod(x.tier === "city" ? "unityDrain" : "extractionDrain", x, habitsOf(s, x.owner));
+  const f = F.flush(v) * mod(x.tier === "city" ? "unityDrain" : "extractionDrain", x, habitsOf(s, x.owner)) * (x.tier === "community" ? R.clearing(s, { ...x, debt: v }) : 1);
   return Math.min(v, f - Math.min(seep, f * C.aquifer.maxSeepShareOfFlush));
 }
 const starving = (s: GameState, x: Site) => (x.owner === ME ? R.ledger(s, ME).hungry.includes(x.key) : false);
@@ -89,10 +90,10 @@ function pathTip(s: GameState, key: string, late: boolean, row: string, arg: str
   const title = PATHS[row], sum = (v: number[]) => v.reduce((t, y) => t + y, 0);
   const steps = `Assuming its neighbours stay as they are${x.type === "floodplain" ? " and every flood is an ordinary one" : ""}.`;
   switch (row) {
-    case "inherit": return { title, body: line(`${old} now`, n1(x.bar)) + (at ? line(`Change over ${turns(at)}`, signed(a.barAtAdvance - x.bar, n1)) : "") + total(`${old} on turn ${s.turn + at}`, n1(a.barAtAdvance)) + p("All of it is carried over as debt.") };
+    case "inherit": return { title, body: line(`${old} now`, n1(x.bar)) + (at ? line(`Change over ${turns(at)}`, signed(a.barAtAdvance - x.bar, n1)) : "") + total(`${old} on turn ${s.turn + at}`, n1(a.barAtAdvance)) + (R.spread(s, x).share ? line("Moved to your places nearby", num(`−${n1(a.barAtAdvance * R.spread(s, x).share)}`, `calc:spread:${key}`)) + total("Carried over as debt", n1(a.barAtAdvance * (1 - R.spread(s, x).share))) : p("All of it is carried over as debt.")) };
     case "clear": {
-      if (a.debtClear === null) return { title, body: line(`${old} inherited`, n1(a.barAtAdvance)) + p(`Something keeps feeding it, so it won't clear in the next ${a.bars.length} turns.`) };
-      return { title, body: spread(at, a.debtClear).map((t) => line(on(t), t >= a.debtClear! ? "gone" : n1(a.debts[t]))).join("") + p(`It drains ${num(n1(drains(s, { ...x, tier: x.tier === "settlement" ? "community" : "city" }, a.barAtAdvance, x.tier === "settlement" ? R.seepInto(s, key) : 0)), `calc:drain:${a.barAtAdvance}:${x.tier === "settlement" ? R.seepInto(s, key) : 0}:${x.tier === "settlement" ? "community" : "city"}:${key}`)} on the first turn and more each turn as it shrinks. ${steps}`) };
+      if (a.debtClear === null) return { title, body: line(`${old} inherited`, n1(a.barAtAdvance * (1 - R.spread(s, x).share))) + p(`Something keeps feeding it, so it won't clear in the next ${a.bars.length} turns.`) };
+      return { title, body: spread(at, a.debtClear).map((t) => line(on(t), t >= a.debtClear! ? "gone" : n1(a.debts[t]))).join("") + p(`It drains ${num(n1(drains(s, { ...x, tier: x.tier === "settlement" ? "community" : "city" }, a.barAtAdvance * (1 - R.spread(s, x).share), x.tier === "settlement" ? R.seepInto(s, key) : 0)), `calc:drain:${a.barAtAdvance * (1 - R.spread(s, x).share)}:${x.tier === "settlement" ? R.seepInto(s, key) : 0}:${x.tier === "settlement" ? "community" : "city"}:${key}`)} on the first turn and more each turn as it shrinks. ${steps}`) };
     }
     case "army": case "gate": {
       const goal = row === "army" ? C.unity.armyUnlock : C.advance.minimumBar, end = row === "army" ? a.firstArmy : a.nextGate;
@@ -121,6 +122,7 @@ function armyCalc(s: GameState, what: string, a: Army): Tip {
   const home = s.sites[a.home], at = s.sites[a.hex], wear = R.attrition(s, a);
   if (what === "strength") return { title: `Strength of the ${esc(a.name)}`, body: line("Any army", n1(C.army.baseStrength)) + line(`Health at ${pct(a.health)}`, times(a.health)) + line(`Unity at ${n0(a.unity)}%`, num(times(F.armyMultiplier(a.unity)), `calc:umult:${a.unity}`)) + because("army", home, []) + total("Strength", n1(R.strengthOf(s, a))) };
   const paid = what === "pay" ? R.ledger(s, a.owner).expenses.find((l) => l.label === a.name && l.hex === a.hex)?.amount : undefined;
+  if (what === "pay" && home.tier === "settlement") return { title: "What it eats", body: line("From you", "nothing") + total("Grain a turn", "0") + p(`${home.name} was granted to it, and the land feeds it. That is why ${home.name} pays you nothing.`) };
   if (what === "pay") return home.tier === "city" ? cityPay(s, home) : { title: "What it eats", body: line("Any Community's army", n1(C.army.grainUpkeep)) + because("armyUpkeep", home, []) + total("Grain a turn", n1(R.armyPay(s, a).amount)) + (paid !== undefined && paid < R.armyPay(s, a).amount - 0.05 ? line("All there is left this turn", n1(paid)) : "") + p("It eats the same wherever it is, after the Communities and before the Cities.") };
   if (what === "wear") return { title: "Lost on the road", body: line(`${distance(a.hex, a.home)} hexes from ${home.name}, ${share(C.army.attritionPerHex)} each`, share(distance(a.hex, a.home) * C.army.attritionPerHex)) + line(`Eased by Unity at ${n0(a.unity)}`, times(Math.max(0, 1 - a.unity / C.army.tirelessUnity))) + (Math.abs(R.stamina(s, a) - 1) > 0.004 ? line(R.kindOf(s, a) === "camel" ? "Camel riders, at home in the desert" : "Field levy, far from their fields", times(R.stamina(s, a))) : "") + becauseOf(s, "tiring", home) + total("Health lost a turn", share(wear)) + p(`At ${C.army.tirelessUnity} Unity they lose nothing. The more united they are, the longer they will put up with being away from home.`) };
   if (what === "health") {
@@ -132,8 +134,8 @@ function armyCalc(s: GameState, what: string, a: Army): Tip {
   }
   const city = at?.owner === a.owner && at.tier === "city";
   const camp = a.siege ? W.siegeUnity + W.siegeQuarrel * (R.besiegers(s, a.siege).length - 1) : 0;
-  const then = a.siege ? Math.max(0, a.unity - camp) : city ? R.cityLife(at, a.unity, habitsOf(s, a.owner)) : a.hex === a.home && home.tier === "community" && a.unity < home.bar ? Math.min(home.bar, a.unity + R.regained(home)) : a.unity;
-  return { title: "The army's Unity", body: line("Now", n1(a.unity)) + (then === a.unity ? "" : line(a.siege ? "Lost to waiting in camp" : city ? "Lost to city life" : `Recovered in ${home.name}`, signed(then - a.unity, n1))) + (city ? becauseOf(s, "garrisonDrain", at) : "") + total("Next turn", n1(then)) + p(home.tier === "community" ? `At home it regains up to ${n1(R.regained(home))} a turn, but never more than ${home.name} has itself, which is ${n0(home.bar)}%.` : `Its home is a City now, and Cities have no Unity to give.`) };
+  const then = a.siege ? Math.max(0, a.unity - camp) : city ? R.cityLife(at, a.unity, habitsOf(s, a.owner)) : a.hex === a.home && a.unity < R.unityCap(a, home) ? Math.min(R.unityCap(a, home), a.unity + R.regained(home)) : a.unity;
+  return { title: "The army's Unity", body: line("Now", n1(a.unity)) + (then === a.unity ? "" : line(a.siege ? "Lost to waiting in camp" : city ? "Lost to city life" : `Recovered in ${home.name}`, signed(then - a.unity, n1))) + (city ? becauseOf(s, "garrisonDrain", at) : "") + total("Next turn", n1(then)) + p(a.granted !== undefined ? `At home it regains up to ${n1(R.regained(home))} a turn, but never more than the ${n0(a.granted)}% it had when ${home.name} was granted to it. Its people are an army now, not a village.` : home.tier === "community" ? `At home it regains up to ${n1(R.regained(home))} a turn, but never more than ${home.name} has itself, which is ${n0(home.bar)}%.` : `Its home is a City now, and Cities have no Unity to give.`) };
 }
 const cityPay = (s: GameState, x: Site): Tip => ({ title: "Pay for a City's army", body: line("Any City", n1(C.army.cityPayBase)) + line(`Luxury of ${n1(x.bar)}, at ${C.army.cityPayPerLuxury} each`, signed(C.army.cityPayPerLuxury * x.bar, n1)) + becauseOf(s, "cityPay", x) + because("armyUpkeep", x, []) + total("Gold a turn", n1(R.cityPay(s, x))) + p("City people expect to be paid, and paid better as the City grows richer.") });
 
@@ -206,8 +208,8 @@ export function working(s: GameState, what: string, args: string[]): Tip | null 
     case "dmult": return { title: "What the debt holds back", body: line(`Inherited ${b}`, n1(v)) + line("Growth lost for each point", share(1 / C.debt.suppressDivisor)) + total(`${b === "Extraction" ? "Unity" : "Luxury"} slowed by`, pct(1 - F.growthMultiplier(v))) + p(b === "Extraction" ? "It is hard to build a life around spoiled land." : "Parochial loyalty keeps strangers out, and a City lives on newcomers.") };
     case "drain": {
       const at = s.sites[args[3]], who = at && { ...at, tier: c as Tier }, on = c === "city" ? "unityDrain" : "extractionDrain", habits = at ? habitsOf(s, at.owner) : [];
-      const f = F.flush(v) * (who ? causes(on, who, habits).reduce((t, q) => t * q.times, 1) : 1), seep = Math.min(Number(b) || 0, f * C.aquifer.maxSeepShareOfFlush);
-      return { title: "How fast the debt drains", body: line("With almost none left", n1(C.debt.flushBase)) + line(`Slowed by ${n1(v)} still there, ÷ ${C.debt.flushDivisor}`, times(1 - v / C.debt.flushDivisor)) + (who ? because(on, who, habits) : "") + (seep > 0.05 ? line("Seeping back from the aquifer", `−${n1(seep)}`) : "") + total("Drains this turn", n1(Math.min(v, f - seep))) + p("The more there is, the slower it goes. It speeds up as it clears.") };
+      const f = F.flush(v) * (who ? causes(on, who, habits).reduce((t, q) => t * q.times, 1) : 1) * (who ? R.clearing(s, { ...who, debt: v }) : 1), seep = Math.min(Number(b) || 0, f * C.aquifer.maxSeepShareOfFlush);
+      return { title: "How fast the debt drains", body: line("With almost none left", n1(C.debt.flushBase)) + line(`Slowed by ${n1(v)} still there, ÷ ${C.debt.flushDivisor}`, times(1 - v / C.debt.flushDivisor)) + (who ? because(on, who, habits) + R.clearers(s, { ...who, debt: v }).map((q) => line(q.label, times(1 + q.by))).join("") : "") + (seep > 0.05 ? line("Seeping back from the aquifer", `−${n1(seep)}`) : "") + total("Drains this turn", n1(Math.min(v, f - seep))) + p("The more there is, the slower it goes. It speeds up as it clears.") };
     }
     case "billat": return billTip(v, "The gold bill");
     case "trouble": {
@@ -218,7 +220,19 @@ export function working(s: GameState, what: string, args: string[]): Tip | null 
       const n = R.turnsToFlood(s.turn), f = C.flood;
       const seen = R.sitesOf(s, ME).some((y) => has("foresight", y)) ? R.floodLevel(s, s.turn + n) : null; return { title: "The next flood", body: line(`Every ${f.period} turns, next at the end of`, `turn ${s.turn + n}`) + (n ? line("From now", turns(n)) : "") + (seen === null ? f.strengths.map((q, i) => line(["Low", "Ordinary", "High"][i] ?? "", `−${q}, ${pct(f.chances[i])} chance`)).join("") : line("Your oracle has seen it", `−${f.strengths[seen]}`)) + p("The same flood reaches every floodplain.") };
     }
-    case "found": { const k = R.sitesOf(s, ME).length, road = s.map.hexes[arg] ? R.track(s, ME, arg) : undefined; const poor = !!s.map.hexes[arg]?.spot?.poor; return { title: "Price of a new Settlement", body: line("To start with", n0(C.founding.baseCost)) + line(`${k} sites you own, ${C.founding.costPerOwnedSite} each`, `+${n0(C.founding.costPerOwnedSite * k)}`) + (poor ? line("Hard ground", times(C.hardGround.costMult)) : "") + (road ? line(`Supplies from ${road.from.name}`, times(1 + road.by)) : "") + total("Materials", n0(R.foundingCost(s, ME, s.map.hexes[arg]?.spot ? arg : undefined))) }; }
+    case "found": { const k = R.sitesOf(s, ME).length, road = s.map.hexes[arg] ? R.track(s, ME, arg) : undefined; const poor = !!s.map.hexes[arg]?.spot?.poor, whole = b === "community" ? R.plants(s, ME) : 0; return { title: whole ? "Price of a new Community" : "Price of a new Settlement", body: line("To start with", n0(C.founding.baseCost)) + line(`${k} sites you own, ${C.founding.costPerOwnedSite} each`, `+${n0(C.founding.costPerOwnedSite * k)}`) + (poor ? line("Hard ground", times(C.hardGround.costMult)) : "") + (road ? line(`Supplies from ${road.from.name}`, times(1 + road.by)) : "") + (whole ? line("A Community from the first day", times(whole)) : "") + total("Materials", n0(R.priceOf(s, ME, { site: s.map.hexes[arg]?.spot ? arg : undefined, ...(whole ? { as: "community" as const } : {}) }))) }; }
+    case "spread": {
+      if (!x) return null;
+      const r = R.spread(s, x), gone = x.bar * r.share, each = gone / r.to.length;
+      if (!r.share) return null;
+      return { title: "Where the debt goes", body: line(`${BAR[x.tier]} today`, n1(x.bar)) + line("Written into other books", share(r.share)) + line("Debt moved", n1(gone)) + line(`Split between ${r.to.length} ${r.to.length > 1 ? "places" : "place"}`, `+${n1(each)} each`) + r.to.map((y) => line(y.name, `${n0(y.bar)} to ${n0(Math.min(100, y.bar + each))}`)).join("") + p(`It goes to your other ${TIER[x.tier] === "Settlement" ? "Settlements" : "Communities"} within ${C.peoples.farhavid.spreads.within} hexes that are below 100. With none nearby, this place keeps it all.`) };
+    }
+    case "obelisk": {
+      const o = x && R.obelisk(s, x), O = C.peoples.nebhari.obelisk, n = x?.obelisks ?? 0;
+      if (!x || !o) return null;
+      return b === "bar" ? { title: "Extraction an obelisk uses", body: line("Any obelisk", n1(O.bar)) + because("hauling", x, []) + total("Extraction", `−${n1(o.bar)}`) + line("Here it would fall to", n1(Math.max(0, x.bar - o.bar))) + p("Everyone who could be working the land is pulling stone.") }
+        : { title: "Culture from an obelisk", body: line("The first in a place", n1(O.culture)) + (n ? line(`${n} here already, ${O.less} less for each`, `−${n1(O.less * n)}`) : "") + total("Culture, at once", n1(Math.max(0, o.culture))) + p("One obelisk is a wonder. The third is scenery.") };
+    }
     case "ruin": return { title: "Repairing a sacked City", body: line("Turns of repairs", String(K.repairTurns)) + line("Materials each", `× ${K.repairCost}`) + (s.sites[b] ? because("repairCost", s.sites[b], []) : "") + total("Materials in all", n0(K.repairTurns * (s.sites[b] ? R.repairCost(s.sites[b]) : K.repairCost))) + (v ? line("Still to go", turns(v)) : "") + p("A turn when its owner can't pay doesn't count. Afterwards its Luxury starts again from zero.") };
 
     // ----- a site -----
@@ -228,7 +242,7 @@ export function working(s: GameState, what: string, args: string[]): Tip | null 
     case "growth": {
       if (!x) return null;
       const seep = x.tier === "settlement" ? R.seepInto(s, x.key) : 0, tm = C.siteTypes[x.type].extractionGrowthMult, cap = x.tier === "city" ? Infinity : Math.max(0, F.ceiling(x) - x.bar), ups = R.lifts(s, x), g = F.growthOf(x, habitsOf(s, x.owner)) + seep + ups.reduce((t, u) => t + u.amount, 0), top = F.ceiling(x);
-      return { title: `${BAR[x.tier]} growth`, body: line(`Any ${TIER[x.tier]}`, n1(growthRow(x))) + (x.tier === "settlement" && tm !== 1 ? line(TYPE[x.type], times(tm)) : "") + becauseOf(s, `${BAR[x.tier].toLowerCase() as "unity"}Growth`, x) + (x.tier !== "settlement" && x.debt > 0 ? line(`Debt of ${n0(x.debt)}`, num(times(F.growthMultiplier(x.debt)), `calc:dmult:${x.debt}:${debtName(x)}`)) : "") + (x.tier === "community" && x.resent ? line(`Resentment of ${n0(x.resent)}`, num(times(F.growthMultiplier(x.resent)), `calc:resent:${x.resent}`)) : "") + (seep > 0.05 ? line("From the aquifer", num(signed(seep, n1), `calc:seep:${x.key}`)) : "") + ups.map((u) => line(u.label, signed(u.amount, n2))).join("") + (g > cap ? line(`Room left below ${n0(top)}`, n1(cap)) : "") + total("A turn", n1(Math.min(g, cap))) };
+      return { title: `${BAR[x.tier]} growth`, body: line(`Any ${TIER[x.tier]}`, n1(growthRow(x))) + (x.tier === "settlement" && tm !== 1 ? line(TYPE[x.type], times(tm)) : "") + (x.fief ? line("Granted to an army, which takes all it can", times(C.peoples.toghrani.grants.growth)) : "") + becauseOf(s, `${BAR[x.tier].toLowerCase() as "unity"}Growth`, x) + (x.tier !== "settlement" && x.debt > 0 ? line(`Debt of ${n0(x.debt)}`, num(times(F.growthMultiplier(x.debt)), `calc:dmult:${x.debt}:${debtName(x)}`)) : "") + (x.tier === "community" && x.resent ? line(`Resentment of ${n0(x.resent)}`, num(times(F.growthMultiplier(x.resent)), `calc:resent:${x.resent}`)) : "") + (seep > 0.05 ? line("From the aquifer", num(signed(seep, n1), `calc:seep:${x.key}`)) : "") + ups.map((u) => line(u.label, signed(u.amount, n2))).join("") + (g > cap ? line(`Room left below ${n0(top)}`, n1(cap)) : "") + total("A turn", n1(Math.min(g, cap))) };
     }
     case "culture": return x?.tier === "city" ? cultureTip(s, x, `Culture from ${x.name}`) : null;
     case "cultureafter": return x?.tier === "city" ? cultureTip(s, taken(x), `Culture from ${x.name} under you`, true) : null;
