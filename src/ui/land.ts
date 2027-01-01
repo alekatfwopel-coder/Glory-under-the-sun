@@ -18,10 +18,10 @@ export const TRAIT: Record<TraitId, { young: string; city: string; why: string }
   highrock: { young: `${pace("highrock", "extractionGrowth")}, and its walls are up to ${by("highrock", "defence")} stronger.`, city: `Walls up to ${by("highrock", "defence", true)} stronger, and ${pace("highrock", "luxuryGrowth")}.`, why: "Everything must be carried up, enemies included." },
   ruins: { young: `${pace("ruins", "unityGrowth")}.`, city: `A great monument gives up to ${by("ruins", "monumentCulture", true)} more Culture.`, why: "People who live among old stones feel they belong to something, and know how to build what lasts." },
   holyhill: { young: `${pace("holyhill", "unityGrowth")}. But that Unity will drain ${by("holyhill", "unityDrain", true)} slower in a City.`, city: `Each point of old Unity that drains away gives ${eff("holyhill", "pilgrims", true).by} Culture.`, why: "A shared place of worship binds its own first. Later it opens its doors to pilgrims." },
-  copper: { young: `Up to ${by("copper", "sideGold")} of its output again as gold.`, city: `Its army is up to ${by("copper", "cityArmy", true)} stronger.`, why: "Copper sells while it is ore, and arms a City once there are smiths." },
+  copper: { young: `On fresh ground a Settlement makes ${by("copper", "sideGold")} of its output again as gold. That fades evenly to nothing at 100% Extraction, and a Community gets none.`, city: `Its army is up to ${by("copper", "cityArmy", true)} stronger, and its bill up to ${by("copper", "bill", true)} lower.`, why: "The best ore lies near the surface. Once it is gone the smiths stay, and a City is glad of them." },
   salt: { young: `Up to ${by("salt", "sideGold")} of its output again as gold, but ${by("salt", "output")} fewer materials.`, city: `Up to ${by("salt", "culture", true)} more Culture, and ${pace("salt", "luxuryGrowth")}.`, why: "You can't build with salt, but everybody pays for it, and a City on a salt pan gets used to being paid." },
-  marble: { young: `Up to ${by("marble", "output")} more materials, but trouble at 100% costs double.`, city: `A great monument costs up to ${by("marble", "monumentCost", true)} less.`, why: "A marble face gives a great deal until it falls on someone." },
-  pitch: { young: `Up to ${by("pitch", "output")} more materials, but each point of its pollution cuts neighbours ${pct(C.pollution.cutPerPoint * 1.5)}, not ${pct(C.pollution.cutPerPoint)}.`, city: `Attackers lose up to ${by("pitch", "attackerLoss", true)} more health.`, why: "It burns, it stains, and it can be poured from a wall." },
+  marble: { young: `Nothing extra until ${eff("marble", "sideGold").from}% Extraction. Then a Settlement also makes gold, rising to ${by("marble", "sideGold")} of its output at 100%, where trouble costs double. In a Community, inherited Extraction drains ${by("marble", "extractionDrain")} faster.`, city: `A great monument costs up to ${by("marble", "monumentCost", true)} less.`, why: "The good stone lies deep, and a deep face can fall on someone. But it is clean stone, not poison, so the land heals quickly." },
+  pitch: { young: `${by("pitch", "output")} more materials from the start. But each point of its pollution cuts neighbours ${pct(C.pollution.cutPerPoint * (1 + eff("pitch", "foul").by))}, not ${pct(C.pollution.cutPerPoint)}, and in a Community inherited Extraction drains ${by("pitch", "extractionDrain")} slower.`, city: `Attackers lose up to ${by("pitch", "attackerLoss", true)} more health.`, why: "It wells up by itself, and it can be poured from a wall. But it soaks into everything, and stays there." },
   pigment: { young: `Up to ${by("pigment", "sideGold")} of its output again as gold, but it fouls its neighbours from ${n0(C.pollution.threshold * 0.75)} Extraction, not ${C.pollution.threshold}.`, city: `Up to ${by("pigment", "culture", true)} more Culture.`, why: "The dye runs into every stream, and later covers every wall." },
   turquoise: { young: `Up to ${by("turquoise", "sideGold")} of its output again as gold, but ${pace("turquoise", "extractionGrowth")}.`, city: `Up to ${by("turquoise", "culture", true)} more Culture, for a bill up to ${by("turquoise", "bill", true)} higher.`, why: "Nobody digs slowly once the first blue stone is found." },
   cedar: { young: `Up to ${by("cedar", "sideMaterials")} of its output again as materials, but ${pace("cedar", "extractionGrowth")}.`, city: `Buildings cost up to ${by("cedar", "buildCost", true)} less, and repairs ${by("cedar", "repairCost", true)} less.`, why: "Good timber is felled faster than it grows." },
@@ -32,6 +32,18 @@ export const TRAIT: Record<TraitId, { young: string; city: string; why: string }
   crossing: { young: `Up to ${eff("crossing", "crossing").by} gold a turn for each of your other sites within ${C.land.crossingRange} hexes, at most ${eff("crossing", "crossing").cap}.`, city: `The same, at most ${eff("crossing", "crossing", true).cap}.`, why: "Roads meet here, so it grows rich on its neighbours' trade." },
   incense: { young: `Up to ${by("incense", "output")} more gold. But each turn above ${C.land.incenseLimit} Extraction takes ${pct(C.land.incenseWear)} of that bonus away for good.`, city: `Inherited Unity drains ${by("incense", "unityDrain", true)} faster.`, why: "The trees bleed if they are cut too often. Their smoke draws travellers from everywhere." },
 };
+// The first copper, marble and pitch, to go with the old set kept in config.
+// copper: { young: `Up to ${by("copper", "sideGold")} of its output again as gold.`, city: `Its army is up to ${by("copper", "cityArmy", true)} stronger.`, why: "Copper sells while it is ore, and arms a City once there are smiths." },
+// marble: { young: `Up to ${by("marble", "output")} more materials, but trouble at 100% costs double.`, city: `A great monument costs up to ${by("marble", "monumentCost", true)} less.`, why: "A marble face gives a great deal until it falls on someone." },
+// pitch: { young: `Up to ${by("pitch", "output")} more materials, but each point of its pollution cuts neighbours ${pct(C.pollution.cutPerPoint * 1.5)}, not ${pct(C.pollution.cutPerPoint)}.`, city: `Attackers lose up to ${by("pitch", "attackerLoss", true)} more health.`, why: "It burns, it stains, and it can be poured from a wall." },
+/** How far along the land's gifts are, for those that change with the bar. */
+function progress(t: TraitId, x: Site): string {
+  const city = x.tier === "city", mine = (T[t].effects as readonly Effect[]).filter((e) => e.in.includes(x.tier)), bar = `${x.tier === "settlement" ? "Extraction" : "Unity"} at ${n0(x.bar)}%`;
+  const from = mine.find((e) => e.from !== undefined)?.from;
+  if (mine.some((e) => e.fades)) return `${pct(1 - ripeness(x))} of that gold is left, with ${bar}.`;
+  if (from !== undefined) return x.bar <= from ? `None of that gold yet, with ${bar}.` : `That gold is ${pct((x.bar - from) / (100 - from))} of the way to its most, with ${bar}.`;
+  return mine.some((e) => e.grows) ? `“Up to” effects are ${pct(ripeness(x))} grown, with ${city ? `Luxury at ${n1(x.bar)} of ${C.customs.fullAtLuxury}` : bar}.` : "";
+}
 const K = "#3a1a24";
 /** Small marks, drawn about 14 units across. */
 const GLYPH: Record<TraitId, string> = {
@@ -64,11 +76,10 @@ export function landCard(at: Spot | Site): string {
   const site = "tier" in at ? at : null, tier: Tier = site?.tier ?? "settlement", city = tier === "city";
   const list = at.traits ?? [];
   if (!list.length && !at.poor) return "";
-  const grown = site ? ripeness(site) : 0;
   const one = (t: TraitId) => {
-    const scales = (T[t].effects as readonly Effect[]).some((e) => e.grows && e.in.includes(tier));
+    const now = site ? progress(t, site) : "";
     const worn = t === "incense" && site?.worn ? ` <b class="bad">${pct(site.worn)} of the bonus is gone for good.</b>` : "";
-    return `<div class="trait">${icon(t)}<div><b>${traitName(t)}</b><p${city ? ' class="past"' : ""}><i>While young</i> ${TRAIT[t].young}${worn}</p><p${city ? "" : ' class="later"'}><i>As a City</i> ${TRAIT[t].city}</p>${site && scales ? `<small>“Up to” effects are ${pct(grown)} grown, with ${city ? `Luxury at ${n1(site.bar)} of ${C.customs.fullAtLuxury}` : `its bar at ${n0(site.bar)}%`}.</small>` : ""}</div></div>`;
+    return `<div class="trait">${icon(t)}<div><b>${traitName(t)}</b><p${city ? ' class="past"' : ""}><i>While young</i> ${TRAIT[t].young}${worn}</p><p${city ? "" : ' class="later"'}><i>As a City</i> ${TRAIT[t].city}</p>${now ? `<small>${now}</small>` : ""}</div></div>`;
   };
   return `<section class="land"><h2>The land</h2>${list.map(one).join("")}${at.poor ? `<p><b>Hard ground</b>. ${ROUGH}</p>` : ""}${!site && list.length ? `<p class="fine">“Up to” effects grow with the site's own bar: in full at 100%, or at Luxury ${C.customs.fullAtLuxury} in a City.</p>` : ""}</section>`;
 }

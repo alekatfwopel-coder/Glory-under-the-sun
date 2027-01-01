@@ -20,18 +20,24 @@ export interface Effect {
   by: number;
   /** Grows with the site's own bar: in full at 100, or at Luxury 50 in a City. */
   grows?: boolean;
+  /** In full on fresh ground, fading evenly to nothing at 100. */
+  fades?: boolean;
+  /** Nothing until this much on the bar, then grows evenly to full at 100. */
+  from?: number;
   /** The most it can come to, where it counts things. */
   cap?: number;
   /** Fades as the site's `worn` rises. */
   wears?: boolean;
 }
 /** One reason a figure is not what it would be elsewhere. `at` is how far it has grown, 0 to 1. */
-export interface Cause { id: CustomId | TraitId; by: number; at: number; times: number }
+export interface Cause { id: CustomId | TraitId; by: number; at: number; times: number; fades?: boolean; from?: number }
 export type Habits = readonly CustomId[];
 
 const NONE: Habits = [];
 export const habitsOf = (s: GameState, p: number): Habits => s.players[p]?.customs ?? NONE;
 export const ripeness = (x: Site) => Math.min(1, x.bar / (x.tier === "city" ? C.customs.fullAtLuxury : 100));
+/** How much of an effect is at work, 0 to 1. */
+const strength = (e: Effect, x: Site) => (e.grows ? ripeness(x) : e.fades ? 1 - ripeness(x) : e.from !== undefined ? Math.max(0, x.bar - e.from) / (100 - e.from) : 1);
 
 type Found = [CustomId | TraitId, Effect];
 /** Effects by the figure they touch, so the formulas, which ask constantly, can skip the rest. */
@@ -47,12 +53,12 @@ export function causes(on: EffectKey, x: Site, habits: Habits, at?: number): Cau
   if (!land && !custom) return NO_CAUSE;
   const out: Cause[] = [];
   if (land) for (const [id, e] of land) if (e.in.includes(x.tier) && x.traits!.includes(id as TraitId)) {
-    const g = (e.grows ? ripeness(x) : 1) * (e.wears ? 1 - (x.worn ?? 0) : 1);
-    out.push({ id, by: e.by, at: g, times: 1 + e.by * g });
+    const g = strength(e, x) * (e.wears ? 1 - (x.worn ?? 0) : 1);
+    out.push({ id, by: e.by, at: g, times: 1 + e.by * g, fades: e.fades, from: e.from });
   }
   if (custom) for (const [id, e] of custom) if (e.in.includes(x.tier) && habits.includes(id as CustomId)) {
-    const g = e.grows ? at ?? ripeness(x) : 1;
-    out.push({ id, by: e.by, at: g, times: 1 + e.by * g });
+    const g = e.grows && at !== undefined ? at : strength(e, x);
+    out.push({ id, by: e.by, at: g, times: 1 + e.by * g, fades: e.fades, from: e.from });
   }
   return out;
 }

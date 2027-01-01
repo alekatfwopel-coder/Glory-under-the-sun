@@ -79,20 +79,30 @@ Sixteen traits, a vein in every mine, and two hard-ground spots for each player.
 
 ### Does the best time to advance now differ between sites?
 
-Yes, for about half of them. One mine on its own, founded on turn 5 and worked to the end, with every
-Extraction and Unity from 20 to 100 tried. How much Culture is worth in gold moves every answer, so two values are shown.
+Yes, for nearly all of them. One mine on its own, founded on turn 5 and worked to the end, with every
+Extraction and Unity from 20 to 100 tried. How much Culture is worth in gold moves every answer, so three values are shown.
 
-| Mine | Best Extraction, 18 gold for each Culture | Best Extraction, 24 gold |
-|---|---|---|
-| Plain, copper, marble, pitch | 100 | 45 |
-| Salt | 100 | 40 |
-| Old ruins | 100 | 55 |
-| Turquoise | 100 | 20 |
-| Holy hill | 85 | 20 |
-| Pigment, high rock | 70 | 20 |
+| Mine | Best Extraction, 18 gold for each Culture | 21 gold | 24 gold |
+|---|---|---|---|
+| Plain | 100 | 85 | 45 |
+| Copper | 85 | 45 | 20 |
+| Marble | 100 | 100 | 55 |
+| Pitch | 85 | 70 | 40 |
+| Salt | 100 | 75 | 40 |
+| Old ruins | 100 | 85 | 55 |
+| Turquoise | 100 | 65 | 20 |
+| Holy hill | 85 | 20 | 20 |
+| Pigment | 70 | 20 | 20 |
+| High rock | 70 | 25 | 20 |
 
 Using the plain mine's timing everywhere would cost a pigment mine about 15 to 20% of its value and a
-high rock 10 to 20%. Copper, marble and pitch give goods or war strength and don't move the moment at all.
+high rock 10 to 20%.
+
+Copper, marble and pitch were changed on 1 January 2027, because at first they didn't move the moment at all.
+Copper now pays early, marble pays late and heals fast, and pitch pays at a flat rate but leaves a debt that
+takes about three times as long to clear (59 turns from 100 Extraction, against 18). The first versions are kept
+as comments in `src/config.ts` and `src/ui/land.ts`. Over 50 matches a pairing the balance stayed put: Raider beats Builder
+74%, Balanced beats Raider 54%, Builder beats Balanced 60% in a truce.
 This ignores rivals and everything else an empire is doing.
 
 ## Is the advance decision real?

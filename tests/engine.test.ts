@@ -15,7 +15,7 @@ const make = (x: Site, o: Partial<Site>) => Object.assign(x, o);
 
 /** Steps a Community until each milestone. */
 function anchors(inherited: number) {
-  let x = { ...first(start()), tier: "community", bar: 0, debt: inherited } as Site;
+  let x = { ...first(start()), tier: "community", bar: 0, debt: inherited, traits: [] } as Site;
   let clear = 0, army = 0;
   for (let t = 1; !clear || !army; t++) {
     x = F.stepBars(x, { seep: 0, flood: 0 });
@@ -168,7 +168,7 @@ describe("the advance decision", () => {
     const s = edit(start(), (s) => { const m = R.sitesOf(s, 0).find((x) => x.type === "mine")!; s.sites = { [m.key]: { ...m, bar: 60 }, ...Object.fromEntries(R.sitesOf(s, 1).map((x) => [x.key, x])) }; });
     const k = R.sitesOf(s, 0)[0].key, path = compare(s, k)!.wait;
     let g = s, clear = 0, army = 0;
-    for (let t = 0; t < 40; t++) {
+    for (let t = 0; t < 60; t++) {
       if (t === 5) g = act(g, 0, { type: "advance", site: k });
       g = resolveTurn(g);
       if (t >= 5 && !clear && g.sites[k].debt <= 0) clear = t + 1;
@@ -321,15 +321,23 @@ describe("the land", () => {
     expect(F.growthOf(on("mine", "community", 0, "ruins"))).toBe(2.5);
     expect(R.siteDefence(on("mine", "city", 50, "highrock"))).toBe(30);
     expect(R.siteDefence(on("mine", "city", 25, "highrock"))).toBe(22.5);
-    expect(F.siteOutput(on("mine", "settlement", 100, "marble"), 0, [])).toBeCloseTo(32.5);
-    expect(F.siteOutput(on("mine", "settlement", 0, "marble"), 0, [])).toBeCloseTo(10);
     expect(F.cityCulture(on("mine", "city", 50, "turquoise"), 0, [])).toBeCloseTo(6.5);
     expect(F.foulsFrom(on("mine", "settlement", 70, "pigment"))).toBe(60);
     expect(R.buildCost(on("mine", "city", 50, "marble"), "monument")).toBeCloseTo(120);
     expect(R.monumentCulture(on("mine", "city", 50, "ruins"))).toBeCloseTo(18);
-    expect(R.landYield(start(), on("mine", "settlement", 100, "copper"), 25)[0].amount).toBeCloseTo(5);
     const hill = { ...on("mine", "city", 0, "holyhill"), debt: 100 }, after = F.stepBars(hill, { seep: 0, flood: 0 });
     expect(after.debt).toBeCloseTo(96.8); expect(F.cityCulture(hill, 0, [])).toBeCloseTo(0.32);
+  });
+  it("copper pays early, marble late, and pitch at a flat rate", () => {
+    const gold = (t: "copper" | "marble", bar: number) => R.landYield(start(), on("mine", "settlement", bar, t), 10)[0].amount;
+    expect([0, 50, 100].map((b) => gold("copper", b))).toEqual([6, 3, 0]);
+    expect([0, 60, 80, 100].map((b) => gold("marble", b))).toEqual([0, 0, 2.5, 5]);
+    for (const t of ["copper", "marble"] as const) expect(R.landYield(start(), on("mine", "community", 50, t), 10)).toEqual([]);
+    expect(F.bill(on("mine", "city", 50, "copper"), [])).toBeCloseTo(F.bill(on("mine", "city", 50), []) * 0.85);
+    for (const b of [0, 100]) expect(F.siteOutput(on("mine", "settlement", b, "pitch"), 0, [])).toBeCloseTo(F.siteOutput(on("mine", "settlement", b), 0, []) * 1.4);
+    const drained = (...t: NonNullable<Site["traits"]>) => 80 - F.stepBars({ ...on("mine", "community", 0, ...t), debt: 80 }, { seep: 0, flood: 0 }).debt;
+    expect(drained("marble")).toBeCloseTo(drained() * 1.8);
+    expect(drained("pitch")).toBeCloseTo(drained() * 0.3);
   });
   it("incense loses its bonus for good above 60", () => {
     let x = on("oasis", "settlement", 62, "incense");

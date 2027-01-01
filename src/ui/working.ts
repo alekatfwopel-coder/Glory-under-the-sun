@@ -99,8 +99,9 @@ function pathTip(s: GameState, key: string, late: boolean, row: string, window: 
       return { title, body: (before.length ? line(`${turns(before.length)} as a ${TIER[x.tier]}`, n0(sum(before))) : "") + (after.length ? line(`${turns(after.length)} as a ${to}${to === "City" ? "" : `, ${n1(after[0])} each`}`, n0(sum(after))) : "") + total(`${GOOD[g]} by turn ${s.turn + out.length}`, n0(sum(out))) + p(`${to === "City" ? "A City makes no goods." : "A Community's output is flat."} ${steps}`) };
     }
     case "side": {
-      const v = a.sides.slice(0, C.forecast.outputWindow), end = v.length - 1;
-      return { title, body: spread(0, end).map((t) => line(on(t), n1(v[t]))).join("") + total(`All ${turns(v.length)} added up`, n0(sum(v))) + p(`It grows with the site's bar, and starts again from nothing when the site advances. ${steps}`) };
+      const v = a.sides.slice(0, C.forecast.outputWindow), end = v.length - 1, c = [...causes("sideGold", x, []), ...causes("sideMaterials", x, [])][0];
+      const how = c?.fades ? "It is highest on fresh ground, fades as Extraction rises, and ends when the site advances." : c?.from !== undefined ? `It starts at ${c.from}% Extraction, grows until 100%, and ends when the site advances.` : "It grows with the site's bar, and starts again from nothing when the site advances.";
+      return { title, body: spread(0, end).map((t) => line(on(t), n1(v[t]))).join("") + total(`All ${turns(v.length)} added up`, n0(sum(v))) + p(`${how} ${steps}`) };
     }
     case "trouble": return { title, body: line("Turns spent at 100%", String(a.bars.slice(0, Math.min(at, C.forecast.outputWindow)).filter((b) => b >= 100).length)) + total("Materials", n0(a.troubleCost)) + p(`Each turn there costs ${C.threshold.costPerTurn} more than the last.`) };
     default: {
@@ -212,7 +213,7 @@ export function working(s: GameState, what: string, args: string[]): Tip | null 
       if (!x) return null;
       const c = causes(b === "gold" ? "sideGold" : "sideMaterials", x, [])[0];
       if (!c) return null;
-      return { title: traitName(c.id as TraitId), body: line(`What ${x.name} makes`, num(n1(R.siteOutputNow(s, x)), `calc:output:${x.key}`)) + line("Share made again, at most", `× ${pct(c.by)}`) + line(`Grown with its bar, ${n0(x.bar)}%`, `× ${n2(c.at)}`) + total(GOOD[b as Good], n1(R.siteOutputNow(s, x) * c.by * c.at)) };
+      return { title: traitName(c.id as TraitId), body: line(`What ${x.name} makes`, num(n1(R.siteOutputNow(s, x)), `calc:output:${x.key}`)) + line("Share made again, at most", `× ${pct(c.by)}`) + line(c.fades ? `Left at ${n0(x.bar)}% Extraction` : c.from !== undefined ? `Grown from ${c.from}% to 100%, now ${n0(x.bar)}%` : `Grown with its bar, ${n0(x.bar)}%`, `× ${n2(c.at)}`) + total(GOOD[b as Good], n1(R.siteOutputNow(s, x) * c.by * c.at)) + (c.fades ? p("The best ore lies near the surface, so this fades evenly to nothing at 100% Extraction.") : c.from !== undefined ? p(`The good stone lies deep: nothing comes up until ${c.from}% Extraction.`) : "") };
     }
     case "crossing": {
       const c = x && causes("crossing", x, [])[0];
