@@ -46,48 +46,112 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
   for (const id of P.customs) tryAct({ type: "custom", id });
 
   // ---- War first, while the board is known ----
+  type Pick = "occupy" | "sack" | "raid";
   const value = (x: Site | undefined, a: Army): { worth: number; choice: "occupy" | "sack" } => {
-    if (!x) return { worth: 14, choice: "occupy" };
-    if (x.tier !== "city") return { worth: x.tier === "community" ? 22 : 16, choice: "occupy" };
+    if (!x) return { worth: 7, choice: "occupy" };
+    if (x.tier !== "city") return { worth: (x.tier === "community" ? 22 : 16) * P.keepBias, choice: "occupy" };
     const sack = R.sackBan(x, p) ? 0 : R.outcome(x, a.unity, "sack", p).culture * P.sackBias;
     const keep = R.outcome(x, a.unity, "occupy", p).culture + (canFund(x.bar * 0.85) ? 0.5 * left() * F.cityCulture({ ...x, wreck: 0 }, 0, habitsOf(s, p)) : 0);
     return keep > sack ? { worth: keep, choice: "occupy" } : { worth: sack, choice: "sack" };
   };
+  const raidWorth = (x: Site) => { const l = R.loot(s, x); return (4 + (l.good === "gold" ? l.amount / 3 : l.amount / 9)) * P.raidBias; };
   const threats = () => s.armies.filter((e) => e.owner !== p && R.sitesOf(s, p).some((x) => distance(x.key, e.hex) <= 3));
   const goTo = (a: Army, goal: HexKey) => {
     const step = stepTowards(s, a, goal);
     if (step) tryAct({ type: "move", army: a.id, to: step });
   };
 
+  // Offers from besiegers
+  for (const x of R.sitesOf(s, p)) if (x.terms) {
+    const by = R.besiegers(s, x.key), soon = Math.max(0, ...R.siegeForecast(s, by, x, 3)), later = Math.max(0, ...R.siegeForecast(s, by, x, 12));
+    tryAct({ type: "reply", site: x.key, yes: x.terms.kind === "yield" ? soon > 0.9 && x.tier !== "city" : later > 0.55 });
+  }
+
+  const ready = (a: Army) => a.spent !== "beaten" && a.unity >= P.marchUnity && a.health >= (a.hex === a.home ? 0.85 : 0.5);
+  /** The chance that a siege camp of these armies stands up to whoever is near enough to break it. */
+  const campHolds = (x: Site, by: Army[]) => {
+    const host = (l: number[]) => l.reduce((m, n) => m + n, 0) * (l.length > 1 ? C.war.hostOrder : 1);
+    const near = s.armies.filter((e) => e.owner === x.owner && e.spent !== "beaten" && e.hex !== x.key && distance(e.hex, x.key) <= 3).map((e) => R.strengthOf(s, e)).sort((m, n) => n - m).slice(0, 3);
+    return near.length ? 1 - R.winChance(host(near), host(by.map((a) => R.strengthOf(s, a))) * (1 + C.war.camp)) : 1;
+  };
+  /** The best place to march on, for every army that could come along. */
+  const campaign = (() => {
+    if (!(P.searchRange > 0) || opts.truce) return null;
+    const mine = R.armiesOf(s, p).filter((a) => ready(a) && !a.siege && !s.sites[a.hex]?.held && !(a.spent && a.hex !== a.home));
+    let best: { k: HexKey; score: number; ids: number[] } | null = null;
+    for (const x of Object.values(s.sites)) {
+      if (x.owner === p || x.wreck || R.atPeace(s, p, x.key)) continue;
+      const near = mine.filter((a) => distance(x.key, a.home) <= P.searchRange).sort((a, b) => distance(a.hex, x.key) - distance(b.hex, x.key));
+      for (const n of [1, 2, 3]) {
+        const by = near.slice(0, n);
+        if (by.length < n || (n > 1 && by.some((a) => a.spent))) break;
+        const str = by.reduce((m, a) => m + R.strengthOf(s, a), 0) * (n > 1 ? C.war.hostOrder : 1) * 0.94;
+        const storm = R.winChance(str, R.defenceAt(s, x.key));
+        const waited = x.tier === "settlement" ? 0 : Math.max(0, ...R.siegeForecast(s, by, x, 10)) * 0.9 * campHolds(x, by);
+        const raid = x.raided ? 0 : raidWorth(x) * R.winChance(str, R.defenceAt(s, x.key, true));
+        const score = Math.max(value(x, by[0]).worth * Math.max(storm, waited), raid) / (3 + distance(x.key, by[n - 1].hex)) / (1 + 0.35 * (n - 1));
+        if (!best || score > best.score) best = { k: x.key, score, ids: by.map((a) => a.id) };
+      }
+    }
+    return best && best.score > 0.8 ? best : null;
+  })();
+
   for (const { id } of R.armiesOf(s, p)) {
     const army = () => s.armies.find((x) => x.id === id);
-    let a = army()!;
+    let a = army();
+    if (!a || a.moves <= 0) continue;
     const near = threats();
-    const guarding = s.sites[a.hex]?.owner === p && near.some((e) => distance(e.hex, a.hex) <= 3 && R.strengthOf(s, e) > R.siteDefence(s, s.sites[a.hex]));
+    const here = s.sites[a.hex], held = here?.owner === p && !!here.held;
+    const guarding = held || (here?.owner === p && near.some((e) => distance(e.hex, a!.hex) <= 3 && R.strengthOf(s, e) > R.siteDefence(s, here)));
+    const sieging = a.siege ? s.sites[a.siege] : null;
 
     const options = [...R.targets(s, a).keys()]
-      .filter(() => !opts.truce)
-      .map((k) => ({ k, pre: R.previewBattle(s, a, k)!, ...value(s.sites[k], a) }))
-      .filter((o) => o.pre.chance >= P.attackChance && (P.searchRange > 0 || near.some((e) => e.hex === o.k)))
-      .map((o) => ({ ...o, score: o.worth * o.pre.chance - 14 * (1 - o.pre.healthAfter / a.health) - (guarding ? 10 : 0) }))
+      .filter((k) => !opts.truce && !(sieging && s.sites[k] && k !== a!.siege))
+      .flatMap((k) => {
+        const x = s.sites[k], v = value(x, a!), pinned = s.armies.find((e) => e.hex === k && e.siege && s.sites[e.siege].owner === p), saved = pinned && s.sites[pinned.siege!], relief = !saved ? 0 : saved.tier === "city" ? 25 + saved.bar / 2 : 25;
+        const list: { k: HexKey; choice: Pick; worth: number; alone: boolean; relief: number }[] = [];
+        for (const alone of [true, false]) {
+          list.push({ k, choice: v.choice, worth: v.worth + relief - (alone ? 0 : 3), alone, relief });
+          if (x && !x.raided && !x.wreck) list.push({ k, choice: "raid", worth: raidWorth(x) - (alone ? 0 : 3), alone, relief: 0 });
+        }
+        return list;
+      })
+      .filter((o) => !whyNot(s, p, { type: "attack", army: id, to: o.k, choice: o.choice, alone: o.alone }))
+      .map((o) => ({ ...o, pre: R.previewBattle(s, a!, o.k, { alone: o.alone, raid: o.choice === "raid" })! }))
+      .filter((o) => o.pre.chance >= P.attackChance * (o.relief ? C.ai.reliefNerve : 1) && (P.searchRange > 0 || near.some((e) => e.hex === o.k)))
+      .map((o) => ({ ...o, score: o.worth * o.pre.chance - 14 * (1 - o.pre.healthAfter / a!.health) - (guarding ? 10 : 0) }))
       .sort((x, y) => y.score - x.score);
-    if (options[0]?.score > 0) { tryAct({ type: "attack", army: id, to: options[0].k, choice: options[0].choice }); continue; }
+    const top = options[0];
+    const strike = () => tryAct({ type: "attack", army: id, to: top.k, choice: top.choice, alone: top.alone });
+
+    // Sit out a siege while time is on its side
+    const hope = (x: Site) => R.siegeForecast(s, [...new Set([...R.besiegers(s, x.key), a!])], x, Math.min(12, left() - 2));
+    if (sieging) {
+      const f = hope(sieging), better = Math.max(0, ...f);
+      if (top?.score > 0 && (top.choice !== "raid" || better < P.attackChance)) { strike(); continue; }
+      if (better >= P.attackChance) continue;
+      if (!sieging.terms && better > 0.4 && sieging.owner >= 0 && R.tributeOf(s, sieging) > 15 && a.unity > 10) { tryAct({ type: "terms", army: id, kind: "tribute" }); continue; }
+      if (sieging.terms) continue;
+      goTo(a, a.home); continue;
+    }
+    if (!guarding && !opts.truce && ready(a) && P.searchRange > 0) {
+      const aim = [...R.targets(s, a).keys()].filter((k) => !whyNot(s, p, { type: "besiege", army: id, to: k }))
+        .map((k) => { const f = hope(s.sites[k]), t = f.findIndex((c) => c >= P.attackChance); return { k, t, score: t < 0 ? 0 : value(s.sites[k], a!).worth * f[t] * campHolds(s.sites[k], [...new Set([...R.besiegers(s, k), a!, ...(campaign?.k === k ? s.armies.filter((b) => campaign.ids.includes(b.id) && distance(b.hex, k) <= 2) : [])])]) - 1.5 * t }; })
+        .filter((o) => o.t > 0).sort((x, y) => y.score - x.score)[0];
+      if (aim && aim.score > Math.max(4, top?.score ?? 0)) { tryAct({ type: "besiege", army: id, to: aim.k }); continue; }
+    }
+    if (top?.score > 0) { strike(); continue; }
     if (guarding) continue;
 
-    // Answer a threat to an undefended site
+    // Break a siege, or answer a threat to an undefended site
+    const ring = near.find((e) => e.siege && s.sites[e.siege].owner === p && distance(e.hex, a!.hex) <= 7);
+    if (ring && a.health > 0.5 && a.spent !== "beaten") { goTo(a, ring.hex); continue; }
     const exposed = near
       .flatMap((e) => R.sitesOf(s, p).filter((x) => distance(x.key, e.hex) <= 2 && !R.armyAt(s, x.key) && R.siteDefence(s, x) < R.strengthOf(s, e)))
-      .sort((x, y) => (y.tier === "city" ? 1 : 0) - (x.tier === "city" ? 1 : 0) || distance(x.key, a.hex) - distance(y.key, a.hex))[0];
+      .sort((x, y) => (y.tier === "city" ? 1 : 0) - (x.tier === "city" ? 1 : 0) || distance(x.key, a!.hex) - distance(y.key, a!.hex))[0];
     if (exposed && distance(exposed.key, a.hex) <= 4) { goTo(a, exposed.key); continue; }
 
-    if (P.searchRange > 0 && !opts.truce && a.unity >= P.marchUnity && a.health >= (a.hex === a.home ? 0.85 : 0.5)) {
-      const strength = R.strengthOf(s, a);
-      const goal = Object.values(s.sites)
-        .filter((x) => x.owner !== p && !x.wreck && distance(x.key, a.home) <= P.searchRange)
-        .map((x) => ({ x, score: (value(x, a).worth * R.winChance(strength * 0.92, R.defenceAt(s, x.key))) / (3 + distance(x.key, a.hex)) }))
-        .sort((m, n) => n.score - m.score)[0];
-      if (goal && goal.score > 0.8) { goTo(a, goal.x.key); continue; }
-    }
+    if (campaign?.ids.includes(id) && s.sites[campaign.k].owner !== p) { if (distance(a.hex, campaign.k) > 1) goTo(a, campaign.k); continue; }
     a = army()!;
     if (a.hex !== a.home) goTo(a, a.home);
   }

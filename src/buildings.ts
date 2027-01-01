@@ -81,15 +81,15 @@ export const BUILDINGS = {
 
   // ---------------- Trait buildings ----------------
   cliffstair: set("trait", "Cliff Stair", 24, [1, 1, 1], "Nine hundred steps, and everything must be carried.", [fx("extractionGrowth", 0.34), fx("defence", -0.33)], undefined, { trait: "highrock" }),
-  eaglesnest: com("trait", "Eagles’ Nest", 45, [1, 1, 1], "From up here an army is a line of ants with a flag.", [fx("defence", 0.3), fx("slowsFoes", 1)], undefined, { trait: "highrock", war: true }),
+  eaglesnest: com("trait", "Eagles’ Nest", 45, [1, 1, 1], "From up here an army is a line of ants with a flag.", [fx("defence", 0.3), fx("slowsFoes", 1)], undefined, { trait: "highrock" }),
   citadel: cty("trait", "The Citadel", 110, [3, 1, 2], "It has never been taken. It says so over the gate.", [fx("defence", 0.6), fx("stores", 0.5), fx("luxuryGrowth", -0.2)], { trait: "highrock" }),
   spoilheaps: set("trait", "Spoil Heaps", 10, [0, 2, 1], "Kings’ faces, face down, in the foundations of a shed.", [now("materials", 60), fx("loseTrait", 1)], undefined, { trait: "ruins" }),
   borrowedkings: com("trait", "Hall of Borrowed Kings", 45, [3, 2, 3], "We are descended from whoever built this. Obviously.", [fx("unityGrowth", 0.5)], undefined, { trait: "ruins" }),
   restoredpalace: cty("trait", "Restored Palace", 250, [3, 0, 3], "The old throne fits the new ruler, with a cushion.", [now("culture", 18)], { trait: "ruins", ...gold, turns: 8 }),
   forbidden: set("trait", "Forbidden Slopes", 24, [2, 0, 2], "The ore goes right on up the hill. Nobody mentions it.", [fx("extractionCap", 60), fx("output", 0.25)], undefined, { trait: "holyhill" }),
-  sanctuary: com("trait", "Sanctuary", 45, [2, 1, 2], "Inside the white line, no one may draw a blade.", [fx("awe", 25)], undefined, { trait: "holyhill", war: true }),
+  sanctuary: com("trait", "Sanctuary", 45, [2, 1, 2], "Inside the white line, no one may draw a blade.", [fx("awe", 25)], undefined, { trait: "holyhill" }),
   greattemple: cty("trait", "Great Temple", 100, [2, 2, 3], "Every village sends a lamp.", [give("culture", 0.4, { per: { of: "communities" }, cap: 2 })], { trait: "holyhill" }),
-  bronzefoundry: com("trait", "Bronze Foundry", 60, [0, 3, 2], "They melted the bells first.", [fx("army", 0.6), give("materials", -4)], undefined, { trait: "copper" }),
+  bronzefoundry: com("trait", "Bronze Foundry", 60, [0, 3, 2], "They melted the bells first.", [fx("army", 0.4), give("materials", -4)], undefined, { trait: "copper" }),
   saltcaravans: set("trait", "Salt Caravans", 34, [3, 2, 3], "White slabs, lashed like tombstones, two to a camel.", [give("gold", 2, { per: { of: "communities", within: 4 }, cap: 8 })], undefined, { trait: "salt" }),
   sculptors: cty("trait", "Sculptors’ Yard", 80, [3, 0, 2], "Forty half-finished generals stand about in the dust.", [fx("monumentCost", -0.2), fx("monumentAgain", 1)], { trait: "marble" }),
   pitchworks: com("trait", "Pitch Works", 45, [2, 1, 1], "The cauldrons are kept warm, just in case.", [fx("attackerLoss", 1)], undefined, { trait: "pitch" }),
@@ -104,9 +104,9 @@ export const BUILDINGS = {
   perfumers: cty("trait", "Perfumers’ Court", 80, [2, 2, 2], "The old families sell their secrets, a drop at a time.", [fx("pilgrims", 0.15)], { trait: "incense" }),
 
   // ---------------- Communities: war ----------------
-  raidershall: com("war", "Raiders’ Hall", 50, [0, 3, 3], "Every shield on the wall has a story and a dent.", [fx("army", 0.35)], gift("The Old Guard", "of the Old Guard", fx("garrisonDrain", -0.4, { in: Y }))),
+  raidershall: com("war", "Raiders’ Hall", 50, [0, 3, 3], "Every shield on the wall has a story and a dent.", [fx("army", 0.25)], gift("The Old Guard", "of the Old Guard", fx("garrisonDrain", -0.4, { in: Y }))),
   horselines: com("war", "Horse Lines", 45, [0, 2, 1], "Saddled at dawn, whether or not there is anywhere to go.", [fx("moves", 1)], gift("The Parade Ground", "of the Horse Lines", fx("raiseHealth", 0.6, { in: Y }))),
-  signalfires: com("war", "Signal Fires", 40, [2, 0, 1], "One fire means visitors. Two means run.", [fx("guards", 0.3)], gift("The Beacon Wall", "of the Beacons", fx("defence", 0.3, { in: Y }))),
+  signalfires: com("war", "Signal Fires", 40, [3, 0, 3], "One fire means visitors. Two means run.", [fx("guards", 0.4)], gift("The Beacon Wall", "of the Beacons", fx("defence", 0.3, { in: Y }))),
   homecoming: com("war", "Homecoming Gate", 40, [0, 2, 1], "Whoever passes under it is a neighbour again, not a soldier.", [fx("heal", 1), fx("homeUnity", 0.5)], gift("The Triumphal Way", "of the Triumph", fx("songs", 1, { in: Y }))),
   bloodoath: com("war", "Blood-Oath Stone", 42, [0, 3, 1], "It is rust-coloured, and it is not rust.", [fx("tiring", -0.5)], scar("The Feud Ledger", "of the Oath", fx("unityDrain", -0.25, { in: Y }))),
 

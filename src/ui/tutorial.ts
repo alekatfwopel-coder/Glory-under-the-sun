@@ -3,7 +3,7 @@ import { CONFIG as C } from "../config.ts";
 import * as F from "../engine/formulas.ts";
 import { compare } from "../engine/forecast.ts";
 import { newGame } from "../engine/game.ts";
-import { distance } from "../engine/hex.ts";
+import { distance, neighbours } from "../engine/hex.ts";
 import * as R from "../engine/rules.ts";
 import type { Action, GameState, HexKey, Site } from "../engine/types.ts";
 import { good } from "./art.ts";
@@ -70,6 +70,11 @@ function clear(g: GameState) {
 }
 const army = (g: GameState, home: HexKey, hex: HexKey, unity: number, name: string) =>
   g.armies.push({ id: g.nextArmyId++, name, owner: g.sites[home].owner, home, hex, health: 1, unity, moves: C.army.moves });
+
+/** A free hex beside the far City to camp on, and another beside that one. */
+const empty = (g: GameState, k: HexKey) => !!g.map.hexes[k] && g.map.hexes[k].terrain !== "mountain" && !g.sites[k] && !R.armyAt(g, k);
+const stand = (g: GameState) => ["2,-1", "2,0", "1,1", "0,1"].find((k) => empty(g, k))!;
+const beside = (g: GameState) => { const at = stand(g); return neighbours(at).find((k) => empty(g, k) && distance(k, AT.farOasis2) > 1)!; };
 
 // ---------- pointing at things ----------
 const hex = (k: HexKey) => `.hits [data-hex="${k}"]`;
@@ -202,7 +207,7 @@ export const LESSONS: Lesson[] = [
     id: "army", name: "March to war", about: "Moving, wearing down, reading the odds and taking a site",
     setup: () => change(base(), (g) => {
       clear(g); goods(g, 90, 60, 60); g.turn = 32;
-      put(g, AT.canal3, "Nimaralat", { tier: "community", bar: 85, buildings: ["raidershall"] });
+      put(g, AT.canal3, "Nimaralat", { tier: "community", bar: 85, buildings: ["raidershall", "bronzefoundry"] });
       put(g, AT.oasis, "Belohesh", { bar: 40 }); put(g, AT.farOasis, "Tamokesh", { owner: FOE, bar: 45 });
       army(g, AT.canal3, AT.canal3, 85, "Hawk Shields");
     }),
@@ -220,11 +225,11 @@ export const LESSONS: Lesson[] = [
         at: (c) => (c.army === null ? `.army[data-army="${myArmy(c)!.id}"]` : hex(AT.farOasis)), done: (c) => c.dialog, cue: "Select your army, then the rival oasis.",
       },
       {
-        title: "The odds", say: () => `<p>Strength against strength, and each side swings by up to ${pct(C.combat.luck)}. The loser is destroyed. The winner is hurt more the closer it was.</p><p>An empty site still has walls. A garrison adds its whole strength on top.</p><p>Occupying takes <b>all</b> your army's Unity. These are not professional soldiers. They came for this, they have won it, and now they want to go home.</p>`,
-        at: (c) => (c.dialog ? 'dialog [data-arg*="occupy"]' : c.army === null ? `.army[data-army="${myArmy(c)?.id}"]` : hex(AT.farOasis)), allow: (a) => a.type === "attack", done: (c) => c.g.sites[AT.farOasis].owner === ME, cue: "Attack and occupy.",
+        title: "The odds", say: () => `<p>Strength against strength, and each side swings by up to ${pct(C.combat.luck)}. The winner is hurt more the closer it was. The loser goes home, badly hurt.</p><p>An empty site still has walls. A garrison adds its whole strength on top.</p><p>A <b>raid</b> only takes goods. We want the place itself. Occupying takes <b>all</b> your army's Unity. These are not professional soldiers. They came for this, they have won it, and now they want to go home.</p>`,
+        at: (c) => (c.dialog ? 'dialog [data-arg*="occupy"]' : c.army === null ? `.army[data-army="${myArmy(c)?.id}"]` : hex(AT.farOasis)), allow: (a) => a.type === "attack" && a.choice === "occupy", done: (c) => c.g.sites[AT.farOasis].owner === ME, cue: "Attack and occupy.",
       },
-      { title: "Yours, for now", at: (c) => `.army[data-army="${myArmy(c)!.id}"]`, say: (c) => `<p>You hold ${name(c, AT.farOasis)}, bar and all. But your army set out at strength ${setOut()}. Hurt, and with its Unity at <b>${n0(myArmy(c)!.unity)}</b>, it is down to ${num(n0(R.strengthOf(c.g, myArmy(c)!)), `calc:strength:${myArmy(c)!.id}`)}.</p><p>They aren't beaten or ashamed. They won. But they are one Community's people on a raid, the raid is over, and what they want now is to go home. Until they do, a rival could hit back.</p>` },
-      { title: "Take them home", say: (c) => `<p>You can keep them here to guard the oasis, but they are waiting to leave, and nothing recovers while they wait.</p><p>March them back to <b>${c.g.sites[myArmy(c)!.home].name}</b> and they regain up to ${C.army.unityPerTurnAtHome} Unity a turn, and their health, ready to ride out again. Click its name to find it.</p><p>If its home is ever taken, the army moves to another free Community of yours, or scatters.</p><p>Settlements can't defend themselves for long. Before you leave one near a rival, ask which army would reach it.</p>` },
+      { title: "Yours, while you hold it", at: (c) => `.army[data-army="${myArmy(c)!.id}"]`, say: (c) => `<p>You hold ${name(c, AT.farOasis)}, bar and all. But your army set out at strength ${setOut()}. Hurt, and with its Unity at <b>${n0(myArmy(c)!.unity)}</b>, it is down to ${num(n0(R.strengthOf(c.g, myArmy(c)!)), `calc:strength:${myArmy(c)!.id}`)}.</p><p>They aren't beaten or ashamed. They won. But they are one Community's people on a raid, the raid is over, and what they want now is to go home.</p><p>They can't yet. New subjects obey whoever is standing there. Stay inside for <b>${turns(C.war.holdTurns)}</b>, or the place goes back to its old owner. The map shows the turns left beside it.</p>` },
+      { title: "Take them home", say: (c) => `<p>After that, you choose. They can stay and guard it, but they are waiting to leave, and nothing recovers while they wait.</p><p>March them back to <b>${c.g.sites[myArmy(c)!.home].name}</b> and they regain up to ${C.army.unityPerTurnAtHome} Unity a turn, and their health, ready to ride out again. Click its name to find it.</p><p>If its home is ever taken, the army moves to another free Community of yours, or scatters.</p><p>Settlements can't defend themselves for long. Before you leave one near a rival, ask which army would reach it.</p>` },
     ],
   },
   {
@@ -273,28 +278,71 @@ export const LESSONS: Lesson[] = [
     id: "conquest", name: "Occupy or sack", about: "What to do with somebody else's City",
     setup: () => change(base(), (g) => {
       clear(g); goods(g, 90, 60, 300); g.turn = 80; g.players[ME].culture = 120; g.players[FOE].culture = 160;
-      put(g, AT.canal3, "Nimaralat", { tier: "community", bar: 85, buildings: ["raidershall"] }); put(g, AT.oasis, "Belohesh", { bar: 60 }); put(g, AT.oasis2, "Zanudun", { bar: 50 });
+      put(g, AT.canal3, "Nimaralat", { tier: "community", bar: 85, buildings: ["raidershall", "bronzefoundry"] }); put(g, AT.oasis, "Belohesh", { bar: 60 }); put(g, AT.oasis2, "Zanudun", { bar: 50 });
       put(g, AT.farOasis2, "Dorukesh", { tier: "city", owner: FOE, bar: 52 });
-      const stand = ["2,-1", "2,0", "1,1", "0,1"].find((k) => g.map.hexes[k]?.terrain !== "mountain" && !g.sites[k])!;
-      army(g, AT.canal3, stand, 85, "Ember Riders");
+      army(g, AT.canal3, stand(g), 85, "Ember Riders");
     }),
     steps: [
       { title: "An unguarded City", say: (c) => `<p>Turn 80. You're ${n0(c.g.players[FOE].culture - c.g.players[ME].culture)} Culture behind. But the rival has left ${name(c, AT.farOasis2)}, Luxury ${n0(c.g.sites[AT.farOasis2].bar)}, without a garrison.</p>`, at: (c) => `.army[data-army="${myArmy(c)!.id}"]`, done: (c) => c.army !== null, cue: "Select your army beside it." },
-      { title: "Choose the target", say: () => "<p>A City gives you two ways to win.</p>", at: (c) => (c.army === null ? `.army[data-army="${myArmy(c)!.id}"]` : hex(AT.farOasis2)), done: (c) => c.dialog, cue: "Select the City." },
+      { title: "Choose the target", say: () => "<p>A City gives you two ways to win big, and a raid if you only want gold.</p>", at: (c) => (c.army === null ? `.army[data-army="${myArmy(c)!.id}"]` : hex(AT.farOasis2)), done: (c) => c.dialog, cue: "Select the City." },
       {
         title: "The fork", say: (c) => { const u = myArmy(c)?.unity ?? 0, x = c.was.sites[AT.farOasis2]; const a = myArmy(c)?.id, at = AT.farOasis2; return `<p><b>Occupy</b> keeps the City and its Culture every turn, but you inherit the bill, and your army's Unity is gone.</p><p><b>Sack</b> takes about ${a === undefined ? n0(R.outcome(x, u, "sack", ME).culture) : num(n0(R.outcome(x, u, "sack", ME).culture), `calc:take:${a}:${at}:sack`)} Culture now and leaves ruins. Your army loses only a little Unity and can march on to the next one.</p><p>Occupy pays off if you can afford it for long enough. Sack pays now. You decide.</p><p>Point at any number below to see how it was worked out, and why.</p>`; },
-        at: (c) => (c.dialog ? "dialog .forks" : c.army === null ? `.army[data-army="${myArmy(c)?.id}"]` : hex(AT.farOasis2)), allow: (a) => a.type === "attack",
+        at: (c) => (c.dialog ? "dialog .forks" : c.army === null ? `.army[data-army="${myArmy(c)?.id}"]` : hex(AT.farOasis2)), allow: (a) => a.type === "attack" && a.choice !== "raid",
         done: (c) => c.g.sites[AT.farOasis2].owner === ME || c.g.sites[AT.farOasis2].wreck > 0, cue: "Pick either one.",
       },
       {
         title: "What you chose", at: () => hex(AT.farOasis2), say: (c) => {
           const x = c.g.sites[AT.farOasis2], got = n0(c.g.players[ME].culture - 120), a = myArmy(c)!, last = c.g.stats.conquests.length - 1;
           return x.owner === ME
-            ? `<p>You occupied it: ${num(`${got} Culture`, `calc:won:${last}`)} at once and ${num(n1(R.cultureOf(c.g, x)), `calc:culture:${x.key}`)} a turn, for a bill of ${num(`${n0(F.luxuryBill(x.bar))} gold`, `calc:bill:${x.key}`)} that grows. Your army has done what it came for and wants to go home, so it is a poor guard.</p><p>Use <b>Back</b> to see what a sack would have done.</p>`
+            ? `<p>You occupied it: ${num(`${got} Culture`, `calc:won:${last}`)} at once and ${num(n1(R.cultureOf(c.g, x)), `calc:culture:${x.key}`)} a turn, for a bill of ${num(`${n0(F.luxuryBill(x.bar))} gold`, `calc:bill:${x.key}`)} that grows. Your army wants to go home, but must stay inside for ${turns(C.war.holdTurns)}, and it is a poor guard.</p><p>Use <b>Back</b> to see what a sack would have done.</p>`
             : `<p>You sacked it: ${num(`${got} Culture`, `calc:won:${last}`)} at once. The rival gets nothing from it until ${num(`${C.conquest.repairTurns} turns`, "calc:ruin")} of repairs are paid, and then its Luxury starts again from zero. Your army still has ${num(`${n0(a.unity)} Unity`, `calc:left:${last}`)}.</p><p>Use <b>Back</b> to see what occupying would have done.</p>`;
         },
       },
       { title: "Two rules to remember", say: () => "<p>You can't sack your own City, however tired you are of paying for it. Nor one that seceded from you.</p><p>And all this can be done to you. The richer your Cities, the more they're worth to a Raider. Keep an army in them, but know that city life drains its Unity while it stands there.</p>" },
+    ],
+  },
+  {
+    id: "siege", name: "Starve them out", about: "Strong walls, sieges, and saving a City of your own",
+    setup: () => change(base(), (g) => {
+      clear(g); goods(g, 120, 60, 200); g.turn = 84; g.players[FOE].goods = { grain: 300, materials: 200, gold: 900 };
+      put(g, AT.canal3, "Nimaralat", { tier: "community", bar: 96, buildings: ["raidershall"] }); put(g, AT.oasis, "Belohesh", { bar: 60 }); put(g, AT.oasis2, "Zanudun", { bar: 50 });
+      put(g, AT.farOasis2, "Dorukesh", { tier: "city", owner: FOE, bar: 74, buildings: ["citadel"] });
+      army(g, AT.canal3, stand(g), 96, "Ember Riders");
+    }),
+    steps: [
+      { title: "Walls that hold", say: (c) => `<p>Turn 84. ${name(c, AT.farOasis2)} has built a Citadel. Look at the odds before you throw your army at it.</p>`, at: (c) => (c.army === null ? `.army[data-army="${myArmy(c)!.id}"]` : hex(AT.farOasis2)), done: (c) => c.dialog, cue: "Select your army, then the City." },
+      {
+        title: "Hunger opens gates", say: () => `<p>Poor odds. But below them are bars: your chance to win <b>after each turn of siege</b>. Point at any of them for its working.</p><p>In a siege nothing gets out: no goods, and half the Culture. Its stores run down, and its defence with them.</p>`,
+        at: (c) => (c.dialog ? "dialog .siege" : c.army === null && !myArmy(c)!.siege ? `.army[data-army="${myArmy(c)!.id}"]` : hex(AT.farOasis2)), allow: (a) => a.type === "besiege", done: (c) => !!myArmy(c)!.siege, cue: "Lay siege to it.",
+      },
+      { title: "Two clocks", at: inSite(AT.farOasis2, "aside .decide"), say: () => `<p>Their stores are one clock. Your army's Unity is the other. It loses ${C.war.siegeUnity} a turn, because nobody likes sitting in a ditch, and at 0 it goes home.</p><p>The bars show where the two meet. Wait too long and your chance falls again. Armies with more Unity can wait longer.</p>` },
+      { title: "Let them go hungry", at: END, endTurn: true, say: () => "<p>You could also offer terms: gold to ride away, or the City whole if they open the gates. Today, just wait.</p>", done: (c) => c.g.turn > c.was.turn, cue: "End the turn." },
+      {
+        title: "The moment comes", enter: (g) => change(g, (s) => {
+          const x = s.sites[AT.farOasis2], a = s.armies.find((y) => y.siege === x.key)!;
+          for (let t = 0; t < 14 && R.siegeForecast(s, [a], x)[0] < 0.999; t++) { x.stores = Math.max(0, x.stores! - R.storesEaten(s, x, [a])); a.health -= R.attrition(s, a); a.unity -= C.war.siegeUnity; s.turn++; }
+        }),
+        say: (c) => `<p>Turn ${c.was.turn}. Nobody came to help, and the stores are down to <b>${pct(c.was.sites[AT.farOasis2].stores ?? 1)}</b>. Look at the odds again. Then take it, whichever way you like.</p>`,
+        at: (c) => (c.dialog ? "dialog .forks" : c.army === null ? `.army[data-army="${myArmy(c)?.id}"]` : hex(AT.farOasis2)), allow: (a) => a.type === "attack" && a.choice !== "raid",
+        done: (c) => c.g.sites[AT.farOasis2].owner === ME || c.g.sites[AT.farOasis2].wreck > 0, cue: "Select your army, then the City, and attack.",
+      },
+      {
+        title: "Now it's your turn to starve", enter: (g) => change(g, (s) => {
+          s.armies = []; s.players[ME].goods = { grain: 200, materials: 100, gold: 400 };
+          Object.assign(s.sites[AT.farOasis2], { owner: ME, tier: "city", bar: 55, wreck: 0, stores: 0.8, held: null, buildings: [], defunded: false });
+          army(s, AT.canal3, beside(s), 92, "Ember Riders");
+          const h = s.map.starts[FOE][0]; s.sites[h].tier = "community"; s.sites[h].bar = 60;
+          army(s, h, stand(s), 55, "Ash Wolves"); Object.assign(s.armies[1], { siege: AT.farOasis2, health: 0.7 });
+        }),
+        at: () => ".alert", say: (c) => `<p>Some time later ${name(c, AT.farOasis2)} is yours, and the ${c.was.armies[1].name} are outside it. The red band tells you how long its stores will last. Its panel lists which of your armies could break the siege.</p>`,
+      },
+      {
+        title: "Break the siege", say: () => { return `<p>Don't wait behind the walls. Attack the army itself. It fights ${pct(C.war.camp)} better from behind its ditch, but it is tired and far from home.</p><p>If you had nobody near, you could pay them to leave when they offer terms.</p>`; },
+        at: (c) => { const f = R.besiegers(c.g, AT.farOasis2)[0]; return c.dialog ? 'dialog [data-arg*="attack"]' : c.army === null ? `.army[data-army="${myArmy(c)?.id}"]` : f ? `.army[data-army="${f.id}"]` : null; },
+        allow: (a) => a.type === "attack", done: (c) => !R.besiegers(c.g, AT.farOasis2).length, cue: "Select your army, then theirs, and attack.",
+      },
+      { title: "Armies have characters", at: (c) => `.army[data-army="${myArmy(c)?.id}"]`, say: () => "<p>What an army is like depends on where its people live. Miners are <b>sappers</b>, and starve a place faster. Farmers come in crowds. Desert people hardly tire. An army's panel tells you what it is.</p><p>Armies standing beside a fight join it. Two together can take what neither could alone, but they quarrel, and must go home before they join forces again.</p>" },
+      { title: "Before you leave a City alone", say: () => "<p>Rivals do all of this too. They raid what is weak, besiege what is strong, and sometimes offer terms.</p><p>So keep one army where it can reach your Cities. It needn't stand inside them, where its Unity drains.</p>" },
     ],
   },
   {
@@ -321,7 +369,7 @@ export function coachCard(l: Lesson, i: number, c: Ctx, canBack: boolean, nudge:
 }
 export function lessonList(done: string[]): string {
   const first = LESSONS.find((l) => !done.includes(l.id))?.id;
-  return `<h1>Learn to play</h1><p>Seven short lessons on the real game. You do each thing yourself, and the arrow shows you where. Take them in order or jump to one. Your saved match isn't touched.</p>
+  return `<h1>Learn to play</h1><p>Eight short lessons on the real game. You do each thing yourself, and the arrow shows you where. Take them in order or jump to one. Your saved match isn't touched.</p>
     <ol class="lessons">${LESSONS.map((l, i) => `<li><button class="${l.id === first ? "go" : ""}" data-do="lesson" data-arg="${l.id}"><b>${i + 1}. ${l.name}</b><span>${l.about}</span>${done.includes(l.id) ? "<em>Done</em>" : ""}</button></li>`).join("")}</ol>
     <div class="btns"><button class="quiet" data-do="closeDialog">Close</button></div>`;
 }

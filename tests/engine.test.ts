@@ -95,7 +95,7 @@ describe("conquest", () => {
   const siege = (o: Partial<Site> = {}) => edit(start(), (s) => {
     const mine = first(s, 0), theirs = first(s, 1);
     make(mine, { tier: "community", bar: 80 });
-    make(theirs, { tier: "city", bar: 40, ...o });
+    make(theirs, { tier: "city", bar: 40, stores: 0.6, ...o });
     const at = neighbours(theirs.key).find((k) => s.map.hexes[k] && s.map.hexes[k].terrain !== "mountain" && !s.sites[k])!;
     s.armies.push({ id: 1, name: "Test", owner: 0, home: mine.key, hex: at, health: 1, unity: 80, moves: 2 });
     s.nextArmyId = 2;
@@ -319,8 +319,8 @@ describe("the land", () => {
     expect(F.growthOf(on("mine", "settlement", 0, "highrock"))).toBe(3);
     expect(F.growthOf(on("mine", "settlement", 0, "turquoise"))).toBe(5);
     expect(F.growthOf(on("mine", "community", 0, "ruins"))).toBe(2.5);
-    expect(R.siteDefence(start(), on("mine", "city", 50, "highrock"))).toBe(30);
-    expect(R.siteDefence(start(), on("mine", "city", 25, "highrock"))).toBe(22.5);
+    expect(R.siteDefence(start(), on("mine", "city", 50, "highrock"))).toBe(40);
+    expect(R.siteDefence(start(), on("mine", "city", 25, "highrock"))).toBe(30);
     expect(F.cityCulture(on("mine", "city", 50, "turquoise"), 0, [])).toBeCloseTo(6.5);
     expect(F.foulsFrom(on("mine", "settlement", 70, "pigment"))).toBe(60);
     expect(R.buildCost(on("mine", "city", 50, "marble"), "monument")).toBeCloseTo(120);

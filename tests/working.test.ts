@@ -1,11 +1,12 @@
 import { expect, it } from "vitest";
-import { newGame, resolveTurn } from "../src/engine/game.ts";
+import { act, newGame, resolveTurn } from "../src/engine/game.ts";
 import * as R from "../src/engine/rules.ts";
 import type { GameState } from "../src/engine/types.ts";
 import { aiTurn } from "../src/ai/ai.ts";
 import { lookUp } from "../src/ui/glossary.ts";
 import { customsPanel } from "../src/ui/customs.ts";
 import * as P from "../src/ui/panels.ts";
+import { LESSONS, AT } from "../src/ui/tutorial.ts";
 
 /**
  * Every figure on screen that offers its working must open, hold no broken values,
@@ -35,11 +36,25 @@ it.each([[4242, "raider"], [77, "builder"], [9, "balanced"]] as const)("map %i: 
       check(s, P.topBar(s, 0) + P.overview(s, 0, []) + P.ledgerPanel(s, 0) + customsPanel(s, 0));
       for (const [k, h] of Object.entries(s.map.hexes)) if (h.spot || R.armyAt(s, k)) check(s, P.hexPanel(s, 0, k, null, {}));
     }
-    for (const a of R.armiesOf(s, 0)) for (const to of R.targets(s, a).keys()) check(s, P.battleDialog(s, a, to));
+    for (const a of R.armiesOf(s, 0)) for (const to of R.targets(s, a).keys()) check(s, P.battleDialog(s, a, to) + P.battleDialog(s, a, to, true));
     for (const p of s.players) if (p.alive) s = aiTurn(s, p.id);
     s = resolveTurn(s);
   }
   for (const e of s.events) for (const [words, key] of e.marks ?? []) check(s, `<b data-tip="${key}">${words}</b>`);
+});
+it("every figure of a siege, a relief and an offer shows its working", () => {
+  const { setup, steps } = LESSONS.find((l) => l.id === "siege")!, k = AT.farOasis2, panel = (s: GameState) => check(s, P.hexPanel(s, 0, k, null, {}) + P.overview(s, 0, []) + P.topBar(s, 0));
+  let s = setup();
+  check(s, P.battleDialog(s, s.armies[0], k));
+  s = act(s, 0, { type: "besiege", army: s.armies[0].id, to: k });
+  for (let t = 0; t < 4; t++) { panel(s); check(s, (t ? P.battleDialog(s, s.armies[0], k) : "") + P.hexPanel(s, 0, s.armies[0].hex, s.armies[0], {})); s = resolveTurn(s); }
+  s = steps.find((x) => x.title.startsWith("Now it's"))!.enter!(s);
+  panel(s);
+  check(s, P.battleDialog(s, s.armies[0], s.armies[1].hex));
+  s = act(s, 1, { type: "terms", army: s.armies[1].id, kind: "tribute" });
+  panel(s);
+  expect(P.band(s, 0).join()).toContain("offered terms");
+  for (const w of ["force", "limp", "haul", "wait", "stores", "camp", "tribute", "relief"]) expect(seen.get(w), w).toBeGreaterThan(0);
 });
 it("covers the figures of the fork between occupying and sacking", () => {
   expect([...wrong.values()]).toEqual([]);

@@ -130,3 +130,10 @@ dialog .coach{position:static;width:auto;max-height:none;margin:-8px -8px 18px;b
 @media(max-width:900px){aside{scroll-margin-top:180px}}
 .opt .track{display:block;margin:6px 0}.opt button small{display:block;font-weight:400;font-size:12.5px}.opt .gift,.memory .gift,.opt .scar,.memory .scar{border-inline-start:3px solid var(--line);padding-inline-start:8px}.opt .gift,.memory .gift{border-color:#7cc36a}.opt .scar,.memory .scar{border-color:#ff7d6b}.memory li{margin:6px 0;font-size:15.5px}.offer{line-height:1.7}
 .chronicle{max-height:280px;overflow:auto}.chronicle li{padding-block:4px;font-size:15px}.slots{flex-wrap:wrap}.slots li{min-width:90px}.card .fork button{margin-top:auto}header h1 .nm{white-space:nowrap}
+
+/* war */
+.wait{display:flex;gap:3px;align-items:flex-end;margin:12px 0 8px}.wait i{flex:1;max-width:38px;font-style:normal;text-align:center;border-radius:4px;border-bottom:0!important;text-decoration:none!important}.wait s{display:block;background:#b98ab0;border-radius:3px 3px 0 0;text-decoration:none}.wait i::before{content:"";display:block}.wait .best s{background:var(--gold)}.wait i{display:flex;flex-direction:column;justify-content:flex-end;height:104px}.wait s{flex:none}.wait small{font-size:13px;color:var(--soft);height:18px;line-height:18px}.wait .best small{color:var(--gold);font-weight:700}.wait em{font-style:normal;font-size:13px;color:var(--soft);line-height:1.15;align-self:center;padding-inline-start:8px}
+.big .stores{background:#8fe0b5}.siege{margin-top:16px;padding:14px 16px;background:var(--deep);border-radius:4px}.siege h3{margin-top:0;font-size:20px}
+p .link{display:inline;width:auto;min-height:0;color:var(--gold);text-decoration:underline}
+.decide .btns>div{width:100%}.decide .btns>div small{display:block;color:var(--soft);margin-top:4px}
+dialog:has(.fork:nth-child(3)){width:min(960px,calc(100vw - 24px))}

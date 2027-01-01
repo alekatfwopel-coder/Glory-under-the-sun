@@ -47,7 +47,7 @@ function tally(rows: Record<string, Row>, s: GameState) {
     r.cities.push(c.length);
     r.cityTurns += st.cityTurns[p.id]; r.forced += st.forcedTurns[p.id]; r.unpaid += st.unpaidTurns[p.id];
     r.secessions += st.secessions.filter((x) => x.owner === p.id).length;
-    for (const q of st.conquests) if (q.owner === p.id) r[q.kind === "sack" ? "sacks" : q.kind === "occupy" ? "occupied" : "seized"]++;
+    for (const q of st.conquests) if (q.owner === p.id) { r.flow[q.kind] = (r.flow[q.kind] ?? 0) + 1; r[q.kind === "sack" ? "sacks" : q.kind === "occupy" ? "occupied" : "seized"] += q.kind === "raid" ? 0 : 1; }
     for (const [k, v] of Object.entries(st.flow![p.id])) r.flow[k] = (r.flow[k] ?? 0) + v;
     if (!p.alive) r.eliminated++;
   }
@@ -60,6 +60,8 @@ function report(title: string, rows: Record<string, Row>) {
     const g = (x: number) => f(x / r.games, 2);
     console.log(`| ${k} | ${pc(r.wins, r.games)} | ${f(mean(r.culture), 0)} | ${f(mean(r.conquest), 0)} | ${f(r.small.works / r.games, 0)} / ${f(r.small.kin / r.games, 0)} / ${f(r.small.songs / r.games, 0)} | ${f(r.built / r.games)} | ${f(mean(r.toCommunity), 0)}, ${f(mean(r.barCommunity), 0)}% | ${f(mean(r.toCity), 0)}, ${f(mean(r.barCity), 0)}% | ${f(mean(r.firstCity), 0)} | ${f(mean(r.cities))} | ${pc(r.forced, r.cityTurns)} | ${pc(r.unpaid, r.cityTurns)} | ${g(r.secessions)} | ${g(r.sacks)} | ${g(r.occupied)} | ${g(r.seized)} | ${pc(r.eliminated, r.games)} |`);
   }
+  console.log("\n| | Raids / game | Settlements and Communities taken | Cities taken | Cities sacked | Cities that opened their gates |\n|---|---|---|---|---|---|");
+  for (const [k, r] of Object.entries(rows)) console.log(`| ${k} | ${["raid", "seize", "occupy", "sack", "yield"].map((w) => f((r.flow[w] ?? 0) / r.games, 2)).join(" | ")} |`);
   console.log("\n| | Gold from oases | Gold from sales | Gold spent buying | Gold paid to Cities | Gold for each Culture made | Grain grown | Grain eaten | Grain spoiled | Hungry site-turns |\n|---|---|---|---|---|---|---|---|---|---|");
   for (const [k, r] of Object.entries(rows)) {
     const g = (x: string) => f(r.flow[x] / r.games, 0), made = r.culture.reduce((a, b) => a + b, 0) - r.conquest.reduce((a, b) => a + b, 0);

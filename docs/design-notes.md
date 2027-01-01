@@ -112,7 +112,7 @@ advances, but it leaves a gift or a scar whose strength is the bar at that momen
 scars reward leaving early, and the next tier's list is on show before you decide.
 
 Small ways to score were added with it: some buildings and gifts make a little Culture, a proud Community makes
-up to 0.25 a turn, and an army that comes home from a victory brings a song. Together they are 10 to 15% of a
+up to 0.15 a turn, and an army that comes home from a victory brings a song. Together they are 10 to 15% of a
 winning score in rivals' matches, under the fifth that was asked for.
 
 City bills went back from Luxury x (Luxury + 30) / 45 to / 40, the first design's number. They had been lowered

@@ -85,6 +85,13 @@ const ring = (x: Site) => {
     (x.debt > 0 ? `<path d="${arc(r - 5.2, x.debt / 100)}" fill="none" stroke="${x.tier === "community" ? BAR_COLOURS.settlement : BAR_COLOURS.community}" stroke-width="3.2" stroke-dasharray="2.5 1.8"/>` : "");
 };
 
+/** A besieged place's stores under its name, and how long a new conquest must be held. */
+const siegeMark = (s: GameState, x: Site) => {
+  const shut = R.besiegers(s, x.key).length > 0, st = x.stores ?? 1;
+  return (shut ? `<circle r="38.5" fill="none" stroke="#c4102e" stroke-width="3.4" stroke-dasharray="5 4"/>` : "") + (shut || st < 0.995 ? `<g transform="translate(-17 37.5)"><rect width="34" height="5" rx="2" fill="#2c0f2b"/><rect x="1" y="1" width="${(32 * st).toFixed(1)}" height="3" fill="${st > 0.5 ? "#8fe0b5" : st > 0.2 ? "#f7c62f" : "#ff6a55"}"/></g>` : "") +
+    (x.held ? `<g transform="translate(23 -25)"><circle r="9" fill="#fff3da" stroke="#2c0f2b" stroke-width="1.6"/><text y="4.5" style="fill:#2c0f2b" class="num">${x.held.left}</text></g>` : "");
+};
+
 export function drawPieces(s: GameState, v: View): string {
   const at = (k: HexKey) => `translate(${xy(k).map((n) => n.toFixed(1)).join(" ")})`;
   let land = "", stains = "", pieces = "", marks = "", hits = "";
@@ -101,7 +108,7 @@ export function drawPieces(s: GameState, v: View): string {
       const hot = R.extractionIn(x) > F.foulsFrom(x) && x.type !== "oasis";
       const troubled = x.trouble > 0, broke = x.owner === v.me ? x.lastPay === "forced" || x.lastPay === "unpaid" || x.defunded : false;
       pieces += `<g transform="${at(k)}">${ring(x)}${hot ? smoke : ""}<g transform="scale(${x.tier === "city" ? 1.12 : x.tier === "community" ? 1 : 0.94})">${siteArt(x, x.owner < 0 ? "#fff3da" : MAP_COLOURS[x.owner])}</g>` +
-        `${troubled ? unrest : broke ? unpaidMark : ""}<g transform="translate(0 28)"><rect x="-17" y="-8" width="34" height="16" rx="3" fill="#2c0f2b"/><text y="4.5" class="num">${barWord(x)}</text></g>${landMarks(x)}</g>`;
+        `${troubled ? unrest : broke ? unpaidMark : ""}<g transform="translate(0 28)"><rect x="-17" y="-8" width="34" height="16" rx="3" fill="#2c0f2b"/><text y="4.5" class="num">${barWord(x)}</text></g>${landMarks(x)}${siegeMark(s, x)}</g>`;
     } else if (h.spot && !R.hidden(s, v.me, k)) {
       const can = v.foundMode && !["Must", "An en"].some((w) => foundWhy(s, v.me, k).startsWith(w));
       pieces += `<g transform="${at(k)}"><circle r="27" fill="#fff3da" fill-opacity="${can ? 0.75 : 0.28}" stroke="${can ? "#2c0f2b" : "#8a4f2a"}" stroke-width="${can ? 2.4 : 1.2}" stroke-dasharray="4 4"/><g transform="scale(.8) translate(0 1)" opacity="${can ? 1 : 0.62}">${works[h.spot.type]}</g>${h.spot.poor ? `<path d="M-15 17L-7 9L-10 2L0 -2L-3 -11" fill="none" stroke="#6b3420" stroke-width="2.4"/>` : ""}${landMarks(h.spot)}</g>`;
@@ -115,7 +122,7 @@ export function drawPieces(s: GameState, v: View): string {
       pieces += `<g transform="${at(k)}"><g transform="${pos}" class="army${mine && a.moves ? " ready" : ""}" data-army="${a.id}" role="button" tabindex="${mine ? 0 : -1}" aria-label="${label}"><circle r="17" fill="transparent"/><path d="M-10 -12H10V2Q10 10 0 14Q-10 10 -10 2z" fill="${MAP_COLOURS[a.owner]}" stroke="${sel ? "#fff" : "#fff3da"}" stroke-width="${sel ? 3.4 : 1.8}"/><text y="4" class="str">${n0(R.strengthOf(s, a))}</text></g></g>`;
     }
     const seen = h.spot && !R.hidden(s, v.me, k);
-    const what = x ? `${x.name}, ${x.owner < 0 ? "free" : s.players[x.owner].name} ${TIER[x.tier]}, ${barWord(x)}${landWords(x) ? `, ${landWords(x)}` : ""}` : seen ? `Unclaimed ${TYPE[h.spot!.type]}${landWords(h.spot!) ? `, ${landWords(h.spot!)}` : ""}` : h.terrain;
+    const what = x ? `${x.name}, ${x.owner < 0 ? "free" : s.players[x.owner].name} ${TIER[x.tier]}, ${barWord(x)}${landWords(x) ? `, ${landWords(x)}` : ""}${R.besiegers(s, k).length ? `, besieged, stores at ${n0(100 * (x.stores ?? 1))}%` : ""}${x.held ? `, hold for ${x.held.left} more turns` : ""}` : seen ? `Unclaimed ${TYPE[h.spot!.type]}${landWords(h.spot!) ? `, ${landWords(h.spot!)}` : ""}` : h.terrain;
     const useful = x || seen || reach?.has(k) || strike?.has(k);
     hits += `<polygon points="${HEX}" transform="${at(k)}" data-hex="${k}"${useful ? ` role="button" tabindex="0" aria-label="${esc(what)}"` : ""}/>`;
   }

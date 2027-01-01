@@ -79,9 +79,9 @@ function render() {
   const again = focus?.dataset.do ? `[data-do="${focus.dataset.do}"][data-arg="${CSS.escape(focus.dataset.arg ?? "")}"]` : focus?.dataset.hex ? `[data-hex="${focus.dataset.hex}"]` : null;
   if (army !== null && !s.armies.some((a) => a.id === army && a.owner === ME)) army = null;
   $(".top")!.innerHTML = P.topBar(s, ME);
-  const w = s.over ? [] : P.warnings(s, ME), alert = $(".alert")!;
+  const w = s.over ? [] : P.band(s, ME), alert = $(".alert")!;
   alert.hidden = !w.length;
-  alert.innerHTML = w.map((t) => `<p>${esc(t)}</p>`).join("") + `<button data-do="ledger">Ledger</button>`;
+  alert.innerHTML = w.map((t) => `<p>${esc(t)}</p>`).join("") + (P.warnings(s, ME).length ? `<button data-do="ledger">Ledger</button>` : "");
   const foundMode = s.players[ME].goods.materials >= R.foundingCost(s, ME) && army === null;
   $(".live")!.innerHTML = drawPieces(s, { selected: sel, army, me: ME, foundMode });
   const side = $("aside")!, cmd = s.armies.find((a) => a.id === army) ?? null;
@@ -118,7 +118,7 @@ function enterStep(i: number) {
   const t = tut!;
   t.step = i; t.nudge = "";
   const s = t.lesson.steps[i];
-  if (s.enter) { game = s.enter(game!); sel = army = null; view = "map"; news = []; }
+  if (s.enter) { $(".toast")?.remove(); game = s.enter(game!); sel = army = null; view = "map"; news = []; }
   t.trail.push({ step: i, game: game!, sel, army, view });
 }
 /** Moves on past every step the player has already completed. */
@@ -172,10 +172,11 @@ function perform(a: Action) {
   if (tut) tut.nudge = "";
   const from = game.events.length;
   game = act(game, ME, a);
-  if (a.type === "attack") {
+  if (a.type === "attack" || a.type === "besiege" || a.type === "terms" || a.type === "reply") {
     news = game.events.slice(from).map(tell);
-    const alive = game.armies.find((x) => x.id === a.army);
-    army = null; sel = alive ? a.to : null; view = "map";
+    const alive = a.type !== "reply" && game.armies.some((x) => x.id === a.army);
+    army = null; view = "map";
+    if (a.type === "attack") sel = alive ? a.to : null; else if (a.type === "besiege") sel = a.to;
     toast(news.map((x) => x.text).join(" "));
   }
   if (a.type === "move") sel = a.to;
@@ -194,7 +195,7 @@ function endTurn() {
   game = s; army = null; view = "map";
   store(); draw();
   if (s.over) dialog(P.endDialog(s, ME, charts));
-  else { const hit = s.events.slice(from).filter((e) => e.players.includes(ME) && ["sack", "occupy", "secede", "battle", "hunger"].includes(e.kind)); if (hit.length) toast(hit.map((e) => tell(e).text).join(" ")); }
+  else { const hit = s.events.slice(from).filter((e) => e.players.includes(ME) && ["sack", "occupy", "secede", "battle", "hunger", "raid", "siege"].includes(e.kind)); if (hit.length) toast(hit.map((e) => tell(e).text).join(" ")); }
 }
 let toastTimer = 0;
 function toast(html: string) {
@@ -253,6 +254,7 @@ const verbs: Record<string, (arg: string) => void> = {
   endNow: () => { closeDialog(); endTurn(); },
   ledger: () => turnTo("ledger"),
   customs: () => turnTo("customs"),
+  alone: (on) => { const a = game?.armies.find((x) => x.id === army); if (game && a && sel) dialog(P.battleDialog(game, a, sel, on === "1")); },
   select: (k) => { sel = k; army = null; view = "map"; draw(); showHex(k); },
   close: () => { if (view !== "map") view = "map"; else sel = null; army = null; draw(); },
   army: (id) => { if (id) pickArmy(Number(id)); else { army = null; draw(); } },

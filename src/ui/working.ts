@@ -27,7 +27,7 @@ export const num = (text: string, key: string) => `<b data-tip="${key}">${text}<
 const n2 = (x: number) => x.toFixed(2);
 const times = (x: number) => `× ${n2(x)}`;
 const share = (x: number) => `${Math.round(x * 1000) / 10}%`;
-const K = C.conquest, SD = C.combat.siteDefence;
+const W = C.war, K = C.conquest, SD = C.combat.siteDefence;
 
 const goodOf = (x: Site) => C.siteTypes[x.type].good;
 /** Only what its people's customs do. */
@@ -51,12 +51,12 @@ function drains(s: GameState, x: Site, v: number, seep: number): number {
   return Math.min(v, f - Math.min(seep, f * C.aquifer.maxSeepShareOfFlush));
 }
 const starving = (s: GameState, x: Site) => (x.owner === ME ? R.ledger(s, ME).hungry.includes(x.key) : false);
-function cultureTip(s: GameState, x: Site, title: string): Tip {
-  const cut = R.pollutionCut(s, x.key), full = R.cultureOf(s, x);
-  if (x.wreck) return { title, body: p("It lies in ruins and makes nothing until the repairs are paid for.") };
-  if (x.strike) return { title, body: p(`The workshops have stopped for ${turns(x.strike)}, so it makes none.`) };
+function cultureTip(s: GameState, x: Site, title: string, freed = false): Tip {
+  const cut = R.pollutionCut(s, x.key), full = R.cultureOf(s, x), siege = freed ? 1 : R.siegeShare(s, x), sieged = siege < 1 ? line("Under siege", times(siege)) : "";
+  if (x.wreck) return { title, body: p("It lies in ruins and makes nothing until the repairs are paid for.") + total("This turn", "0") };
+  if (x.strike) return { title, body: p(`The workshops have stopped for ${turns(x.strike)}, so it makes none.`) + total("This turn", "0") };
   const used = F.usefulLuxury(x), go = F.loosened(x, habitsOf(s, x.owner));
-  return { title, body: line("Luxury", n1(x.bar)) + (used < x.bar ? line("Luxury that still makes Culture", n1(used)) : "") + line("Culture for each Luxury", times(C.luxury.culturePerLuxury)) + becauseOf(s, "culture", x) + (cut > 0.005 ? line("Pollution", num(times(1 - cut), `calc:dirt:${x.key}`)) : "") + causes("pilgrims", x, []).filter((c) => c.by * c.at * go > 0.05).map((c) => line(`${c.label}, ${n1(go)} old Unity let go`, signed(c.by * c.at * go, n2))).join("") + (starving(s, x) ? line("Going hungry", times(C.food.hungryCulture)) + total("This turn", n1(full * C.food.hungryCulture)) + line("If it were fed", n1(full)) : total("A turn, if it is paid and fed", n1(full))) };
+  return { title, body: line("Luxury", n1(x.bar)) + (used < x.bar ? line("Luxury that still makes Culture", n1(used)) : "") + line("Culture for each Luxury", times(C.luxury.culturePerLuxury)) + becauseOf(s, "culture", x) + (cut > 0.005 ? line("Pollution", num(times(1 - cut), `calc:dirt:${x.key}`)) : "") + causes("pilgrims", x, []).filter((c) => c.by * c.at * go > 0.05).map((c) => line(`${c.label}, ${n1(go)} old Unity let go`, signed(c.by * c.at * go, n2))).join("") + (starving(s, x) ? line("Going hungry", times(C.food.hungryCulture)) + sieged + total("This turn", n1(full * C.food.hungryCulture * siege)) + line("If it were fed", n1(full * siege)) : sieged + total("A turn, if it is paid and fed", n1(full * siege))) };
 }
 const billTip = (l: number, title: string, x?: Site, s?: GameState): Tip => ({
   title, body: line("Luxury", n1(l)) + line(`Luxury + ${C.luxury.costOffset}`, `× ${n1(l + C.luxury.costOffset)}`) + line("Divided by", `÷ ${C.luxury.costDivisor}`) + (s && x ? becauseOf(s, "bill", x) : "") + (x?.fine ? line("After the preacher was thrown out", times(1 + C.cards.fine)) : "") + total("Gold a turn", n1(s && x ? R.billOf(s, x) : F.luxuryBill(l)))
@@ -120,8 +120,9 @@ function pathTip(s: GameState, key: string, late: boolean, row: string, arg: str
 function armyCalc(s: GameState, what: string, a: Army): Tip {
   const home = s.sites[a.home], at = s.sites[a.hex], wear = R.attrition(s, a);
   if (what === "strength") return { title: `Strength of the ${esc(a.name)}`, body: line("Any army", n1(C.army.baseStrength)) + line(`Health at ${pct(a.health)}`, times(a.health)) + line(`Unity at ${n0(a.unity)}%`, num(times(F.armyMultiplier(a.unity)), `calc:umult:${a.unity}`)) + because("army", home, []) + total("Strength", n1(R.strengthOf(s, a))) };
-  if (what === "pay") return home.tier === "city" ? cityPay(home) : { title: "What it eats", body: line("Any Community's army", n1(C.army.grainUpkeep)) + because("armyUpkeep", home, []) + total("Grain a turn", n1(R.armyPay(s, a).amount)) + p("It eats the same wherever it is, after the Communities and before the Cities.") };
-  if (what === "wear") return { title: "Lost on the road", body: line(`${distance(a.hex, a.home)} hexes from ${home.name}, ${share(C.army.attritionPerHex)} each`, share(distance(a.hex, a.home) * C.army.attritionPerHex)) + line(`Eased by Unity at ${n0(a.unity)}`, times(Math.max(0, 1 - a.unity / C.army.tirelessUnity))) + becauseOf(s, "tiring", home) + total("Health lost a turn", share(wear)) + p(`At ${C.army.tirelessUnity} Unity they lose nothing. The more united they are, the longer they will put up with being away from home.`) };
+  const paid = what === "pay" ? R.ledger(s, a.owner).expenses.find((l) => l.label === a.name && l.hex === a.hex)?.amount : undefined;
+  if (what === "pay") return home.tier === "city" ? cityPay(home) : { title: "What it eats", body: line("Any Community's army", n1(C.army.grainUpkeep)) + because("armyUpkeep", home, []) + total("Grain a turn", n1(R.armyPay(s, a).amount)) + (paid !== undefined && paid < R.armyPay(s, a).amount - 0.05 ? line("All there is left this turn", n1(paid)) : "") + p("It eats the same wherever it is, after the Communities and before the Cities.") };
+  if (what === "wear") return { title: "Lost on the road", body: line(`${distance(a.hex, a.home)} hexes from ${home.name}, ${share(C.army.attritionPerHex)} each`, share(distance(a.hex, a.home) * C.army.attritionPerHex)) + line(`Eased by Unity at ${n0(a.unity)}`, times(Math.max(0, 1 - a.unity / C.army.tirelessUnity))) + (Math.abs(R.stamina(s, a) - 1) > 0.004 ? line(R.kindOf(s, a) === "camel" ? "Camel riders, at home in the desert" : "Field levy, far from their fields", times(R.stamina(s, a))) : "") + becauseOf(s, "tiring", home) + total("Health lost a turn", share(wear)) + p(`At ${C.army.tirelessUnity} Unity they lose nothing. The more united they are, the longer they will put up with being away from home.`) };
   if (what === "health") {
     const hungry = R.ledger(s, a.owner).unfedArmies.includes(a.id), feud = home.tier === "community" && home.trouble ? C.threshold.armyDamagePerTurn * home.trouble : 0;
     let h = a.health - feud - (hungry ? C.army.unfedDamage : 0) - wear;
@@ -130,8 +131,9 @@ function armyCalc(s: GameState, what: string, a: Army): Tip {
     return { title: "Health", body: line("Now", pct(a.health)) + (feud ? line("Feuds at home", `−${pct(feud)}`) : "") + (hungry ? line("Hunger", `−${pct(C.army.unfedDamage)}`) : "") + (wear > 0.0005 ? line("Far from home", num(`−${share(wear)}`, `calc:wear:${a.id}`)) : "") + (heal > 0.0005 ? line("Healing at home", `+${pct(heal)}`) : "") + total("Next turn", pct(Math.max(0, h))) + p("Strength falls in step with health.") };
   }
   const city = at?.owner === a.owner && at.tier === "city";
-  const then = city ? R.cityLife(at, a.unity) : a.hex === a.home && home.tier === "community" && a.unity < home.bar ? Math.min(home.bar, a.unity + R.regained(home)) : a.unity;
-  return { title: "The army's Unity", body: line("Now", n1(a.unity)) + (then === a.unity ? "" : line(city ? "Lost to city life" : `Recovered in ${home.name}`, signed(then - a.unity, n1))) + (city ? because("garrisonDrain", at, []) : "") + total("Next turn", n1(then)) + p(home.tier === "community" ? `At home it regains up to ${n1(R.regained(home))} a turn, but never more than ${home.name} has itself, which is ${n0(home.bar)}%.` : `Its home is a City now, and Cities have no Unity to give.`) };
+  const camp = a.siege ? W.siegeUnity + W.siegeQuarrel * (R.besiegers(s, a.siege).length - 1) : 0;
+  const then = a.siege ? Math.max(0, a.unity - camp) : city ? R.cityLife(at, a.unity) : a.hex === a.home && home.tier === "community" && a.unity < home.bar ? Math.min(home.bar, a.unity + R.regained(home)) : a.unity;
+  return { title: "The army's Unity", body: line("Now", n1(a.unity)) + (then === a.unity ? "" : line(a.siege ? "Lost to waiting in camp" : city ? "Lost to city life" : `Recovered in ${home.name}`, signed(then - a.unity, n1))) + (city ? because("garrisonDrain", at, []) : "") + total("Next turn", n1(then)) + p(home.tier === "community" ? `At home it regains up to ${n1(R.regained(home))} a turn, but never more than ${home.name} has itself, which is ${n0(home.bar)}%.` : `Its home is a City now, and Cities have no Unity to give.`) };
 }
 const cityPay = (x: Site): Tip => ({ title: "Pay for a City's army", body: line("Any City", n1(C.army.cityPayBase)) + line(`Luxury of ${n1(x.bar)}, at ${C.army.cityPayPerLuxury} each`, signed(C.army.cityPayPerLuxury * x.bar, n1)) + because("cityPay", x, []) + because("armyUpkeep", x, []) + total("Gold a turn", n1((C.army.cityPayBase + C.army.cityPayPerLuxury * x.bar) * mod("cityPay", x) * mod("armyUpkeep", x))) + p("City people expect to be paid, and paid better as the City grows richer.") });
 
@@ -139,20 +141,58 @@ const cityPay = (x: Site): Tip => ({ title: "Pay for a City's army", body: line(
 const soft = (s: GameState, x: Site | undefined, from: string) => { const q = s.sites[from]; return x && q.owner >= 0 && q.owner === x.owner ? R.easing(s, q) : 1; };
 const names = (s: GameState, from: string) => byCustom("foul", s, s.sites[from]).map((c) => c.label).join(" and ");
 
-function battleCalc(s: GameState, what: string, a: Army, to: string, choice: string): Tip | null {
-  const x = s.sites[to], atk = R.attackStrength(s, a, to), def = R.defenceAt(s, to), L = C.combat.luck;
+/** An army's strength in one fight, factor by factor. */
+function fightRows(s: GameState, a: Army, to: string, attacking: boolean): string {
+  const u = attacking ? R.unityAgainst(s, a, to) : a.unity, there = { ...a, unity: u };
+  return line(u < a.unity ? "Strength, once awed by the Sanctuary" : "Strength", u < a.unity ? n1(R.strengthOf(s, there)) : num(n1(R.strengthOf(s, there)), `calc:strength:${a.id}`)) + R.fightFactors(s, a, to, attacking).map((f) => line(f.label, times(f.times))).join("");
+}
+const host = (n: number) => (n > 1 ? line("Side by side they get in each other's way", times(W.hostOrder)) : "");
+function defenceRows(s: GameState, to: string, raid: boolean): string {
+  const x = s.sites[to] as Site | undefined, by = R.defenders(s, to), inside = R.armyAt(s, to), left = x ? R.walls(x) : 1;
+  return (x ? line("Walls", num(n1(R.siteDefence(s, x)), `calc:walls:${to}`)) + (raid ? line("Raiders only need a way in and out", times(W.raidDefence)) : "") : "")
+    + by.map((a) => line(`${x && a === inside ? "Garrison, the" : a === inside ? "The" : "Beside it, the"} ${esc(a.name)}`, num(n1(R.fightStrength(s, a, to, false)), `calc:fight:${a.id}:${to}:0`))).join("") + (x && !by.length ? line("Garrison", "none") : "") + host(by.length)
+    + (left < 0.995 ? line(`Stores at ${pct(x!.stores ?? 1)}`, num(times(left), `calc:hunger:${x!.stores}`)) : "") + (s.map.hexes[to].terrain === "hills" ? line("Holding the hills", times(1 + W.hill)) : "") + total("Together", n1(R.defenceAt(s, to, raid)));
+}
+
+function battleCalc(s: GameState, what: string, army: Army, to: string, choice: string, alone: boolean): Tip | null {
+  const x = s.sites[to] as Site | undefined, raid = choice === "raid", L = C.combat.luck, a = { ...army, hex: R.targets(s, army).get(to) ?? army.hex };
+  const side = R.attackOf(s, a, to, alone), atk = side.strength, def = R.defenceAt(s, to, raid), quarrel = W.hostQuarrel * (side.armies.length - 1);
+  if (what === "force") return side.armies.length === 1 ? { title: `The ${esc(a.name)} in this fight`, body: fightRows(s, a, to, true) + total("In this fight", n1(atk)) }
+    : { title: "Your host", body: side.armies.map((y) => line(`The ${esc(y.name)}`, num(n1(R.fightStrength(s, y, to, true)), `calc:fight:${y.id}:${to}:1`))).join("") + host(side.armies.length) + total("Together", n1(atk)) };
+  if (what === "quarrel") return { title: "Quarrels over the spoils", body: line(`${side.armies.length - 1} more beside the first`, `${W.hostQuarrel} each`) + total("Unity each army loses", n0(quarrel)) + p("Each is the people of a different place, and each thinks the prize is theirs.") };
   if (what === "chance") {
     const lo = atk * (1 - L), hi = def * (1 + L);
-    return { title: "Your chance to win", body: line(`You, ${n1(atk)} give or take ${pct(L)}`, `${n1(lo)} to ${n1(atk * (1 + L))}`) + line(`Them, ${n1(def)} give or take ${pct(L)}`, `${n1(def * (1 - L))} to ${n1(hi)}`) + total("You come out higher", pct(R.winChance(atk, def))) + p(lo > hi ? "Even your worst day beats their best." : atk * (1 + L) < def * (1 - L) ? "Even your best day can't match their worst." : "Each side's luck is drawn separately, and any result in its range is equally likely. This is how often yours is the higher.") };
+    return { title: raid ? "Your chance to raid it" : "Your chance to win", body: line(`You, ${num(n1(atk), `calc:force:${a.id}:${to}::${alone ? 1 : ""}`)} give or take ${pct(L)}`, `${n1(lo)} to ${n1(atk * (1 + L))}`) + line(`Them, ${num(n1(def), `calc:defence:${to}${raid ? ":raid" : ""}`)} give or take ${pct(L)}`, `${n1(def * (1 - L))} to ${n1(hi)}`) + total("You come out higher", pct(R.winChance(atk, def))) + p(lo > hi ? "Even your worst day beats their best." : atk * (1 + L) < def * (1 - L) ? "Even your best day can't match their worst." : "Each side's luck is drawn separately, and any result in its range is equally likely. This is how often yours is the higher.") };
   }
   if (what === "keep") {
     const r = Math.min(1, def / atk), loss = R.battleLoss(def, atk, x ? mod("attackerLoss", x, []) : 1);
     return { title: "What winning costs you", body: line(`Their strength against yours, ${n1(def)} ÷ ${n1(atk)}`, n2(r)) + line(`To the power ${C.combat.lossExponent}`, n2(Math.pow(r, C.combat.lossExponent))) + line("Health lost in an even fight", `× ${pct(C.combat.lossScale)}`) + (x ? because("attackerLoss", x, []) : "") + line("Health lost here", `−${pct(loss)}`) + total(`From ${pct(a.health)} now`, pct(a.health * (1 - loss))) + p("An easy win costs little. The closer the fight, the more of your men fall. Luck shifts it a little either way.") };
   }
+  if (what === "limp") {
+    const d = distance(a.hex, a.home), loss = Math.min(0.9, W.beatenLoss + W.beatenPerHex * d), left = a.health * (1 - loss);
+    return { title: "If you lose", body: line("Lost in the defeat", `−${pct(W.beatenLoss)}`) + line(`Stragglers on the way, ${d} hexes at ${pct(W.beatenPerHex)}`, `−${pct(W.beatenPerHex * d)}`) + total(`From ${pct(a.health)} now`, pct(left)) + p(left < W.scatterBelow ? `That is less than ${pct(W.scatterBelow)}, so nothing would be left of it.` : `They go straight home. An army left with less than ${pct(W.scatterBelow)} falls apart.`) };
+  }
   if (!x || (choice !== "occupy" && choice !== "sack")) return null;
-  const o = R.outcome(x, a.unity, choice, a.owner), lost = a.unity - o.armyUnity;
+  const awed = R.unityAgainst(s, a, to), left = Math.max(0, awed - quarrel), o = R.outcome(x, left, choice, a.owner), lost = left - o.armyUnity;
   if (what === "take") return { title: choice === "sack" ? "Culture for sacking it" : "Culture for occupying it", body: plunder(x.bar - o.luxuryAfter, lost, choice, x.secededFrom !== a.owner || K.formerOwnerPayout, undefined, x) };
-  return { title: "Unity it costs the army", body: line("The army's Unity now", n1(a.unity)) + line(choice === "sack" ? "Spent on a sack" : "Spent on taking and holding", pct(a.unity ? lost / a.unity : 0)) + line("Unity lost", `−${n1(lost)}`) + total("Unity left", n1(o.armyUnity)) + p(choice === "sack" ? "A sack is a quick raid. They ride off together with the spoils, so most of what binds them holds, and they can go on to another target." : "They have won what they came for. Now they want to go home, and only there do they recover their Unity.") };
+  return { title: "Unity it costs the army", body: line("The army's Unity now", n1(a.unity)) + (awed < a.unity ? line("Awe of the Sanctuary", `−${n1(a.unity - awed)}`) : "") + (quarrel ? line("Quarrels with the armies beside it", num(`−${n1(quarrel)}`, `calc:quarrel:${a.id}:${to}::`)) : "") + line(choice === "sack" ? "Spent on a sack" : "Spent on taking and holding", pct(left ? lost / left : 0)) + line("Unity lost", `−${n1(lost)}`) + total("Unity left", n1(o.armyUnity)) + p(choice === "sack" ? "A sack is quick. They ride off together with the spoils, so most of what binds them holds, and they can go on to another target." : "They have won what they came for. Now they want to go home, and only there do they recover their Unity.") };
+}
+
+/** Sieges: what they eat, what they cost and where they lead. */
+function siegeCalc(s: GameState, what: string, x: Site, b: string, c: string): Tip | null {
+  const by = R.besiegers(s, x.key);
+  if (what === "stores") {
+    const city = x.tier === "city", base = city ? W.storesCity : W.storesCommunity, per = city ? W.storesPerLuxury : W.storesPerUnity, in_ = R.armyAt(s, x.key), sap = by.filter((a) => R.kindOf(s, a) === "sappers").sort((y, z) => z.unity - y.unity)[0], more = extra("stores", x);
+    if (!by.length) return { title: `Stores in ${x.name}`, body: line("Now", pct(x.stores ?? 1)) + line("Refilled each turn", `+${pct(W.storesRefill)}`) + total("Next turn", pct(Math.min(1, (x.stores ?? 1) + W.storesRefill))) };
+    return { title: `Stores in ${x.name}`, body: line("Now", pct(x.stores ?? 1)) + line(`Eaten in any ${TIER[x.tier]}`, share(base)) + line(`${BAR[x.tier]} at ${n0(x.bar)}`, `${per < 0 ? "−" : "+"}${share(Math.abs(per) * x.bar)}`) + (in_ ? line(`Feeding the ${esc(in_.name)}`, `+${share(W.storesGarrison)}`) : "") + (sap ? line(`Sappers, the ${esc(sap.name)}`, times(1 + (W.kinds.sappers * sap.unity) / 100)) : "") + (more ? line(causes("stores", x, []).map((q) => q.label).join(" and "), `÷ ${n2(1 + more)}`) : "") + total("Gone each turn", pct(R.storesEaten(s, x, by))) + p(city ? "A rich City has many mouths. The grander it is, the sooner it starves." : "A close-knit people share what there is, so their stores last longer.") };
+  }
+  if (what === "camp") return { title: "Waiting in camp", body: line("Every turn in camp", n0(W.siegeUnity)) + (by.length > 1 ? line(`${by.length - 1} more armies to quarrel with`, `+${n0(W.siegeQuarrel * (by.length - 1))}`) : "") + total("Unity lost a turn", n0(W.siegeUnity + W.siegeQuarrel * Math.max(0, by.length - 1))) + p("They came to fight, not to sit in a ditch. Each turn more of them think of home.") };
+  if (what === "tribute") { const full = W.tributeBills * (x.tier === "city" ? R.billOf(s, x) : 10), has_ = s.players[x.owner]?.goods.gold ?? 0; return { title: "The price of peace", body: (x.tier === "city" ? line(`Its bill of ${n1(R.billOf(s, x))} gold`, `× ${W.tributeBills}`) : line("Any Community", n0(full))) + (full > has_ ? line("All the gold they have", n0(has_)) : "") + total("Gold", n0(R.tributeOf(s, x))) + p("The grander the City, the more they will ask.") }; }
+  if (what === "haul") { const l = R.loot(s, x), city = x.tier === "city", want = city ? x.bar * W.raidCityGold : R.siteOutputNow(s, x) * W.raidOutputTurns; return { title: "What raiders carry off", body: (city ? line(`Luxury of ${n1(x.bar)}`, `× ${W.raidCityGold}`) : line(`What it makes, ${n1(R.siteOutputNow(s, x))} a turn`, `× ${turns(W.raidOutputTurns)}`)) + (l.amount < want - 0.01 ? line(`All the ${l.good} its people have`, n0(l.amount)) : "") + total(GOOD[l.good], n0(l.amount)) + p(x.owner < 0 ? "Nobody else loses it." : "It comes out of their stores and goes into yours.") }; }
+  // After some turns of waiting
+  const t = Number(c), ids = b.split("+").map(Number), mine = s.armies.filter((a) => ids.includes(a.id)).map((a) => R.encamped(s, a, x.key)), y = mine.length ? R.siegeSteps(s, mine, x, Math.max(0, t))[t] : undefined;
+  if (!y) return null;
+  return { title: t ? `After ${turns(t)} of siege` : "Storming it today", body: line("Its stores", num(pct(y.stores), `calc:hunger:${y.stores}`)) + line("Their strength, weakened by hunger", n1(y.defence)) + line(mine.length > 1 ? "Your armies' Unity, the lowest" : "Your army's Unity", num(n0(y.unity), `calc:umult:${y.unity}`)) + line("Your strength", n1(y.attack)) + total("Your chance to win", pct(y.chance)) + p("If nobody comes to help either side. Hunger wears them down, and waiting wears you down.") };
 }
 
 export function working(s: GameState, what: string, args: string[]): Tip | null {
@@ -190,7 +230,7 @@ export function working(s: GameState, what: string, args: string[]): Tip | null 
       return { title: `${BAR[x.tier]} growth`, body: line(`Any ${TIER[x.tier]}`, n1(growthRow(x))) + (x.tier === "settlement" && tm !== 1 ? line(TYPE[x.type], times(tm)) : "") + becauseOf(s, `${BAR[x.tier].toLowerCase() as "unity"}Growth`, x) + (x.tier !== "settlement" && x.debt > 0 ? line(`Debt of ${n0(x.debt)}`, num(times(F.growthMultiplier(x.debt)), `calc:dmult:${x.debt}:${debtName(x)}`)) : "") + (seep > 0.05 ? line("From the aquifer", num(signed(seep, n1), `calc:seep:${x.key}`)) : "") + ups.map((u) => line(u.label, signed(u.amount, n2))).join("") + (g > cap ? line(`Room left below ${n0(top)}`, n1(cap)) : "") + total("A turn", n1(Math.min(g, cap))) };
     }
     case "culture": return x?.tier === "city" ? cultureTip(s, x, `Culture from ${x.name}`) : null;
-    case "cultureafter": return x?.tier === "city" ? cultureTip(s, taken(x), `Culture from ${x.name} under you`) : null;
+    case "cultureafter": return x?.tier === "city" ? cultureTip(s, taken(x), `Culture from ${x.name} under you`, true) : null;
     case "bill": return x?.tier === "city" ? billTip(x.bar, `The bill for ${x.name}`, x, s) : null;
     case "billafter": return x?.tier === "city" ? billTip(taken(x).bar, `The bill for ${x.name} under you`, taken(x), s) : null;
     case "defunded": return x?.tier === "city" ? { title: `${x.name}, defunded`, body: line("Full bill", num(n1(R.billOf(s, x)), `calc:bill:${x.key}`)) + line("Share you pay", `× ${pct(C.defund.payShare)}`) + becauseOf(s, "defundShare", x) + total("Gold", n1(R.billOf(s, x) * R.defundShare(s, x))) } : null;
@@ -200,8 +240,13 @@ export function working(s: GameState, what: string, args: string[]): Tip | null 
       const o = cityOutlook(s, x.key), n = Math.min(C.forecast.cityWindow, C.match.turns - s.turn + 1), add = (y: number[]) => y.slice(0, n).reduce((t, z) => t + z, 0);
       return { title: `${x.name}, turn by turn`, body: [...new Set([0, 1, 2, 3].map((i) => Math.round(((n - 1) * i) / 3)))].map((t) => line(`Turn ${s.turn + t}`, `${n1(o.cultures[t])} for ${n1(o.bills[t])} gold`)).join("") + total(`All ${turns(n)}`, `${n0(add(o.cultures))} for ${n0(add(o.bills))} gold`) + p("If its Luxury goes on growing as it does now and every bill is paid.") };
     }
-    case "defence": { if (!x) return null; const a = R.armyAt(s, x.key); return { title: `Defence of ${x.name}`, body: line("Walls", num(n1(R.siteDefence(s, x)), `calc:walls:${x.key}`)) + line(a ? `Garrison, the ${esc(a.name)}` : "Garrison", a ? num(n1(R.strengthOf(s, a)), `calc:strength:${a.id}`) : "none") + total("Together", n1(R.defenceAt(s, x.key))) }; }
-    case "walls": return x ? { title: `The walls of ${x.name}`, body: line(`Any ${TIER[x.tier]}`, n1(SD[x.tier])) + because("defence", x, []) + R.watchers(s, x).map((y) => line(`Signal Fires in ${y.name}`, `+${pct(extra("guards", y))}`)).join("") + (x.tier === "community" ? line(`Its people's Unity, ${n0(x.bar)}%`, num(times(F.armyMultiplier(x.bar)), `calc:umult:${x.bar}`)) : x.wreck ? line("In ruins", times(0.5)) : "") + total("Strength", n1(R.siteDefence(s, x))) } : null;
+    case "defence": return !s.map.hexes[arg] || (!x && !R.armyAt(s, arg)) ? null : { title: x ? `Defence of ${x.name}` : `The ${esc(R.armyAt(s, arg)!.name)} on the defence`, body: defenceRows(s, arg, b === "raid") };
+    case "hunger": return { title: "What hunger does to a defence", body: line("Even a starving place keeps", pct(W.wallsEmpty)) + line(`The rest, as full as its stores, ${pct(v)}`, `+${pct((1 - W.wallsEmpty) * v)}`) + total("Defence is multiplied by", n2(W.wallsEmpty + (1 - W.wallsEmpty) * v)) + p("Hungry people can't man a wall for long, and neither can a hungry garrison.") };
+    case "walls": {
+      if (!x) return null;
+      const r = R.ramparts(s, x), cap = r.by !== r.full;
+      return { title: `The walls of ${x.name}`, body: line(`Any ${TIER[x.tier]}`, n1(SD[x.tier])) + r.parts.map((q) => line(q.label, `${q.by < 0 ? "−" : "+"}${pct(Math.abs(q.by))}`)).join("") + (cap ? line(r.full > 0 ? "Walls can only be raised so far" : "Walls can only be ruined so far", `${r.by < 0 ? "−" : "+"}${pct(Math.abs(r.by))}`) : "") + (r.parts.length ? line(r.parts.length > 1 ? "All of that together" : "So", times(1 + r.by)) : "") + (x.tier === "community" ? line(`Its people's Unity, ${n0(x.bar)}%`, num(times(F.armyMultiplier(x.bar)), `calc:umult:${x.bar}`)) : x.wreck ? line("In ruins", times(0.5)) : "") + total("Strength", n1(R.siteDefence(s, x))) };
+    }
     case "dirt": {
       if (!s.map.hexes[arg]?.spot) return null;
       const src = R.pollutionSources(s, arg), all = src.reduce((t, q) => t + q.cut, 0), cut = R.pollutionCut(s, arg);
@@ -273,12 +318,15 @@ export function working(s: GameState, what: string, args: string[]): Tip | null 
 
     // ----- armies and battle -----
     case "strength": case "pay": case "wear": case "health": case "unity": return army ? armyCalc(s, what, army) : null;
-    case "chance": case "keep": case "take": case "spend": return army ? battleCalc(s, what, army, b, c) : null;
+    case "chance": case "keep": case "limp": case "force": case "quarrel": case "take": case "spend": return army ? battleCalc(s, what, army, b, c, args[3] === "1") : null;
+    case "fight": return army && s.map.hexes[b] ? { title: `The ${esc(army.name)} in this fight`, body: fightRows(s, army, b, c === "1") + total("In this fight", n1(R.fightStrength(s, army, b, c === "1"))) } : null;
+    case "relief": { if (!army || !s.map.hexes[b]) return null; const at = R.fightStrength(s, army, b, true), df = R.defenceAt(s, b); return { title: "Breaking the siege", body: line(`The ${esc(army.name)}`, num(n1(at), `calc:fight:${army.id}:${b}:1`)) + line("The besiegers, in their camp", num(n1(df), `calc:defence:${b}`)) + total("Chance to win", pct(R.winChance(at, df))) + p("As both stand today. Health and Unity change on the way.") }; }
+    case "stores": case "camp": case "tribute": case "haul": case "wait": return x ? siegeCalc(s, what, x, b, c) : null;
 
     // ----- past conquests -----
     case "won": case "left": {
       const q = s.stats.conquests[v];
-      if (!q || q.luxury === undefined || q.unity === undefined || q.kind === "seize") return null;
+      if (!q || q.luxury === undefined || q.unity === undefined || (q.kind !== "sack" && q.kind !== "occupy")) return null;
       if (what === "won") return { title: `${q.kind === "sack" ? "The sack" : "The taking"} of ${esc(q.name ?? "a City")}`, body: plunder(q.luxury, q.unity, q.kind, q.culture > 0, q.culture / Math.max(0.001, F.conquestCulture(q.luxury, q.unity))) };
       return { title: "Unity left after the fight", body: line("Before", n1(q.before ?? 0)) + line(q.kind === "sack" ? `Spent on a sack, ${pct(K.sackUnityLoss)}` : "Spent on taking it", `−${n1(q.unity)}`) + total("Left", n1((q.before ?? 0) - q.unity)) };
     }
@@ -320,7 +368,7 @@ export function working(s: GameState, what: string, args: string[]): Tip | null 
     }
     case "score": {
       const L = R.ledger(s, ME), cs = R.sitesOf(s, ME).filter((y) => y.tier === "city");
-      return { title: "Your Culture", body: (cs.map((y) => line(y.name, L.cityPay[y.key] === "full" || L.cityPay[y.key] === "lent" ? num(signed(R.cultureOf(s, y) * (L.hungry.includes(y.key) ? C.food.hungryCulture : 1), n1), `calc:culture:${y.key}`) : y.wreck ? "in ruins" : "unpaid, 0")).join("") || p(L.culture > 0 ? "You have no City yet." : "You have no City yet, so you make none.")) + (L.kin > 0.004 ? line("Festivals in Communities", num(signed(L.kin, n2), "calc:kin:")) : "") + (Math.abs(L.works) > 0.004 ? line("Buildings and gifts", num(signed(L.works, n2), "calc:works:")) : "") + total("Next turn", signed(L.culture, n1)) + line("So far", num(n0(s.players[ME].culture), `calc:total:${ME}`)) };
+      return { title: "Your Culture", body: (cs.map((y) => line(y.name, L.cityPay[y.key] === "full" || L.cityPay[y.key] === "lent" ? num(signed(R.cultureOf(s, y) * R.siegeShare(s, y) * (L.hungry.includes(y.key) ? C.food.hungryCulture : 1), n1), `calc:culture:${y.key}`) : y.wreck ? "in ruins" : "unpaid, 0")).join("") || p(L.culture > 0 ? "You have no City yet." : "You have no City yet, so you make none.")) + (L.kin > 0.004 ? line("Festivals in Communities", num(signed(L.kin, n2), "calc:kin:")) : "") + (Math.abs(L.works) > 0.004 ? line("Buildings and gifts", num(signed(L.works, n2), "calc:works:")) : "") + total("Next turn", signed(L.culture, n1)) + line("So far", num(n0(s.players[ME].culture), `calc:total:${ME}`)) };
     }
     case "ideas": {
       const L = R.ledger(s, ME), cs = R.sitesOf(s, ME).filter((y) => y.tier === "city" && !y.wreck);

@@ -197,9 +197,50 @@ export const CONFIG = {
     luck: 0.15, //            [guess] each side's strength varies by up to this share
     lossExponent: 1.5, //     [guess] winner's losses = (loser / winner) ^ exponent × lossScale
     lossScale: 0.6, //        [guess]
-    siteDefence: { settlement: 15, community: 17, city: 15 }, // [guess] before any garrison; the strongest lever on the triangle. Settlement and Community raised from 12 and 14 as a stopgap until the war round
+    siteDefence: { settlement: 17, community: 19, city: 20 }, // [guess] before any garrison; the strongest lever on the triangle. Started at 12, 14 and 15
     seizeUnityLoss: 1, //     [guess] taking a Settlement or Community costs the same as Occupy
     seizedCommunityUnityLoss: 0.5, // [guess] share of its Unity a conquered Community loses
+  },
+
+  /** Round 3. All [guess], tuned in AI matches. */
+  war: {
+    raidDefence: 0.75, //     share of a site's own defence that meets a raid
+    raidOutputTurns: 3, //    loot, in turns of the site's output
+    raidCityGold: 0.8, //     loot from a City, in gold for each point of Luxury
+    raidBar: 10, //           taken off a raided site's bar; a City loses raidLuxury
+    raidLuxury: 4,
+    raidUnityLoss: 0.15,
+    raidRest: 6, //           turns before the same site is worth raiding again
+    hostOrder: 0.9, //        strength kept when several armies fight as one
+    siegeQuarrel: 4, //       Unity each besieger loses a turn for each army beyond the first
+    hostQuarrel: 8, //        Unity each army loses in a fight for each army beyond the first
+    beatenLoss: 0.35, //      health a beaten army loses,
+    beatenPerHex: 0.05, //    and more for each hex from home
+    scatterBelow: 0.12, //    an army left with less than this is gone
+    camp: 0.4, //             besiegers fight this much better from behind their own ditch
+    hill: 0.25, //            defenders on hills
+    river: -0.15, //          attackers coming at a river hex from dry land
+    holdTurns: 5, //          an army must stay this long in a place it took
+    wallsMost: 1.2, //         land, buildings and memories together add at most this share to a site's walls,
+    wallsLeast: -0.6, //      and take away at most this
+    wallsEmpty: 0.35, //       share of its defence a starved place keeps
+    storesCity: 0.06, //      share of stores eaten each turn of siege in a City,
+    storesPerLuxury: 0.002, // and more for each point of Luxury
+    storesCommunity: 0.1, //  the same in a Community,
+    storesPerUnity: -0.0005, // and less for each point of Unity
+    storesGarrison: 0.04, //  and more for an army inside
+    storesRefill: 0.15,
+    siegeUnity: 5, //         Unity a besieger loses each turn
+    siegeCulture: 0.5, //     Culture a besieged City still makes
+    tributeBills: 3, truceTurns: 12,
+    yieldUnityLoss: 0.5,
+    kinds: { // all grow with the army's Unity
+      sappers: 0.5, // stores fall faster
+      levy: 0.25, levyTiring: 0.5, // stronger, and tires faster
+      barge: 0, // no river penalty
+      camel: -0.5, // tires less
+      riders: 0.2, // stronger in open sand, and a hex faster
+    },
   },
 
   conquest: {
@@ -209,7 +250,7 @@ export const CONFIG = {
     sackUnityLoss: 0.2, //    [guess] "reduced a little"
     culturePerLuxury: 1, //   [guess] one payout function for both branches
     culturePerUnity: 0.1, //  [guess]
-    sackPayout: 2, //         [guess] a sack pays this many times over; a stopgap until the war round (was 1)
+    sackPayout: 2, //         [guess] a sack pays this many times over (was 1)
     repairTurns: 8, //        [guess] a wrecked City needs this many paid repairs
     repairCost: 10, //        [guess] materials each
     formerOwnerMaySack: false, // [guess] closes the secede-then-sack loophole
@@ -241,10 +282,10 @@ export const CONFIG = {
 
   /** Small ways to score. Cities stay the main source. */
   scoring: {
-    song: 1, //               [guess] Culture when an army comes home from a victory
-    citySong: 3, //           [guess] and if it took or sacked a City
+    /** Culture when an army comes home singing: the best thing it did on that campaign. */
+    songs: { raid: 0.5, field: 1, seize: 1, city: 3 }, // [guess]
     kinFrom: 50, //           [guess] Unity from which a Community's festivals make Culture
-    kinMost: 0.25, //         [guess] Culture a turn at 100 Unity
+    kinMost: 0.15, //         [guess] Culture a turn at 100 Unity
   },
 
   map: {
@@ -265,10 +306,11 @@ export const CONFIG = {
       maxCities: 9,             // won't choose to found more than this
       lookahead: 40,            // turns ahead it checks a new City's bill against its gold
       armyShare: 1,             // share of Communities and Cities that keep an army
-      attackChance: 0.9,        // only attack at or above this chance to win
+      attackChance: 0.75,        // only attack at or above this chance to win
       searchRange: 0,           // how far from home it looks for victims
       marchUnity: 100,          // Unity an army needs before leaving on campaign
       sackBias: 0.5,            // above 1 prefers Sack, below 1 prefers Occupy
+      keepBias: 1, raidBias: 0,
       goldNeed: 0.25,           // the mix of sites it wants
       grainNeed: 0.25,
       materialsNeed: 0.35,
@@ -286,7 +328,8 @@ export const CONFIG = {
       attackChance: 0.62,
       searchRange: 9,
       marchUnity: 20,
-      sackBias: 2.2,
+      sackBias: 4,
+      keepBias: 0.7, raidBias: 0.7,
       goldNeed: 0.25,
       grainNeed: 0.4,
       materialsNeed: 0.35,
@@ -300,20 +343,22 @@ export const CONFIG = {
       keepMines: 1,
       oasisPatience: 0,
       lookahead: 60,
-      armyShare: 0.8,
+      armyShare: 1,
       attackChance: 0.65,
-      searchRange: 3,
+      searchRange: 2,
       marchUnity: 10,
       sackBias: 1.3,
+      keepBias: 1.2, raidBias: 0.4,
       goldNeed: 0.35,
       grainNeed: 0.25,
       materialsNeed: 0.33,
-      customs: ["patronage", "digging", "guestright"],
+      customs: ["bloodprice", "patronage", "digging"],
     },
     landPull: 0.35, //        how much it wants a trait, for each point of the trait's worth
     roughReturn: 1.3, //      founds on hard ground only if it should earn this many times what its price would sell for
     /** How many points sooner it hurries a place with this land towards being a City, or later if below zero. */
     cityPull: { pigment: 25, turquoise: 20, salt: 20, holyhill: 10, highrock: 10, spring: 10, copper: 20, marble: -30, pitch: 10, crossing: -20, incense: -10 } as Partial<Record<string, number>>,
+    reliefNerve: 0.7, //      to save a besieged place it attacks at this share of its usual odds
     wantAtLeast: 2, //        builds nothing it likes less than this (see `want` in buildings.ts)
     payback: { settlement: 4, community: 6, city: 10 }, // turns of use it wants from a building once it stands
     foundFirst: 0.5, //       share of a new site's price it keeps back before building, while there is land to take

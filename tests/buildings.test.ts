@@ -105,10 +105,10 @@ describe("troubles with choices", () => {
 
 it("armies that come home from a victory bring a song", () => {
   const [s, k] = given({ tier: "community", bar: 60 });
-  s.armies.push({ id: 1, name: "Test", owner: 0, home: k, hex: k, health: 1, unity: 60, moves: 2, won: 2 });
+  s.armies.push({ id: 1, name: "Test", owner: 0, home: k, hex: k, health: 1, unity: 60, moves: 2, won: C.scoring.songs.city });
   s.nextArmyId = 2;
   const n = resolveTurn(s);
-  expect(n.players[0].small!.songs).toBe(C.scoring.citySong);
+  expect(n.players[0].small!.songs).toBe(C.scoring.songs.city);
   expect(n.armies[0].won).toBeUndefined();
   expect(whyNot(n, 0, { type: "disband", army: 1 })).toBeNull();
 });

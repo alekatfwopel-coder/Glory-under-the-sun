@@ -9,6 +9,7 @@ import { buildingTip, LEGACIES, legacyName, legacyTip } from "./buildings.ts";
 import { fullName, IDS, plan } from "../engine/build.ts";
 import { ROUGH, TRAITS, landWords, traitName, traitTip } from "./land.ts";
 import { CUSTOM, customName } from "./customs.ts";
+import { KIND, kindLine } from "./war.ts";
 
 /**
  * Every tooltip in the game. A tooltip's own words are linked in turn, which is what makes them nest.
@@ -17,7 +18,7 @@ import { CUSTOM, customName } from "./customs.ts";
 export interface Tip { title: string; body: string }
 
 interface Term { words: string; title: string; body: () => string }
-const T = C.threshold, last = C.flood.strengths.length - 1;
+const W = C.war, T = C.threshold, last = C.flood.strengths.length - 1;
 export const TERMS: Record<string, Term> = {
   settlement: { words: "[Ss]ettlements?", title: "Settlement", body: () => "The first tier, and the only one you can found. It makes goods, more and more as Extraction climbs. Advance it and it becomes a Community." },
   community: { words: "Communit(?:y|ies)", title: "Community", body: () => `The second tier. It makes a flat ${C.unity.communityOutput} goods a turn, eats ${C.food.community} grain and can field one army. Its bar is Unity. Advance it and it becomes a City.` },
@@ -36,10 +37,10 @@ export const TERMS: Record<string, Term> = {
   debt: { words: "[Dd]ebts?|[Ii]nherited|[Ii]nherits?", title: "Inherited debt", body: () => `What made the old place work gets in the way of the new one. Extraction leaves spoiled land that is hard to live around, so Unity is slow to form. Unity leaves parochial loyalty that keeps strangers out, so a City is slow to open up and its Luxury lags. Each point slows the new bar by 1%. It drains ${n1(F.flush(100))} a turn at 100 and ${n1(F.flush(10))} at 10, so the end goes quickly.` },
   parochial: { words: "[Pp]arochial", title: "Parochial loyalty", body: () => "Trust in your own people and distrust of everyone else. It binds a Community together, and holds a City back, because a City thrives on newcomers and many peoples living side by side. It loosens with time." },
   strength: { words: "[Ss]trength", title: "Strength", body: () => `What an army brings to a fight: ${C.army.baseStrength}, times its health, times a bonus from Unity (${pct(F.armyMultiplier(50) - 1)} at 50, ${pct(F.armyMultiplier(100) - 1)} at 100). Buildings, memories and the land of its home can add more.` },
-  health: { words: "[Hh]ealth", title: "Health", body: () => `How whole an army is. Battles, hunger and long marches wear it down. It heals ${pct(C.army.healPerTurn)} a turn, and only at home.` },
+  health: { words: "[Hh]ealth", title: "Health", body: () => `How whole an army is. Battles, hunger and long marches wear it down, and defeat costs at least ${pct(W.beatenLoss)}. It heals ${pct(C.army.healPerTurn)} a turn, and only at home.` },
   home: { words: "[Hh]ome(?:ward)?", title: "An army's home", body: () => `These armies are not professional soldiers. They are the people of one Community, who ride out for a purpose and then want to go home. Only there do they heal and recover their Unity, up to ${C.army.unityPerTurnAtHome} a turn. The further from home they are, the faster they lose health.` },
-  garrison: { words: "[Gg]arrison(?:s|ed)?", title: "Garrison", body: () => "An army standing in a site. Its whole strength is added to the walls. If it loses, it is destroyed and the site falls. In a City, a garrison's Unity drains away." },
-  walls: { words: "[Ww]alls", title: "Walls", body: () => `What a site defends itself with when nobody is there: ${C.combat.siteDefence.settlement} for a Settlement, ${C.combat.siteDefence.community} for a Community, more with its Unity, and ${C.combat.siteDefence.city} for a City.` },
+  garrison: { words: "[Gg]arrison(?:s|ed)?", title: "Garrison", body: () => "An army standing in a site. Its whole strength is added to the walls, and it can sally out against besiegers. But it eats from the stores in a siege. If it loses, the site falls. In a City, a garrison's Unity drains away." },
+  walls: { words: "[Ww]alls", title: "Walls", body: () => `What a site defends itself with when nobody is there: ${C.combat.siteDefence.settlement} for a Settlement, ${C.combat.siteDefence.community} for a Community, more with its Unity, and ${C.combat.siteDefence.city} for a City. Land, buildings and memories can add up to ${pct(W.wallsMost)}. In a siege the walls weaken as the stores run down.` },
   pollution: { words: "[Pp]ollut(?:ion|es)|[Ff]oul(?:s|ed|ing)?", title: "Pollution", body: () => `Every point of Extraction above ${C.pollution.threshold} cuts neighbouring sites' output by ${pct(C.pollution.cutPerPoint)}, whoever owns them. In a City it cuts Culture. Debt counts too. A canal harms only what lies downstream. Oases share an aquifer instead.` },
   trouble: { words: "[Tt]rouble|[Ff]euds?", title: "Trouble at 100%", body: () => `A full bar breaks things. Each turn costs ${T.costBase} plus ${T.costPerTurn} for every turn spent there, in materials for a Settlement or grain for a Community, and cuts output by another ${pct(T.outputCutPerTurn)}. Advancing the site ends it. Every ${C.cards.every} turns it brings a choice to make.` },
   flood: { words: "[Ff]loods?(?:ed|ing)?", title: "Flood", body: () => `Every ${C.flood.period} turns the river washes ${C.flood.strengths[0]} to ${C.flood.strengths[last]} Extraction off every floodplain at once. It washes away inherited Extraction as well.` },
@@ -50,7 +51,7 @@ export const TERMS: Record<string, Term> = {
   oasis: { words: "[Oo]as[ie]s", title: "Oasis", body: () => `Makes gold. ${TYPE_RULE.oasis}` },
   defund: { words: "[Dd]efund(?:s|ed|ing)?", title: "Defunding a City", body: () => `Pay ${pct(C.defund.payShare)} of its bill and get no Culture or Ideas. Luxury keeps growing, so the bill you return to is bigger. You can choose it, and then can't change it for ${C.defund.cooldown} turns. It also happens by itself when gold runs short.` },
   secede: { words: "[Ss]ecede[sd]?|[Ss]ecession|[Ff]ree Cit(?:y|ies)", title: "Secession", body: () => `If you can't pay even ${pct(C.defund.payShare)} of a City's bill, it has a ${pct(C.defund.secessionChance)} chance each turn to break away and become a free City. Anyone may take it. You may retake it, but not sack it.` },
-  occupy: { words: "[Oo]ccup(?:y|ies|ied|ying)", title: "Occupy", body: () => `Take the site and keep it. The army spends all its Unity: it has won what it came for and now wants to go home. In a City, Luxury falls ${pct(C.conquest.occupyLuxuryLoss)} and you gain a little Culture.` },
+  occupy: { words: "[Oo]ccup(?:y|ies|ied|ying)", title: "Occupy", body: () => `Take the site and keep it. The army spends all its Unity: it has won what it came for and now wants to go home. In a City, Luxury falls ${pct(C.conquest.occupyLuxuryLoss)} and you gain a little Culture. An army must stay inside for ${W.holdTurns} turns, or the place goes back to whoever had it.` },
   sack: { words: "[Ss]ack(?:s|ed|ing)?", title: "Sack", body: () => `Only for Cities. You gain ${n0(C.conquest.culturePerLuxury * C.conquest.sackPayout)} Culture for each point of its Luxury, and it lies in ruins. You don't hold it. Your army loses only ${pct(C.conquest.sackUnityLoss)} of its Unity and can go on.` },
   ruins: { words: "[Rr]uins", title: "Ruins", body: () => `A sacked City makes nothing until its owner has paid ${C.conquest.repairTurns} turns of repairs at ${C.conquest.repairCost} materials. Its Luxury then starts again from zero.` },
 };
@@ -62,7 +63,14 @@ Object.assign(TERMS, {
   scar: { words: "[Ss]cars?", title: "Scars of the past", body: () => "Something bad that an old building, or a hard answer to trouble, left behind. It stays for life. Advance with a bar of 30% and it has only 30% of its full strength, so leave early if you have built what scars." },
   upkeep: { words: "[Uu]pkeep", title: "Upkeep", body: () => `Finished buildings cost materials every turn: none in a Settlement, ${C.slots.upkeep.community} each in a Community and ${C.slots.upkeep.city} each in a City. If you can't pay, they stop working until you can.` },
   chronicle: { words: "[Cc]hronicles?", title: "Chronicle", body: () => "The written history of one place: who founded it, what was built there, what went wrong and who took it. Its full name comes from its strongest memory." },
-  song: { words: "[Ss]ongs?", title: "Songs", body: () => `When an army comes home from a victory, its people sing about it: ${C.scoring.song} Culture, or ${C.scoring.citySong} if it took or sacked a City.` },
+  song: { words: "[Ss]ongs?", title: "Songs", body: () => `When an army comes home from a victory, its people sing about the best thing it did: ${C.scoring.songs.city} Culture for a City, ${C.scoring.songs.seize} for anything smaller or a battle won in the open, and ${C.scoring.songs.raid} for a raid.` },
+  siege: { words: "[Ss]ieges?|[Bb]esieg(?:e|es|ed|ing)|[Bb]esiegers?", title: "Siege", body: () => `An army camps outside a Community or a City and lets nothing out: its owner gets none of its goods, and a City makes ${pct(W.siegeCulture)} of its Culture. Its stores run down and its defence weakens with them, to ${pct(W.wallsEmpty)} when they are empty. Waiting costs the besiegers ${W.siegeUnity} Unity a turn. They fight ${pct(W.camp)} better if somebody attacks their camp.` },
+  stores: { words: "[Ii]ts stores|[Tt]heir stores|stores in a siege", title: "Stores under siege", body: () => `What a place has put by to eat. In a siege a City eats at least ${pct(W.storesCity)} of it a turn, more the richer it is. A Community eats ${pct(W.storesCommunity)}, less the more united it is. A garrison eats too. When the siege ends, ${pct(W.storesRefill)} comes back each turn.` },
+  raid: { words: "[Rr]aid(?:s|ed|ing)?", title: "Raid", body: () => `Get in, take what you can carry and get out. You face only ${pct(W.raidDefence)} of the walls, and bring home ${W.raidOutputTurns} turns of its goods, or gold from a City. It sets the place's bar back a little. Your army keeps ${pct(1 - W.raidUnityLoss)} of its Unity. The same place can't be raided again for ${W.raidRest} turns.` },
+  host: { words: "[Hh]osts?", title: "Host", body: () => `Several armies in one fight. Any of yours standing beside the target joins in, and so do the defender's. Together they keep ${pct(W.hostOrder)} of their added strength. But each loses ${W.hostQuarrel} Unity for every army beside it, and must go home before it joins another host.` },
+  terms: { words: "[Tt]ribute|offer(?:ed|s)? terms|[Tt]erms", title: "Terms", body: () => `What besiegers may offer instead of a fight. Tribute is gold, at most ${W.tributeBills} turns of a City's bill, and buys ${W.truceTurns} turns of peace there. Or the gates open: the place changes hands whole, nothing burns and nobody gains Culture.` },
+  camp: { words: "[Dd]itch", title: "The besiegers' camp", body: () => `Besiegers dig a ditch around their camp and fight ${pct(W.camp)} better from behind it. To break a siege, attack them there.` },
+  ...Object.fromEntries((Object.keys(KIND) as (keyof typeof KIND)[]).map((k) => [`kind-${k}`, { words: `[${KIND[k].name[0]}${KIND[k].name[0].toLowerCase()}]${KIND[k].name.slice(1)}`, title: KIND[k].name, body: () => `The people of ${KIND[k].from}. ${KIND[k].text}` }])),
 } satisfies Record<string, Term>);
 
 for (const id of CUSTOMS) TERMS[`custom-${id}`] = { words: customName(id).replace(/^The /, "(?:[Tt]he )?"), title: customName(id), body: () => `${CUSTOM[id].text} ${CUSTOM[id].why}</p><p>A custom for ${barOf(id)[0].toUpperCase() + barOf(id).slice(1)}.` };
@@ -85,14 +93,14 @@ function siteTip(s: GameState, x: Site): Tip {
   const makes = x.wreck ? "It lies in ruins." : x.tier === "city" ? `Makes ${num(n1(R.cultureOf(s, x)), `calc:culture:${x.key}`)} Culture a turn for ${num(n1(R.billOf(s, x)), `calc:bill:${x.key}`)} gold.` : `Makes ${num(n1(R.siteOutputNow(s, x)), `calc:output:${x.key}`)} ${g} a turn.`;
   return {
     title: fullName(x),
-    body: `<p>${whose(s, x.owner)} ${TYPE[x.type]} ${TIER[x.tier]}. ${makes}</p>${landWords(x) ? line("The land", landWords(x)) : ""}${line(BAR[x.tier], barWord(x))}${x.debt > 0 ? line("Inherited debt", n0(x.debt)) : ""}${x.trouble ? line("Trouble at 100%", num(turns(x.trouble), troubleKey(s, x))) : ""}${line("Defence", num(n1(R.defenceAt(s, x.key)), `calc:defence:${x.key}`))}${a ? `<p>Garrisoned by the ${esc(a.name)}.</p>` : "<p>No garrison.</p>"}`,
+    body: `<p>${whose(s, x.owner)} ${TYPE[x.type]} ${TIER[x.tier]}. ${makes}</p>${landWords(x) ? line("The land", landWords(x)) : ""}${line(BAR[x.tier], barWord(x))}${x.debt > 0 ? line("Inherited debt", n0(x.debt)) : ""}${x.trouble ? line("Trouble at 100%", num(turns(x.trouble), troubleKey(s, x))) : ""}${line("Defence", num(n1(R.defenceAt(s, x.key)), `calc:defence:${x.key}`))}${R.besiegers(s, x.key).length ? line("Besieged, stores at", num(pct(x.stores ?? 1), `calc:stores:${x.key}`)) : ""}${a ? `<p>Garrisoned by the ${esc(a.name)}.</p>` : "<p>No garrison.</p>"}`,
   };
 }
 function armyTip(s: GameState, a: Army): Tip {
   const at = s.sites[a.hex], home = s.sites[a.home];
   return {
     title: `The ${esc(a.name)}`,
-    body: `<p>${whose(s, a.owner)} army, from ${home.name}. ${a.hex === a.home ? "It is at home." : at ? `It is standing in ${at.name}.` : "It is out in the open."}</p>${line("Strength", num(n1(R.strengthOf(s, a)), `calc:strength:${a.id}`))}${line("Health", num(pct(a.health), `calc:health:${a.id}`))}${line("Unity", num(`${n0(a.unity)}%`, `calc:unity:${a.id}`))}`,
+    body: `<p>${whose(s, a.owner)} army, from ${home.name}. ${a.hex === a.home ? "It is at home." : at ? `It is standing in ${at.name}.` : a.siege ? `It is besieging ${s.sites[a.siege].name}.` : "It is out in the open."}</p>${kindLine(s, a)}${line("Strength", num(n1(R.strengthOf(s, a)), `calc:strength:${a.id}`))}${line("Health", num(pct(a.health), `calc:health:${a.id}`))}${line("Unity", num(`${n0(a.unity)}%`, `calc:unity:${a.id}`))}`,
   };
 }
 

@@ -21,7 +21,7 @@ Needs Node 22.18 or later.
 - `src/buildings.ts`: the 99 buildings, what they leave behind, and the troubles that want an answer
 - `src/engine/`: the rules, as pure functions with a seeded random generator and no browser code
 - `src/ai/`: the Builder, Raider and Balanced rivals, which play through the same actions as you
-- `src/ui/`: the map, the panels and the tutorial (`tutorial.ts` holds every lesson)
+- `src/ui/`: the map, the panels, war screens (`war.ts`) and the tutorial (`tutorial.ts` holds every lesson)
 - `scripts/balance.ts`: plays the rivals against each other
 - `docs/`: the design doc, the build prompt and the latest balance report
 - `ASSUMPTIONS.md`: what was guessed

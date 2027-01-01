@@ -91,6 +91,16 @@ export interface Site {
   wreck: number;
   /** Set when a City secedes: this player may retake it but not sack it. */
   secededFrom: number | null;
+  /** Food behind the walls, 0 to 1. Missing means full. */
+  stores?: number;
+  /** Just taken: it goes back to `from` unless an army stays there for `left` more turns. */
+  held?: { from: number; left: number } | null;
+  /** Turns until there is anything left to raid. */
+  raided?: number;
+  /** A besieger's offer waiting for an answer. */
+  terms?: { army: number; kind: "tribute" | "yield"; turn: number } | null;
+  /** Bought peace: this player may not attack here for a while. */
+  truce?: { with: number; left: number } | null;
 }
 
 export interface Army {
@@ -102,8 +112,12 @@ export interface Army {
   health: number; // 0..1
   unity: number; // 0..100
   moves: number;
-  /** Songs they will sing at home: 1 for a victory, 2 if a City fell. */
+  /** Culture their songs will be worth once they are home. */
   won?: number;
+  /** The place it is besieging. */
+  siege?: HexKey | null;
+  /** Beaten, or fresh from a host: it must go home before it joins another host or attacks. */
+  spent?: "host" | "beaten" | null;
 }
 
 export interface Player {
@@ -124,7 +138,7 @@ export interface Player {
 
 export type EventKind =
   | "advance" | "found" | "trouble" | "flood" | "battle" | "occupy" | "sack"
-  | "defund" | "secede" | "army" | "build" | "repair" | "hunger" | "custom" | "card" | "song" | "end";
+  | "defund" | "secede" | "army" | "build" | "repair" | "hunger" | "custom" | "card" | "song" | "siege" | "raid" | "end";
 export interface GameEvent { turn: number; kind: EventKind; players: number[]; hex?: HexKey; text: string;
   /** Figures in the text that can show their working: the words, and the tooltip behind them. */
   marks?: [string, string][] }
@@ -133,7 +147,7 @@ export interface GameEvent { turn: number; kind: EventKind; players: number[]; h
 export interface Flow { grown: number; eaten: number; spoiled: number; hungry: number; sold: number; spent: number; bills: number; gold: number }
 export interface Stats {
   advances: { turn: number; owner: number; to: "community" | "city"; bar: number; type: SiteType }[];
-  conquests: { turn: number; owner: number; from: number; kind: "seize" | "occupy" | "sack"; culture: number;
+  conquests: { turn: number; owner: number; from: number; kind: "seize" | "occupy" | "sack" | "raid" | "yield"; culture: number;
     /** For showing the working: the site, the Luxury destroyed, the Unity spent and the Unity before. Older saves lack these. */
     name?: string; luxury?: number; unity?: number; before?: number }[];
   secessions: { turn: number; owner: number }[];
@@ -162,7 +176,7 @@ export interface GameState {
   winner: number | null;
 }
 
-export type Choice = "occupy" | "sack";
+export type Choice = "occupy" | "sack" | "raid";
 export type Action =
   | { type: "advance"; site: HexKey }
   | { type: "found"; site: HexKey }
@@ -176,4 +190,7 @@ export type Action =
   | { type: "raise"; site: HexKey }
   | { type: "disband"; army: number }
   | { type: "move"; army: number; to: HexKey }
-  | { type: "attack"; army: number; to: HexKey; choice: Choice };
+  | { type: "attack"; army: number; to: HexKey; choice: Choice; alone?: boolean }
+  | { type: "besiege"; army: number; to: HexKey }
+  | { type: "terms"; army: number; kind: "tribute" | "yield" }
+  | { type: "reply"; site: HexKey; yes: boolean };

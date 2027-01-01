@@ -19,19 +19,23 @@ Everything here is a guess made while building, not a design decision. Every num
 - **Buildings** are lost when a site advances.
 
 ## Rules the spec did not cover
-- **Taking Settlements and Communities:** they can only be occupied, which costs the army all its Unity, as with a City. A conquered Community loses half its own Unity. This turns out to matter a great deal to the balance.
-- **Site defence without a garrison:** Settlement 15, Community 17 (raised by its Unity), City 15. A full-strength army is 10 to 17.5.
+- **Taking Settlements and Communities:** they can be raided or occupied. Occupying costs the army all its Unity, as with a City. A conquered Community loses half its own Unity. This turns out to matter a great deal to the balance.
+- **Site defence without a garrison:** Settlement 17, Community 19 (raised by its Unity), City 20. A full-strength army is 10 to 17.5, before anything its home adds. Land, buildings and memories add up, to at most +120%, because multiplied together they made some Cities impossible to take.
 - **Seceded Cities:** the former owner may retake one, but may not sack it and earns no Culture for taking it. Otherwise letting a City secede and retaking it is a Culture farm. A free City's Luxury stands still.
 - **Ruins:** 8 paid repairs of 10 materials, then Luxury starts again from nothing.
 - **The market:** one for all players. 3 grain or materials sell for 1 gold at the normal price, and buying costs twice as much. The price halves for every 300 sold and doubles for every 300 bought, and a fifth of the change wears off each turn.
 - **Food:** a Community eats 2 grain a turn, a City 3 + Luxury²/400. Ruined and free Cities eat nothing. Communities eat first, then armies, then Cities, smallest first.
 - **Hunger:** a Community's Unity stops growing and a City makes half its Culture. Ideas and the gold bill are not affected.
 - **Spoilage:** grain above 100 in store loses 5% of the excess each turn.
-- **City bills** are Luxury × (Luxury + 30) ÷ 45, where the spec had ÷ 40, to make up for the lost gold from dumped grain.
+- **City bills** are Luxury × (Luxury + 30) ÷ 40, as in the spec. They were ÷ 45 for a while, until buildings brought the lost gold back.
 - **Trouble at 100%:** costs 2 + 2n materials (grain in a Community) and cuts output 5% x n, where n is the turns spent there. Community feuds also wound its army.
 - **Armies:** one per Community or City, 25 grain or gold to raise, starting at half health, 2 hexes a turn. Away from home they lose health with distance, less with Unity, none at 90%.
-- **Battle:** strengths are compared after each swings by up to 15%. The loser is destroyed.
-- **Payout:** Culture = Luxury destroyed + a tenth of the Unity lost, for both Occupy and Sack. A sack then pays double, as a stopgap.
+- **Battle:** strengths are compared after each swings by up to 15%. A beaten attacker or a beaten garrison goes straight home, losing 35% of its health and 5% more for each hex, and is gone if less than 12% is left. An army beaten in its own home is gone.
+- **Sieges:** only Communities and Cities can be besieged. Their goods stop, and a City makes half its Culture. Empty stores leave a place part of its defence (`war.wallsEmpty`). A garrison eats from the stores, and goes hungry when they are gone.
+- **Hosts:** armies standing beside a fight join it on both sides, except that nobody gets in to help a besieged place.
+- **Holding:** a conquest goes back to its old owner unless an army stays 5 turns. Opening the gates on terms skips that.
+- **Terms:** a rival answers on the same turn. You have until the end of your turn.
+- **Payout:** Culture = Luxury destroyed + a tenth of the Unity lost, for both Occupy and Sack. A sack then pays double.
 - **Founding:** 30 materials plus 10 per site owned, within 3 hexes of a site you own.
 - **Start:** three Settlements each (mine, canal, oasis) at 20% Extraction. Each player's land is an identical rotated copy.
 - **Winning:** highest Culture after 100 turns, or the last people left holding land.
@@ -41,4 +45,4 @@ Everything here is a guess made while building, not a design decision. Every num
 - **Hard ground:** both spots are dry wells (poor oases on no aquifer). The page also suggested a played-out mine, but one founded around turn 70 makes about 250 materials and costs about 400. A dry well that becomes a City is an ordinary City.
 - **Buildings:** the nine first buildings are now 99, from the roadmap's building list. All of their numbers are guesses. Simplified on purpose: a Procession Road lifts Unity by a flat 0.25 a turn for each Community near it; an Archive doubles the strongest gift and scar once, when it is finished; an Assayers' Hut is offered only on veins that give gold; one rule reduces every kind of outside harm, including walled springs and thirsty gardens.
 - **Troubles with choices:** a Settlement or Community that says nothing endures. A City that says nothing for two turns gets the second answer.
-- "Ally two armies" (the old Barracks) became Raiders' Hall, a 35% stronger army.
+- "Ally two armies" (the old Barracks) became Raiders' Hall, a 25% stronger army.
