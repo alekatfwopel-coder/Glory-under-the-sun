@@ -307,6 +307,7 @@ export const CONFIG = {
       lookahead: 40,            // turns ahead it checks a new City's bill against its gold
       armyShare: 1,             // share of Communities and Cities that keep an army
       attackChance: 0.75,        // only attack at or above this chance to win
+      rescueChance: 0.7,       // but to save a besieged place it will take odds like these
       searchRange: 0,           // how far from home it looks for victims
       marchUnity: 100,          // Unity an army needs before leaving on campaign
       sackBias: 0.5,            // above 1 prefers Sack, below 1 prefers Occupy
@@ -326,6 +327,7 @@ export const CONFIG = {
       lookahead: 40,
       armyShare: 1,
       attackChance: 0.62,
+      rescueChance: 0.45,
       searchRange: 9,
       marchUnity: 20,
       sackBias: 4,
@@ -345,6 +347,7 @@ export const CONFIG = {
       lookahead: 60,
       armyShare: 1,
       attackChance: 0.65,
+      rescueChance: 0.4,
       searchRange: 2,
       marchUnity: 10,
       sackBias: 1.3,
@@ -358,7 +361,6 @@ export const CONFIG = {
     roughReturn: 1.3, //      founds on hard ground only if it should earn this many times what its price would sell for
     /** How many points sooner it hurries a place with this land towards being a City, or later if below zero. */
     cityPull: { pigment: 25, turquoise: 20, salt: 20, holyhill: 10, highrock: 10, spring: 10, copper: 20, marble: -30, pitch: 10, crossing: -20, incense: -10 } as Partial<Record<string, number>>,
-    reliefNerve: 0.7, //      to save a besieged place it attacks at this share of its usual odds
     wantAtLeast: 2, //        builds nothing it likes less than this (see `want` in buildings.ts)
     payback: { settlement: 4, community: 6, city: 10 }, // turns of use it wants from a building once it stands
     foundFirst: 0.5, //       share of a new site's price it keeps back before building, while there is land to take

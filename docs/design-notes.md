@@ -17,7 +17,7 @@ match, more than by sacking Cities, about two. The design doc only prices the co
 When lesser sites could not be taken at all, Balanced beat Raider 93% of the time, but Raider then
 beat Builder only 5% of the time, so sacking alone did not pay for a raiding empire.
 
-**Stopgap, agreed by the designer until the war round replaces it:** Settlement walls 12 to 15, Community
+**Stopgap, until the war round replaced it:** Settlement walls 12 to 15, Community
 14 to 17, and a sack pays double Culture (`combat.siteDefence` and `conquest.sackPayout` in config).
 Raider now seizes about 5.5 lesser sites a match. With all three in one match the wins split
 29% Builder, 36% Raider, 36% Balanced, against 15%, 49% and 37% before.
@@ -117,6 +117,25 @@ winning score in rivals' matches, under the fifth that was asked for.
 
 City bills went back from Luxury x (Luxury + 30) / 45 to / 40, the first design's number. They had been lowered
 when dumping grain for gold stopped working, and buildings now bring that gold back.
+
+## The war round
+
+Sieges, raids, armies that fight as a host, beaten armies that go home, ground, five kinds of army and offers
+of terms. 200 matches a pairing, with the land and buildings rounds in place.
+
+| | With the land | With buildings and war |
+|---|---|---|
+| Raider beats Builder | 75% | 48% |
+| Balanced beats Raider | 56% | 47% |
+| Builder beats Balanced when left alone | 63% | 64% |
+| Wins with all three: Builder, Raider, Balanced | 13%, 25%, 63% | 35%, 27%, 38% |
+| Average Culture in the pairings | about 312 | about 355 |
+
+- **Nobody is hopeless any more**, in a pair or with all three. But the triangle has flattened: only Builder over Balanced is clear. The other two are within luck of even, and the design wants Raider ahead of Builder and Balanced ahead of Raider.
+- **Raider now lives by raiding**: 6 to 10 raids a match, 2 to 4 small places taken, and about one City sacked.
+- **`war.wallsEmpty` is the strongest lever found.** It is the share of its defence a starved place keeps, now 0.35. At 0.3 Raider beat Builder 51 to 60% and Raider beat Balanced about 55%. At 0.45 Raider lost to Builder 57% of the time (small samples). Raids, sack payouts, bigger walls and longer holding times moved little.
+- **Wall bonuses add up and stop at +120%.** Multiplied, as first written, a fortified City could reach a defence of 154 and never fall. Now a plain City falls to one strong army within three turns of siege, and the strongest needs two or three armies together.
+- **Rivals never opened their gates on terms in these matches**, and Balanced and Builder hardly raid.
 
 ## Is the advance decision real?
 

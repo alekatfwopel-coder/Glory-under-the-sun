@@ -118,7 +118,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
       })
       .filter((o) => !whyNot(s, p, { type: "attack", army: id, to: o.k, choice: o.choice, alone: o.alone }))
       .map((o) => ({ ...o, pre: R.previewBattle(s, a!, o.k, { alone: o.alone, raid: o.choice === "raid" })! }))
-      .filter((o) => o.pre.chance >= P.attackChance * (o.relief ? C.ai.reliefNerve : 1) && (P.searchRange > 0 || near.some((e) => e.hex === o.k)))
+      .filter((o) => o.pre.chance >= (o.relief ? P.rescueChance : P.attackChance) && (P.searchRange > 0 || near.some((e) => e.hex === o.k)))
       .map((o) => ({ ...o, score: o.worth * o.pre.chance - 14 * (1 - o.pre.healthAfter / a!.health) - (guarding ? 10 : 0) }))
       .sort((x, y) => y.score - x.score);
     const top = options[0];
