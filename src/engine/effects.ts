@@ -1,6 +1,6 @@
 import { BUILDINGS, CARD_LEGACIES, type Fx, type Legacy } from "../buildings.ts";
 import { CONFIG as C } from "../config.ts";
-import type { BuildingId, CustomId, GameState, LegacyId, Site, Tier, TraitId } from "./types.ts";
+import type { BuildingId, CustomId, GameState, LegacyId, PeopleId, Site, Tier, TraitId } from "./types.ts";
 
 /**
  * Lasting changes to the rules of a site, written as data in config. The formulas ask "what changes
@@ -26,7 +26,9 @@ export type EffectKey =
   // Switches
   | "loseTrait" | "fellsAt" | "unityHold" | "noRestraint" | "monumentAgain" | "foresight" | "remember"
   // War round
-  | "stores" | "sortie" | "awe" | "slowsFoes";
+  | "stores" | "sortie" | "awe" | "slowsFoes"
+  // Peoples
+  | "festivals" | "drill" /** Unity added to an army bought here */;
 export interface Effect extends Omit<Fx, "in"> {
   /** Tiers it works in. */
   in: readonly Tier[];
@@ -37,11 +39,15 @@ export interface Effect extends Omit<Fx, "in"> {
   wears?: boolean;
 }
 /** One reason a figure is not what it would be elsewhere. `at` is how much of it is at work, 0 to 1 (an Archive can double it). */
-export interface Cause { id: CustomId | TraitId | BuildingId | LegacyId; kind: "land" | "custom" | "building" | "legacy"; label: string; by: number; at: number; times: number; e: Effect }
-export type Habits = readonly CustomId[];
+export interface Cause { id: CustomId | PeopleId | TraitId | BuildingId | LegacyId; kind: "land" | "people" | "custom" | "building" | "legacy"; label: string; by: number; at: number; times: number; e: Effect }
+/** What a whole people brings to every site: who they are, then the customs they keep. */
+export type Habits = readonly (CustomId | PeopleId)[];
 
 const NONE: Habits = [];
-export const habitsOf = (s: GameState, p: number): Habits => s.players[p]?.customs ?? NONE;
+export const habitsOf = (s: GameState, p: number): Habits => {
+  const q = s.players[p], own = q?.customs ?? NONE;
+  return q?.people ? [q.people, ...own] : own;
+};
 export const ripeness = (x: Site) => Math.min(1, x.bar / (x.tier === "city" ? C.customs.fullAtLuxury : 100));
 /** How much of an effect is at work, 0 to 1. */
 const strength = (e: Effect, x: Site) => (e.grows ? ripeness(x) : e.fades ? 1 - ripeness(x) : e.from !== undefined ? Math.max(0, x.bar - e.from) / (100 - e.from) : 1) * (e.wears ? 1 - (x.worn ?? 0) : 1);
@@ -58,14 +64,15 @@ const index = (list: [string, string, readonly (Fx | Effect)[], readonly Tier[]]
 };
 const LAND = index(Object.entries(C.land.traits).map(([id, t]) => [id, t.name, t.effects as readonly Effect[], ALL]));
 const CUSTOM = index(Object.entries(C.customs.list).map(([id, t]) => [id, t.name, t.effects as readonly Effect[], ALL]));
+const PEOPLE = index(Object.entries(C.peoples).map(([id, t]) => [id, t.name, t.effects as readonly Effect[], ALL]));
 const BUILT = index(Object.entries(BUILDINGS).map(([id, b]) => [id, b.name, b.effects, [b.tier]]));
 const LEFT = index(Object.entries(LEGACY).map(([id, l]) => [id, l.name, l.effects, ALL]));
 const NO_CAUSE: Cause[] = [];
 
 export function causes(on: EffectKey, x: Site, habits: Habits, at?: number): Cause[] {
-  const land = x.traits?.length ? LAND[on] : undefined, custom = habits.length ? CUSTOM[on] : undefined;
+  const land = x.traits?.length ? LAND[on] : undefined, custom = habits.length ? CUSTOM[on] : undefined, folk = habits.length ? PEOPLE[on] : undefined;
   const built = x.buildings.length && !x.idle ? BUILT[on] : undefined, left = x.legacies?.length ? LEFT[on] : undefined;
-  if (!land && !custom && !built && !left) return NO_CAUSE;
+  if (!land && !custom && !folk && !built && !left) return NO_CAUSE;
   const out: Cause[] = [];
   const add = (from: Index[EffectKey], id: Cause["id"], kind: Cause["kind"], scale: number) => {
     const hit = from![id];
@@ -77,6 +84,7 @@ export function causes(on: EffectKey, x: Site, habits: Habits, at?: number): Cau
   if (land) for (const id of x.traits!) add(land, id, "land", 1);
   if (built) for (const id of x.buildings) add(built, id, "building", 1);
   if (left) for (const l of x.legacies!) add(left, l.id, "legacy", l.at);
+  if (folk) for (const id of habits) add(folk, id, "people", 1);
   if (custom) for (const id of habits) add(custom, id, "custom", 1);
   return out;
 }

@@ -46,3 +46,7 @@ Everything here is a guess made while building, not a design decision. Every num
 - **Buildings:** the nine first buildings are now 99, from the roadmap's building list. All of their numbers are guesses. Simplified on purpose: a Procession Road lifts Unity by a flat 0.25 a turn for each Community near it; an Archive doubles the strongest gift and scar once, when it is finished; an Assayers' Hut is offered only on veins that give gold; one rule reduces every kind of outside harm, including walled springs and thirsty gardens.
 - **Troubles with choices:** a Settlement or Community that says nothing endures. A City that says nothing for two turns gets the second answer.
 - "Ally two armies" (the old Barracks) became Raiders' Hall, a 25% stronger army.
+- **Peoples:** six so far, each with a gift, a price and one building. All their numbers are guesses. The Highland Villages' festivals went from the approved 5 times the Culture to 7, because rivals leading them lost nearly every match as Builder. A bought army costs 60 gold, like any other, but starts ready.
+- **Seized Cities** rule themselves, as if they had seceded: their old people can occupy them again but not sack them.
+- **The tutorial and older saves** have peoples with no gift, so every lesson still teaches the plain rules.
+- **Peoples left to chance** follow from the map number, so one number always gives the same match.

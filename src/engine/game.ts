@@ -9,19 +9,21 @@ import { generateMap } from "./map.ts";
 import { armyName, PEOPLES, placeName } from "./names.ts";
 import { next } from "./rng.ts";
 import * as R from "./rules.ts";
-import type { Action, Army, BuildingId, Choice, EventKind, Flow, GameState, HexKey, Personality, Site } from "./types.ts";
+import type { Action, Army, BuildingId, Choice, EventKind, Flow, GameState, HexKey, PeopleId, Personality, Site } from "./types.ts";
 
 const NO_FLOW: Flow = { grown: 0, eaten: 0, spoiled: 0, hungry: 0, sold: 0, spent: 0, bills: 0, gold: 0 };
-export interface Setup { seed: number; players: { human: boolean; personality: Personality; name?: string }[] }
+export interface Setup { seed: number; players: { human: boolean; personality: Personality; name?: string; people?: PeopleId }[] }
 
 export function newGame({ seed, players }: Setup): GameState {
   if (players.length !== 2 && players.length !== 3) throw new Error("2 or 3 players");
+  const who = players.flatMap((p) => p.people ?? []);
+  if (new Set(who).size < who.length) throw new Error("each people can play once");
   const rng = { rng: seed | 0 };
   const map = generateMap(rng, players.length);
   const s: GameState = {
     seed, rng: rng.rng, turn: 1, map,
     players: players.map((p, id) => ({
-      id, name: p.name ?? PEOPLES[id], human: p.human, personality: p.personality,
+      id, name: p.name ?? (p.people ? C.peoples[p.people].name : PEOPLES[id]), human: p.human, personality: p.personality, ...(p.people ? { people: p.people } : {}),
       goods: { ...C.match.startingGoods }, culture: 0, cultureFromConquest: 0, ideas: 0, small: { songs: 0, kin: 0, works: 0 }, alive: true,
     })),
     sites: {}, armies: [], nextArmyId: 1, events: [], history: [],
@@ -106,8 +108,8 @@ export function whyNot(s: GameState, p: number, a: Action): string | null {
       if (x.tier === "community" && x.bar < C.unity.armyUnlock) return `Needs ${C.unity.armyUnlock}% Unity.`;
       if (R.armyHomedAt(s, a.site)) return "Its army is already in the field.";
       if (R.armyAt(s, a.site)) return "Another army is standing here.";
-      const good = x.tier === "city" ? "gold" : "grain";
-      if (goods[good] < C.army.raiseCost) return `Costs ${C.army.raiseCost} ${good}.`;
+      const { good, cost } = R.recruits(s, x);
+      if (goods[good] < cost) return `Costs ${cost} ${good}.`;
       return null;
     }
     case "disband": return s.armies.some((x) => x.id === a.army && x.owner === p) ? null : "Not your army.";
@@ -165,7 +167,7 @@ export function act(prev: GameState, p: number, a: Action): GameState {
     case "found": {
       me.goods.materials -= R.foundingCost(s, p, a.site);
       const x = addSite(s, a.site, p);
-      say(s, "found", [p], `${me.name} founded ${x.name}.`, x.key);
+      say(s, "found", [p], `The ${me.name} founded ${x.name}.`, x.key);
       break;
     }
     case "build": {
@@ -193,15 +195,15 @@ export function act(prev: GameState, p: number, a: Action): GameState {
     }
     case "custom": {
       adopt(s, p, a.id);
-      say(s, "custom", s.players.map((q) => q.id), `${me.name} took up the custom of ${C.customs.list[a.id].name}.`);
+      say(s, "custom", s.players.map((q) => q.id), `The ${me.name} took up the custom of ${C.customs.list[a.id].name}.`);
       break;
     }
     case "raise": {
-      const x = s.sites[a.site];
-      me.goods[x.tier === "city" ? "gold" : "grain"] -= C.army.raiseCost;
+      const x = s.sites[a.site], men = R.recruits(s, x);
+      me.goods[men.good] -= men.cost;
       s.armies.push({
         id: s.nextArmyId++, name: armyName(s, new Set(s.armies.map((y) => y.name))), owner: p, home: x.key, hex: x.key,
-        health: R.startHealth(x), unity: x.tier === "city" ? x.debt : x.bar, moves: 0,
+        health: men.health, unity: men.unity, moves: 0,
       });
       break;
     }
@@ -216,7 +218,7 @@ export function act(prev: GameState, p: number, a: Action): GameState {
     case "besiege": {
       const army = s.armies.find((x) => x.id === a.army)!;
       army.hex = R.targets(s, army).get(a.to)!; army.moves = 0; army.unity = R.unityAgainst(s, army, a.to); army.siege = a.to;
-      say(s, "siege", [p, s.sites[a.to].owner], `The ${army.name} of ${me.name} laid siege to ${s.sites[a.to].name}.`, a.to);
+      say(s, "siege", [p, s.sites[a.to].owner], `The ${army.name} of the ${me.name} laid siege to ${s.sites[a.to].name}.`, a.to);
       break;
     }
     case "terms": {
@@ -245,7 +247,7 @@ function attack(s: GameState, army: Army, to: HexKey, choice: Choice, alone = fa
   const p = army.owner, me = s.players[p], W = C.war, raid = choice === "raid";
   const site = s.sites[to] as Site | undefined, foe = R.armyAt(s, to);
   const victim = site ? site.owner : foe!.owner;
-  const place = site ? site.name : "open desert", them = victim >= 0 ? s.players[victim].name : "the free city";
+  const place = site ? site.name : "open desert", them = victim >= 0 ? `the ${s.players[victim].name}` : "the free city";
   const roll = () => 1 - C.combat.luck + 2 * C.combat.luck * next(s);
   army.hex = R.targets(s, army).get(to)!;
   const host = R.attackOf(s, army, to, alone).armies, guard = R.defenders(s, to);
@@ -256,14 +258,14 @@ function attack(s: GameState, army: Army, to: HexKey, choice: Choice, alone = fa
   if (atk <= def) {
     for (const a of host) beaten(s, a);
     for (const a of guard) a.health *= 1 - R.battleLoss(atk, def);
-    say(s, "battle", [p, victim], `The ${army.name} of ${me.name} ${raid ? "was driven off by" : "broke against"} ${them} at ${place}.`, to);
+    say(s, "battle", [p, victim], `The ${army.name} of the ${me.name} ${raid ? "was driven off by" : "broke against"} ${them} at ${place}.`, to);
     return;
   }
   for (const a of host) a.health *= 1 - R.battleLoss(def, atk, site ? mod("attackerLoss", site) : 1);
   if (!site) {
     for (const a of guard) if (a === foe) beaten(s, a, to); else a.health *= 0.8;
     army.hex = to;
-    say(s, "battle", [p, victim], `The ${army.name} of ${me.name} beat the ${foe!.name} in the open.`, to);
+    say(s, "battle", [p, victim], `The ${army.name} of the ${me.name} beat the ${foe!.name} in the open.`, to);
     army.won = Math.max(army.won ?? 0, C.scoring.songs.field);
     return;
   }
@@ -280,7 +282,7 @@ function attack(s: GameState, army: Army, to: HexKey, choice: Choice, alone = fa
     say(s, "raid", [p, victim], `The ${army.name} raided ${site.name} and carried off ${Math.round(l.amount)} ${l.good}.`, to);
     return;
   }
-  const o = R.outcome(site, army.unity, choice, p);
+  const o = R.outcome(site, army.unity, choice, p, R.keepsUnity(s, p));
   const working = { name: site.name, luxury: site.tier === "city" ? site.bar - o.luxuryAfter : 0, unity: army.unity - o.armyUnity, before: army.unity };
   const won: [string, string][] = o.culture > 0 ? [[`${Math.round(o.culture)} Culture`, `calc:won:${s.stats.conquests.length}`]] : [];
   army.unity = o.armyUnity;
@@ -294,7 +296,7 @@ function attack(s: GameState, army: Army, to: HexKey, choice: Choice, alone = fa
     delete site.card; delete site.loan;
     Object.assign(site, { bar: o.luxuryAfter, wreck: C.conquest.repairTurns, buildings: [], works: [], idle: false, defunded: false, cooldown: 0, lastPay: null });
     s.stats.conquests.push({ turn: s.turn, owner: p, from: victim, kind: "sack", culture: o.culture, ...working });
-    say(s, "sack", [p, victim], `${me.name} sacked ${site.name} for ${Math.round(o.culture)} Culture and left it in ruins.`, to, won);
+    say(s, "sack", [p, victim], `The ${me.name} sacked ${site.name} for ${Math.round(o.culture)} Culture and left it in ruins.`, to, won);
     return;
   }
   const city = site.tier === "city";
@@ -302,11 +304,13 @@ function attack(s: GameState, army: Army, to: HexKey, choice: Choice, alone = fa
   if (site.tier === "community" && !has("unityHold", site)) site.bar *= 1 - C.combat.seizedCommunityUnityLoss;
   delete site.card; delete site.loan;
   const back = site.held && site.held.from === p;
-  Object.assign(site, { owner: p, works: [], idle: false, defunded: false, cooldown: 0, trouble: 0, unpaid: false, lastPay: null, secededFrom: null, held: back ? null : { from: victim, left: W.holdTurns } });
+  Object.assign(site, { owner: p, works: [], idle: false, defunded: false, cooldown: 0, trouble: 0, unpaid: false, lastPay: null, secededFrom: null, held: back ? null : { from: victim, left: R.holdTurns(s, p) } });
+  // What a garrison people keeps back from the army stays behind as loyalty to the camp, not the place.
+  if (site.tier !== "settlement" && R.keepsUnity(s, p)) site.debt = Math.min(100, site.debt + working.unity);
   army.hex = to;
   rehome(s);
   s.stats.conquests.push({ turn: s.turn, owner: p, from: victim, kind: city ? "occupy" : "seize", culture: o.culture, ...working });
-  say(s, "occupy", [p, victim], `${me.name} took ${site.name} from ${them}${o.culture > 0 ? `, for ${Math.round(o.culture)} Culture` : ""}.`, to, won);
+  say(s, "occupy", [p, victim], `The ${me.name} took ${site.name} from ${them}${o.culture > 0 ? `, for ${Math.round(o.culture)} Culture` : ""}.`, to, won);
 }
 
 /** Carries out an answer to a trouble. */
@@ -326,7 +330,7 @@ function settle(s: GameState, x: Site, which: 0 | 1) {
   x.cards = [...(x.cards ?? []), card];
   if (x.trouble && x.bar < F.troubleFrom(x)) { x.trouble = 0; x.unpaid = false; }
   delete x.card;
-  say(s, "card", [x.owner], `${CARDS[card].title} in ${x.name}. ${pl.name} ${o.did}.${o.leaves ? ` It will be remembered as ${LEGACY[o.leaves].name}.` : ""}`, x.key);
+  say(s, "card", [x.owner], `${CARDS[card].title} in ${x.name}. The ${pl.name} ${o.did}.${o.leaves ? ` It will be remembered as ${LEGACY[o.leaves].name}.` : ""}`, x.key);
 }
 
 /** A besieged place answers an offer of terms. */
@@ -352,7 +356,7 @@ function answer(s: GameState, k: HexKey, yes: boolean) {
   a.hex = k;
   rehome(s);
   s.stats.conquests.push({ turn: s.turn, owner: a.owner, from: was, kind: "yield", culture: 0 });
-  say(s, "occupy", [was, a.owner], `${x.name} opened its gates to ${to.name}, and nothing was burned.`, k);
+  say(s, "occupy", [was, a.owner], `${x.name} opened its gates to the ${to.name}, and nothing was burned.`, k);
 }
 
 /** Armies whose home was lost answer to the nearest free Community or City, or scatter. */
@@ -373,7 +377,7 @@ function checkSurvivors(s: GameState) {
   for (const pl of s.players) if (pl.alive && !R.sitesOf(s, pl.id).length) {
     pl.alive = false;
     s.armies = s.armies.filter((a) => a.owner !== pl.id);
-    say(s, "end", s.players.map((x) => x.id), `${pl.name} hold no land and are gone from the desert.`);
+    say(s, "end", s.players.map((x) => x.id), `The ${pl.name} hold no land and are gone from the desert.`);
   }
   const alive = s.players.filter((x) => x.alive);
   if (alive.length <= 1) finish(s, alive[0]?.id ?? null);
@@ -402,6 +406,15 @@ const OLD: Record<string, BuildingId | Record<string, BuildingId>> = {
 export function upgrade(s: GameState): GameState {
   const sites = Object.fromEntries(Object.entries(s.sites).map(([k, x]) => [k, { ...x, buildings: [...new Set((x.buildings as string[]).map((b) => { const to = OLD[b]; return (typeof to === "object" ? to[x.type] : to ?? b) as BuildingId; }).filter((b) => IDS.includes(b)))] }]));
   return { ...s, sites };
+}
+
+/** A City leaves its people and rules itself. */
+function breakAway(s: GameState, x: Site) {
+  const was = x.owner;
+  Object.assign(x, { owner: -1, secededFrom: was, defunded: false, cooldown: 0, lastPay: null, held: null });
+  s.stats.secessions.push({ turn: s.turn, owner: was });
+  s.armies = s.armies.filter((a) => !(a.owner === was && a.hex === x.key));
+  rehome(s);
 }
 
 /** Ends the turn for everyone at once: stores, Culture, bars, armies, then secession. */
@@ -443,8 +456,11 @@ export function resolveTurn(prev: GameState): GameState {
     }
     for (const id of b.unpaidArmies) {
       const a = s.armies.find((x) => x.id === id)!;
-      say(s, "army", [p.id], `The ${a.name} went unpaid and disbanded.`, a.hex);
+      const home = s.sites[a.home];
       s.armies = s.armies.filter((x) => x !== a);
+      if (!R.seizes(s, p.id)) { say(s, "army", [p.id], `The ${a.name} went unpaid and disbanded.`, a.hex); continue; }
+      breakAway(s, home);
+      say(s, "secede", s.players.map((q) => q.id), `The ${a.name} went unpaid and seized ${home.name} from the ${p.name}. It is now a free City.`, home.key);
     }
     for (const id of b.unfedArmies) {
       const a = s.armies.find((x) => x.id === id)!;
@@ -510,7 +526,7 @@ export function resolveTurn(prev: GameState): GameState {
     const at = s.sites[a.hex], home = s.sites[a.home];
     a.health -= R.attrition(s, a);
     if (a.hex === a.home && !books[a.owner]!.unfedArmies.includes(a.id)) a.health = Math.min(1, a.health + R.healing(s, a));
-    if (at?.owner === a.owner && at.tier === "city") a.unity = R.cityLife(at, a.unity);
+    if (at?.owner === a.owner && at.tier === "city") a.unity = R.cityLife(at, a.unity, habitsOf(s, a.owner));
     else if (a.hex === a.home && home.tier === "community" && a.unity < home.bar) a.unity = Math.min(home.bar, a.unity + R.regained(home));
     if (a.won && a.hex === a.home) {
       const n = a.won * mod("songs", home), pl = s.players[a.owner];
@@ -544,7 +560,7 @@ export function resolveTurn(prev: GameState): GameState {
     const from = x.held.from, was = x.owner;
     if (from >= 0 && !s.players[from].alive || from < 0 && x.tier !== "city") { x.held = null; continue; }
     Object.assign(x, { owner: from, held: null, works: [], idle: false, defunded: false, cooldown: 0, lastPay: null });
-    say(s, "occupy", [was, from], `With no army to hold it, ${x.name} went back to ${from < 0 ? "its own people" : s.players[from].name}.`, x.key);
+    say(s, "occupy", [was, from], `With no army to hold it, ${x.name} went back to ${from < 0 ? "its own people" : `the ${s.players[from].name}`}.`, x.key);
   }
   rehome(s);
   for (const a of s.armies) if (a.health <= 0.02) say(s, "army", [a.owner], `The ${a.name} melted away.`, a.hex);
@@ -553,12 +569,11 @@ export function resolveTurn(prev: GameState): GameState {
   // Secession
   for (const at of atRisk) {
     const x = s.sites[at.key];
+    if (x.owner < 0) continue; // its own army has just taken it
     if (next(s) < C.defund.secessionChance * Math.max(0, 1 + extra("secession", x))) {
       const was = x.owner;
-      Object.assign(x, { owner: -1, secededFrom: was, defunded: false, cooldown: 0, lastPay: null });
-      s.stats.secessions.push({ turn: s.turn, owner: was });
-      s.armies = s.armies.filter((a) => !(a.owner === was && a.hex === x.key));
-      say(s, "secede", s.players.map((p) => p.id), `Unpaid and unthanked, ${x.name} broke from ${s.players[was].name} and is now a free City.`, x.key);
+      breakAway(s, x);
+      say(s, "secede", s.players.map((p) => p.id), `Unpaid and unthanked, ${x.name} broke from the ${s.players[was].name} and is now a free City.`, x.key);
     } else say(s, "secede", [x.owner], `${x.name} got nothing this turn. It may secede.`, x.key);
   }
   if (atRisk.length) rehome(s);

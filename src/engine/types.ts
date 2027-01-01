@@ -5,6 +5,7 @@ export type Tier = "settlement" | "community" | "city";
 export type SiteType = "mine" | "floodplain" | "canal" | "oasis";
 export type Terrain = "sand" | "hills" | "river" | "mountain";
 export type Personality = "builder" | "raider" | "balanced";
+export type PeopleId = "qorridim" | "temeshti" | "ashuvari" | "kuhrazi" | "azgharid" | "jundari";
 export type BuildingId = keyof typeof BUILDINGS;
 export type CardId = keyof typeof CARDS;
 /** A gift or scar is known by the building that left it, or by its own name if a trouble did. */
@@ -133,6 +134,8 @@ export interface Player {
   ideas: number;
   /** Lasting habits bought with Ideas, one for each bar at most. Older saves lack it. */
   customs?: CustomId[];
+  /** Who they are, and so what they are good at. The tutorial and older saves have none. */
+  people?: PeopleId;
   alive: boolean;
 }
 

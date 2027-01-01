@@ -137,6 +137,24 @@ of terms. 200 matches a pairing, with the land and buildings rounds in place.
 - **Wall bonuses add up and stop at +120%.** Multiplied, as first written, a fortified City could reach a defence of 154 and never fall. Now a plain City falls to one strong army within three turns of siege, and the strongest needs two or three armies together.
 - **Rivals never opened their gates on terms in these matches**, and Balanced and Builder hardly raid.
 
+## The peoples round
+
+Each people against tribes with no gift, the same temperament on both sides, seats swapped. 14 matches a cell, 26 for
+the last two rows, so read each cell as give or take 20 points or more.
+
+| Wins | Builder | Raider | Balanced |
+|---|---|---|---|
+| Clans of Qorridim | 86% | 57% | 36% |
+| Merchant Princes of Temesh | 64% | 50% | 57% |
+| Canal Kings of Ashuvar | 50% | 50% | 43% |
+| Garrison Lords of Jundar | 64% | 43% | 64% |
+| Highland Villages of Kuhraz | 31% | 62% | 42% |
+| Slave Sultans of Azghar | 46% | 42% | 27% |
+
+- **Nobody runs away with it.** Average Culture stays within about 18% of the other side in every cell.
+- **Slave Sultans look weakest in a rival's hands.** Removing their extra army pay only moved Balanced from 27% to 38%, so the price is not the whole reason: rivals don't yet plan around buying an army the moment they need one.
+- **Highland Villages suit Raider**, who already keeps Communities. They made about 60 Culture from festivals a match, against 2 to 20 for anyone else.
+
 ## Is the advance decision real?
 
 Partly. Playing Builder with attacks off and changing only when it advances its Settlements (12 matches each):

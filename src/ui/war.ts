@@ -91,9 +91,9 @@ export function alarms(s: GameState, me: number): string[] {
 }
 /** What will be lost at the end of the turn for want of an army. */
 export function slipping(s: GameState, me: number): string[] {
-  return R.sitesOf(s, me).filter((x) => x.held && R.armyAt(s, x.key)?.owner !== me).map((x) => `No army is holding ${x.name}, so it will go back to ${x.held!.from < 0 ? "its own people" : s.players[x.held!.from].name}.`);
+  return R.sitesOf(s, me).filter((x) => x.held && R.armyAt(s, x.key)?.owner !== me).map((x) => `No army is holding ${x.name}, so it will go back to ${x.held!.from < 0 ? "its own people" : `the ${s.players[x.held!.from].name}`}.`);
 }
-export const heldLine = (s: GameState, x: Site) => (x.held ? `Just taken. An army must stay inside for <b>${turns(x.held.left)}</b> more, or it goes back to ${x.held.from < 0 ? "its own people" : esc(s.players[x.held.from].name)}.` : "");
+export const heldLine = (s: GameState, x: Site) => (x.held ? `Just taken. An army must stay inside for <b>${turns(x.held.left)}</b> more, or it goes back to ${x.held.from < 0 ? "its own people" : `the ${esc(s.players[x.held.from].name)}`}.` : "");
 
 // ---------- a fight, before it is fought ----------
 export function battleDialog(s: GameState, a: Army, to: HexKey, alone = false): string {
@@ -104,15 +104,16 @@ export function battleDialog(s: GameState, a: Army, to: HexKey, alone = false): 
   // Every figure below opens its own working.
   const of = (what: string, choice: string, text: string) => tip(text, `calc:${what}:${a.id}:${to}:${choice}:${at}`);
   const col = (title: string, gain: string[], cost: string[], btn: string) => `<div class="fork"><h3>${title}</h3><h4>You gain</h4><ul>${gain.map((t) => `<li>${t}</li>`).join("")}</ul><h4>It costs</h4><ul>${cost.map((t) => `<li>${t}</li>`).join("")}</ul>${btn}</div>`;
-  const home = "The men have won what they came for and want to go home", cut = x ? R.pollutionCut(s, x.key) : 0, hold = `An army must stay in it for ${turns(W.holdTurns)}, or it goes back`;
+  const keeps = R.keepsUnity(s, me), home = "The men have won what they came for and want to go home", cut = x ? R.pollutionCut(s, x.key) : 0, hold = `An army must stay in it for ${turns(R.holdTurns(s, me))}, or it goes back`;
+  const spent = keeps ? `${of("spend", "occupy", n0(b.unity * (1 - keeps)))} of the army's ${n0(b.unity)} Unity${x && x.tier !== "settlement" ? `, which stays in ${x.name} as inherited debt` : ""}` : `All of the army's Unity (${of("spend", "occupy", n0(b.unity))}). ${home}`;
   let forks = `<div class="btns">${go("Attack", "occupy")}</div>`;
   if (x) {
     const raid = R.previewBattle(s, a, to, { alone, raid: true })!, l = R.loot(s, x), o = b.occupy!, k = b.sack, cols: string[] = [];
     const quarrel = b.armies.length > 1 ? [`${of("quarrel", "", `${W.hostQuarrel * (b.armies.length - 1)} Unity`)} from each army, in quarrels over the spoils`] : [];
     if (!x.wreck) cols.push(col("Raid", [`<b>${tip(`${n0(l.amount)} ${l.good}`, `calc:haul:${x.key}`)}</b> carried off`, `${of("chance", "raid", pct(raid.chance))} to win, because you only need to get in and out`], [`${pct(W.raidUnityLoss)} of the army's Unity`, `Nothing is taken over. Its ${x.tier === "city" ? `Luxury falls by ${W.raidLuxury}` : `${x.tier === "community" ? "Unity" : "Extraction"} falls by ${W.raidBar}`}`, `It can't be raided again for ${turns(W.raidRest)}`, ...quarrel], go("Raid it", "raid")));
-    if (x.tier !== "city") cols.push(col("Occupy", [`${x.name}, a ${TYPE[x.type]} ${TIER[x.tier]} at ${n0(x.bar)}%`, `${tip(`${n1(F.siteOutput(taken(x), cut, habitsOf(s, me)))} ${C.siteTypes[x.type].good}`, `calc:outputafter:${x.key}`)} a turn`], [`All of the army's Unity (${of("spend", "occupy", n0(b.unity))}). ${home}`, hold, ...(x.tier === "community" ? [tip("Half the Community's own Unity", `calc:halved:${x.key}`)] : []), ...(x.debt > 0 ? [`${tip(n0(x.debt), `calc:dmult:${x.debt}:Extraction`)} inherited Extraction comes with it`] : []), ...quarrel], go("Attack and occupy", "occupy")));
+    if (x.tier !== "city") cols.push(col("Occupy", [`${x.name}, a ${TYPE[x.type]} ${TIER[x.tier]} at ${n0(x.bar)}%`, `${tip(`${n1(F.siteOutput(taken(x), cut, habitsOf(s, me)))} ${C.siteTypes[x.type].good}`, `calc:outputafter:${x.key}`)} a turn`], [spent, hold, ...(x.tier === "community" ? [tip("Half the Community's own Unity", `calc:halved:${x.key}`)] : []), ...(x.debt > 0 ? [`${tip(n0(x.debt), `calc:dmult:${x.debt}:Extraction`)} inherited Extraction comes with it`] : []), ...quarrel], go("Attack and occupy", "occupy")));
     else {
-      cols.push(col("Occupy", [`${x.name} itself, ${x.wreck ? "in ruins" : `making ${tip(`${n1(R.cultureOf(s, taken(x)))} Culture`, `calc:cultureafter:${x.key}`)} a turn`}`, `<b>${of("take", "occupy", `${n0(o.culture)} Culture`)}</b> at once`], [`All of the army's Unity (${of("spend", "occupy", n0(b.unity))}). ${home}`, hold, `A bill of ${tip(`${n0(R.billOf(s, taken(x)))} gold`, `calc:billafter:${x.key}`)} a turn, and growing`, `Its Luxury falls from ${n0(x.bar)} to ${tip(n0(o.luxuryAfter), `calc:fall:${x.key}`)}`, ...quarrel], go("Attack and occupy", "occupy")));
+      cols.push(col("Occupy", [`${x.name} itself, ${x.wreck ? "in ruins" : `making ${tip(`${n1(R.cultureOf(s, taken(x)))} Culture`, `calc:cultureafter:${x.key}`)} a turn`}`, `<b>${of("take", "occupy", `${n0(o.culture)} Culture`)}</b> at once`], [spent, hold, `A bill of ${tip(`${n0(R.billOf(s, taken(x)))} gold`, `calc:billafter:${x.key}`)} a turn, and growing`, `Its Luxury falls from ${n0(x.bar)} to ${tip(n0(o.luxuryAfter), `calc:fall:${x.key}`)}`, ...quarrel], go("Attack and occupy", "occupy")));
       cols.push(k ? col("Sack", [`<b>${of("take", "sack", `${n0(k.culture)} Culture`)}</b> at once`, `${x.name} makes nothing for ${tip(`${C.conquest.repairTurns} turns`, "calc:ruin")} or more`], [`${of("spend", "sack", n0(b.unity - k.armyUnity))} of the army's ${n0(b.unity)} Unity`, "You don't hold the City", "Its Luxury is gone, so there is nothing to sack again for a long time", ...quarrel], go("Attack and sack", "sack")) : `<div class="fork off"><h3>Sack</h3><p>${esc(b.sackBan!)}</p></div>`);
     }
     forks = `<div class="forks">${cols.join("")}</div>`;

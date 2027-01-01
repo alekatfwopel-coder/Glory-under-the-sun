@@ -3,7 +3,7 @@ import { CONFIG as C } from "../config.ts";
 import { extra, has, LEGACY, mod } from "./effects.ts";
 import { chance } from "./hash.ts";
 import { armiesOf, armyHomedAt, sitesOf } from "./rules.ts";
-import type { BuildingId, CardId, GameState, LegacyId, Site, TraitId } from "./types.ts";
+import type { BuildingId, CardId, GameState, LegacyId, PeopleId, Site, TraitId } from "./types.ts";
 
 /** Buildings: what a place is offered, how work goes on, and what is left when it advances. */
 export const IDS = Object.keys(BUILDINGS) as BuildingId[];
@@ -12,7 +12,7 @@ export const giftsAt = (x: Site) => (x.legacies ?? []).filter((l) => LEGACY[l.id
 
 function open(s: GameState, x: Site, id: BuildingId): boolean {
   const b = plan(id);
-  if (b.tier !== x.tier || b.war || (b.trait && !x.traits?.includes(b.trait))) return false;
+  if (b.tier !== x.tier || b.war || b.people || (b.trait && !x.traits?.includes(b.trait))) return false;
   if (!b.trait && x.tier === "settlement" && b.family !== "any" && b.family !== x.type) return false;
   switch (b.needs) {
     case "vein": return !!x.traits?.some((t) => (C.land.traits[t].effects as readonly { on: string }[]).some((e) => e.on === "sideGold"));
@@ -31,7 +31,12 @@ export function offerFor(s: GameState, x: Site): BuildingId[] {
     : [...new Set(fit.map((id) => plan(id).family))].filter((f) => f !== "trait").flatMap((f) => by(f).slice(0, o.family));
   return [...pick, ...by("trait")];
 }
-export const offerOf = (s: GameState, x: Site): BuildingId[] => x.offer ?? offerFor(s, x);
+/** What one people alone can build. It goes with whoever holds the place. */
+export const ownWork = (p: PeopleId): BuildingId => IDS.find((id) => plan(id).people === p)!;
+export const offerOf = (s: GameState, x: Site): BuildingId[] => {
+  const who = s.players[x.owner]?.people, mine = who && ownWork(who), list = x.offer ?? offerFor(s, x);
+  return mine && plan(mine).tier === x.tier ? [mine, ...list] : list;
+};
 
 // ---------- advancing ----------
 /** What its finished buildings would leave behind if it advanced now. */

@@ -1,7 +1,7 @@
 import { CONFIG as C } from "../config.ts";
 import type { Count, Gives } from "../buildings.ts";
 import { again, giftsAt, installment, plan, upkeepRate } from "./build.ts";
-import { causes, extra, habitsOf, has, mod, steps, type Cause, type Effect, type EffectKey } from "./effects.ts";
+import { causes, extra, habitsOf, has, mod, steps, type Cause, type Effect, type EffectKey, type Habits } from "./effects.ts";
 import * as F from "./formulas.ts";
 import { chance } from "./hash.ts";
 import { distance, neighbours } from "./hex.ts";
@@ -230,7 +230,7 @@ export function siegeSteps(s: GameState, by: Army[], x: Site, turns = 15): Siege
     const attack = together(mine.map((a) => fightStrength(s, a, x.key, true))), defence = standing(s, y, t ? g.filter((a) => a.health > 0.02) : defenders(s, x.key));
     out.push({ attack, defence, chance: winChance(attack, defence), stores: y.stores, unity: Math.min(...mine.map((a) => a.unity)) });
     for (const a of mine) { a.health -= attrition(s, a); a.unity = Math.max(0, a.unity - q); }
-    for (const a of g) { if (y.tier === "city") a.unity = cityLife(y, a.unity); if (y.stores - eat <= 0) a.health -= C.army.unfedDamage; }
+    for (const a of g) { if (y.tier === "city") a.unity = cityLife(y, a.unity, habitsOf(s, a.owner)); if (y.stores - eat <= 0) a.health -= C.army.unfedDamage; }
     if (mine.some((a) => a.unity <= 0 || a.health <= 0.1)) break;
   }
   return out;
@@ -248,16 +248,31 @@ export function attrition(s: GameState, a: Army): number {
   return distance(a.hex, a.home) * C.army.attritionPerHex * Math.max(0, 1 - a.unity / C.army.tirelessUnity) * stamina(s, a) * mod("tiring", s.sites[a.home], habitsOf(s, a.owner));
 }
 /** What a turn in a City leaves of a garrison's Unity. */
-export const cityLife = (at: Site, unity: number) => Math.max(0, unity - F.flush(unity) * mod("garrisonDrain", at));
+export const cityLife = (at: Site, unity: number, habits: Habits) => Math.max(0, unity - F.flush(unity) * mod("garrisonDrain", at, habits));
+export const cityPay = (s: GameState, home: Site) => (C.army.cityPayBase + C.army.cityPayPerLuxury * home.bar) * mod("cityPay", home, habitsOf(s, home.owner)) * mod("armyUpkeep", home);
 export function armyPay(s: GameState, a: Army): { good: Good; amount: number } {
   const home = s.sites[a.home];
   return home.tier === "city"
-    ? { good: "gold", amount: (C.army.cityPayBase + C.army.cityPayPerLuxury * home.bar) * mod("cityPay", home) * mod("armyUpkeep", home) }
+    ? { good: "gold", amount: cityPay(s, home) }
     : { good: "grain", amount: C.army.grainUpkeep * mod("armyUpkeep", home) };
 }
 /** Health an army gets back in a turn at home. */
 export const healing = (s: GameState, a: Army) => C.army.healPerTurn * mod("heal", s.sites[a.home]) * (1 + realm(s, a.owner, "healAll"));
 export const regained = (home: Site) => C.army.unityPerTurnAtHome * mod("homeUnity", home);
+/** Rules of a people's own, beyond their effects. */
+const own = (s: GameState, p: number) => { const id = s.players[p]?.people; return id ? (C.peoples[id] as { bought?: { gold: number; health: number; unity: number }; seizes?: boolean; keepsUnity?: number; holdTurns?: number }) : {}; };
+/** Share of its Unity an army keeps once it has taken a place. */
+export const keepsUnity = (s: GameState, p: number) => own(s, p).keepsUnity ?? 0;
+/** Turns an army must stay in a place it took. */
+export const holdTurns = (s: GameState, p: number) => own(s, p).holdTurns ?? C.war.holdTurns;
+/** Whether its unpaid armies take the City they serve. */
+export const seizes = (s: GameState, p: number) => !!own(s, p).seizes;
+/** What a new army costs here and what it is like on its first day. */
+export function recruits(s: GameState, x: Site): { good: "gold" | "grain"; cost: number; health: number; unity: number; bought: boolean } {
+  const b = x.tier === "city" ? own(s, x.owner).bought : undefined;
+  return b ? { good: "gold", cost: b.gold, health: b.health, unity: Math.min(100, Math.max(x.debt, b.unity + extra("drill", x))), bought: true }
+    : { good: x.tier === "city" ? "gold" : "grain", cost: C.army.raiseCost, health: startHealth(x), unity: x.tier === "city" ? x.debt : x.bar, bought: false };
+}
 export const startHealth = (x: Site) => Math.min(1, C.army.startHealth * mod("raiseHealth", x));
 
 const hostile = (s: GameState, p: number, k: HexKey) => {
@@ -314,13 +329,13 @@ export interface BattlePreview {
   /** Who fights, and the Unity the first of them has once the fighting is over. */
   armies: number[]; unity: number;
 }
-export function outcome(site: Site, unity: number, choice: "occupy" | "sack", p: number): Outcome {
+export function outcome(site: Site, unity: number, choice: "occupy" | "sack", p: number, keeps = 0): Outcome {
   if (site.tier !== "city") {
-    return { culture: 0, armyUnity: unity * (1 - C.combat.seizeUnityLoss), luxuryAfter: 0 };
+    return { culture: 0, armyUnity: unity * (1 - C.combat.seizeUnityLoss * (1 - keeps)), luxuryAfter: 0 };
   }
   const k = C.conquest;
   const lux = site.bar * (choice === "sack" ? k.sackLuxuryLoss : k.occupyLuxuryLoss);
-  const lost = unity * (choice === "sack" ? k.sackUnityLoss : k.occupyUnityLoss);
+  const lost = unity * (choice === "sack" ? k.sackUnityLoss : k.occupyUnityLoss * (1 - keeps));
   const paid = site.secededFrom !== p || k.formerOwnerPayout;
   return { culture: paid ? F.conquestCulture(lux, lost) * (choice === "sack" ? k.sackPayout * mod("prize", site) : 1) : 0, armyUnity: unity - lost, luxuryAfter: site.bar - lux };
 }
@@ -340,7 +355,7 @@ export function previewBattle(s: GameState, a: Army, to: HexKey, { alone = false
   return {
     from, attack, defence, chance: winChance(attack, defence), healthAfter: a.health * (1 - battleLoss(defence, attack, site ? mod("attackerLoss", site) : 1)),
     site, canOccupy: !!site, canSack: !!site && !ban, sackBan: ban, armies: by.armies.map((y) => y.id), unity,
-    occupy: site ? outcome(site, unity, "occupy", a.owner) : null,
+    occupy: site ? outcome(site, unity, "occupy", a.owner, keepsUnity(s, a.owner)) : null,
     sack: site && !ban ? outcome(site, unity, "sack", a.owner) : null,
   };
 }
@@ -376,12 +391,12 @@ export function ledger(s: GameState, p: number): Ledger {
 
   const mine = sitesOf(s, p), habits = habitsOf(s, p), share = (x: Site) => C.defund.payShare * mod("defundShare", x, habits);
   for (const x of mine) {
-    if (shut.has(x.key)) { L.kin += F.kinCulture(x); continue; } // nothing gets out past a siege
+    if (shut.has(x.key)) { L.kin += F.kinCulture(x, habits); continue; } // nothing gets out past a siege
     const out = siteOutputNow(s, x);
     earn({ good: C.siteTypes[x.type].good, amount: out, label: x.name, hex: x.key });
     for (const y of landYield(s, x, out)) earn({ good: y.good, amount: y.amount, label: y.label, key: y.key, hex: x.key });
     gives(s, x).forEach((g, i) => { if (g.amount > 0 && g.good !== "culture" && g.good !== "ideas") earn({ good: g.good as Good, amount: g.amount, label: `${x.name} ${low(g.cause.label)}`, hex: x.key, key: `calc:give:${x.key}:${i}` }); });
-    L.kin += F.kinCulture(x);
+    L.kin += F.kinCulture(x, habits);
   }
 
   // Grain goes to Communities, then armies, then Cities, the smallest appetite first. Whoever can't be fed eats what is left.
