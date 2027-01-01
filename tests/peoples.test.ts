@@ -86,3 +86,17 @@ it.each(PEOPLE_IDS)("the %s play to the end, and every figure on the way shows i
     s = resolveTurn(s);
   }
 });
+it.each(["city", "community"] as const)("a seized City takes the army standing in it, and the turn still ends (its home a %s)", (tier) => {
+  const s = match("azgharid"), [one, two, rest] = R.sitesOf(s, 0);
+  Object.assign(one, { tier: "city", bar: 60 }); Object.assign(two, { tier, bar: 60, type: "mine" }); delete s.sites[rest.key];
+  Object.assign(s.players[0].goods, { gold: 120, grain: 500 });
+  const t = act(act(s, 0, { type: "raise", site: one.key }), 0, { type: "raise", site: two.key });
+  t.armies[1].hex = one.key; t.armies[0].hex = two.key;
+  Object.assign(t.players[0].goods, { gold: 0, grain: 0 });
+  const b = R.ledger(t, 0);
+  expect(b.unpaidArmies).toContain(t.armies[0].id);
+  expect(tier === "city" ? b.unpaidArmies : b.unfedArmies).toContain(t.armies[1].id);
+  const u = resolveTurn(t);
+  expect(u.sites[one.key].owner).toBe(-1);
+  expect(u.armies).toHaveLength(0);
+});

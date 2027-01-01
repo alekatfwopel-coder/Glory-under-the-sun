@@ -455,7 +455,8 @@ export function resolveTurn(prev: GameState): GameState {
       x.lastPay = st;
     }
     for (const id of b.unpaidArmies) {
-      const a = s.armies.find((x) => x.id === id)!;
+      const a = s.armies.find((x) => x.id === id);
+      if (!a) continue; // lost when another army seized the City it stood in
       const home = s.sites[a.home];
       s.armies = s.armies.filter((x) => x !== a);
       if (!R.seizes(s, p.id)) { say(s, "army", [p.id], `The ${a.name} went unpaid and disbanded.`, a.hex); continue; }
@@ -463,7 +464,8 @@ export function resolveTurn(prev: GameState): GameState {
       say(s, "secede", s.players.map((q) => q.id), `The ${a.name} went unpaid and seized ${home.name} from the ${p.name}. It is now a free City.`, home.key);
     }
     for (const id of b.unfedArmies) {
-      const a = s.armies.find((x) => x.id === id)!;
+      const a = s.armies.find((x) => x.id === id);
+      if (!a) continue;
       a.health -= C.army.unfedDamage;
       say(s, "army", [p.id], `The ${a.name} went hungry.`, a.hex);
     }
