@@ -18,6 +18,7 @@ Needs Node 22.18 or later.
 ## Where things are
 
 - `src/config.ts`: every tunable number, commented
+- `src/buildings.ts`: the 99 buildings, what they leave behind, and the troubles that want an answer
 - `src/engine/`: the rules, as pure functions with a seeded random generator and no browser code
 - `src/ai/`: the Builder, Raider and Balanced rivals, which play through the same actions as you
 - `src/ui/`: the map, the panels and the tutorial (`tutorial.ts` holds every lesson)

@@ -66,7 +66,7 @@ export const CONFIG = {
     growth: 1, //             [prov]  per turn, suppressed by inherited Unity [prov]
     culturePerLuxury: 1 / 10, // [spec]
     costOffset: 30, //        [spec]  gold per turn = L × (L + offset) / divisor
-    costDivisor: 45, //       [guess] was 40 [spec]; bills dropped 11% because grain can no longer be dumped for gold
+    costDivisor: 40, //       [spec]; was 45 for a while, until the buildings brought in more gold
     ideasPerLuxury: 1 / 20, // [guess] spent on customs
   },
 
@@ -113,7 +113,7 @@ export const CONFIG = {
       highrock: { name: "High rock", found: ["mine", "floodplain", "canal", "oasis"], worth: 3, effects: [{ on: "extractionGrowth", in: ["settlement"], by: -0.25 }, { on: "defence", in: ["settlement", "community"], by: 0.5, grows: true }, { on: "defence", in: ["city"], by: 1, grows: true }, { on: "luxuryGrowth", in: ["city"], by: -0.25 }] },
       ruins: { name: "Old ruins", found: ["mine", "floodplain", "canal", "oasis"], worth: 3, effects: [{ on: "unityGrowth", in: ["community"], by: 0.25 }, { on: "monumentCulture", in: ["city"], by: 0.5, grows: true }] },
       holyhill: { name: "Holy hill", found: ["mine", "floodplain", "canal", "oasis"], worth: 3, effects: [{ on: "unityGrowth", in: ["community"], by: 0.25 }, { on: "unityDrain", in: ["city"], by: -0.2 }, { on: "pilgrims", in: ["city"], by: 0.1 }] },
-      copper: { name: "Copper hills", found: ["mine"], worth: 3, effects: [{ on: "sideGold", in: ["settlement"], by: 0.6, fades: true }, { on: "cityArmy", in: ["city"], by: 0.25, grows: true }, { on: "bill", in: ["city"], by: -0.15, grows: true }] },
+      copper: { name: "Copper hills", found: ["mine"], worth: 3, effects: [{ on: "sideGold", in: ["settlement"], by: 0.6, fades: true }, { on: "army", in: ["city"], by: 0.25, grows: true }, { on: "bill", in: ["city"], by: -0.15, grows: true }] },
       salt: { name: "Salt pan", found: ["mine"], worth: 4, effects: [{ on: "sideGold", in: ["settlement", "community"], by: 0.3, grows: true }, { on: "output", in: ["settlement", "community"], by: -0.2 }, { on: "culture", in: ["city"], by: 0.2, grows: true }, { on: "luxuryGrowth", in: ["city"], by: 0.25 }] },
       marble: { name: "Marble face", found: ["mine"], worth: 2, effects: [{ on: "sideGold", in: ["settlement"], by: 0.5, from: 60 }, { on: "trouble", in: ["settlement"], by: 1 }, { on: "extractionDrain", in: ["community"], by: 0.8 }, { on: "monumentCost", in: ["city"], by: -0.4, grows: true }] },
       pitch: { name: "Pitch seep", found: ["mine"], worth: 1, effects: [{ on: "output", in: ["settlement", "community"], by: 0.4 }, { on: "extractionDrain", in: ["community"], by: -0.5 }, { on: "foul", in: ["settlement", "community"], by: 0.5 }, { on: "attackerLoss", in: ["city"], by: 0.5, grows: true }] },
@@ -128,7 +128,7 @@ export const CONFIG = {
       incense: { name: "Incense trees", found: ["oasis"], worth: 5, effects: [{ on: "output", in: ["settlement", "community"], by: 0.4, grows: true, wears: true }, { on: "unityDrain", in: ["city"], by: 0.25 }] },
       // The first copper, marble and pitch. To bring them back, swap these in for their namesakes above, and
       // restore their cityPull (copper -5, no marble or pitch) and their words in ui/land.ts.
-      // copper: { name: "Copper hills", found: ["mine"], worth: 3, effects: [{ on: "sideGold", in: ["settlement", "community"], by: 0.2, grows: true }, { on: "cityArmy", in: ["city"], by: 0.25, grows: true }] },
+      // copper: { name: "Copper hills", found: ["mine"], worth: 3, effects: [{ on: "sideGold", in: ["settlement", "community"], by: 0.2, grows: true }, { on: "army", in: ["city"], by: 0.25, grows: true }] },
       // marble: { name: "Marble face", found: ["mine"], worth: 2, effects: [{ on: "output", in: ["settlement", "community"], by: 0.3, grows: true }, { on: "trouble", in: ["settlement"], by: 1 }, { on: "monumentCost", in: ["city"], by: -0.4, grows: true }] },
       // pitch: { name: "Pitch seep", found: ["mine"], worth: 1, effects: [{ on: "output", in: ["settlement", "community"], by: 0.3, grows: true }, { on: "foul", in: ["settlement", "community"], by: 0.5 }, { on: "attackerLoss", in: ["city"], by: 0.5, grows: true }] },
     },
@@ -218,21 +218,33 @@ export const CONFIG = {
 
   slots: {
     unlockAt: {
-      settlement: [20, 60], // [guess] bar needed for the first and second slot
+      settlement: [20, 60], // [guess] bar needed for each slot
       community: [15, 50], //  [guess]
-      city: [10, 40], //       [guess]
+      city: [10, 30, 50], //   [guess]
     },
-    buildings: {
-      deepworks: { tier: "settlement", good: "materials", cost: 25, growthMult: 1.5 }, //   [guess]
-      tending: { tier: "settlement", good: "materials", cost: 25, growthMult: 0.5 }, //     [guess]
-      sideworks: { tier: "settlement", good: "materials", cost: 30, sideShare: 0.3 }, //    [guess]
-      companytown: { tier: "community", good: "materials", cost: 40, outputMult: 2 }, //    [guess]
-      pridework: { tier: "community", good: "materials", cost: 40, growthMult: 1.5 }, //    [guess]
-      barracks: { tier: "community", good: "materials", cost: 50, strengthMult: 1.35 }, //   [guess]
-      austerity: { tier: "city", good: "materials", cost: 60, growthMult: 0.5, cultureMult: 0.85, ideasMult: 0.5 }, // [guess] restraint
-      festival: { tier: "city", good: "materials", cost: 60, growthMult: 2 }, //            [guess] double-down
-      monument: { tier: "city", good: "gold", cost: 200, cultureLump: 12 }, //              [guess]
-    },
+    /** What each site is offered: so many from its own land and from any land, or so many from each family. */
+    offer: { own: 3, any: 1, family: 1 }, // [guess]
+    upkeep: { settlement: 0, community: 1, city: 2 }, // [guess] materials a turn for each finished building
+    monumentAgain: 0.5, //     [guess] each further great monument costs this much more, where they can repeat
+    guardRange: 2, //          [guess] hexes that Signal Fires watch over
+    supplyRange: 3, //         [guess] hexes a Supply Track makes cheaper to found in
+    dryCost: 3, //             [guess] grain a turn for Terraced Gardens with no aquifer to draw on
+    lender: { turns: 5, rest: 10 }, // [guess] a bill put off is repaid over so many turns, and the lenders listen again after so many
+  },
+
+  /** Troubles that ask for a choice. The cards themselves are in buildings.ts. */
+  cards: {
+    every: 5, //              [guess] turns between cards while a site stays at 100%
+    fine: 0.25, //            [guess] added to the bill after a preacher is thrown out
+    slack: 0.5, //            [guess] output while a field rests or a well is rationed
+  },
+
+  /** Small ways to score. Cities stay the main source. */
+  scoring: {
+    song: 1, //               [guess] Culture when an army comes home from a victory
+    citySong: 3, //           [guess] and if it took or sacked a City
+    kinFrom: 50, //           [guess] Unity from which a Community's festivals make Culture
+    kinMost: 0.25, //         [guess] Culture a turn at 100 Unity
   },
 
   map: {
@@ -260,7 +272,6 @@ export const CONFIG = {
       goldNeed: 0.25,           // the mix of sites it wants
       grainNeed: 0.25,
       materialsNeed: 0.35,
-      build: { settlement: [], community: ["companytown"], city: ["monument"] },
       customs: ["patronage", "digging", "guestright"], // in the order it buys them
     },
     raider: {
@@ -279,7 +290,6 @@ export const CONFIG = {
       goldNeed: 0.25,
       grainNeed: 0.4,
       materialsNeed: 0.35,
-      build: { settlement: ["sideworks", "tending"], community: ["barracks", "companytown"], city: ["festival", "monument"] },
       customs: ["sworn", "digging", "patronage"],
     },
     balanced: {
@@ -298,13 +308,15 @@ export const CONFIG = {
       goldNeed: 0.35,
       grainNeed: 0.25,
       materialsNeed: 0.33,
-      build: { settlement: ["sideworks", "tending"], community: ["barracks", "companytown"], city: ["monument"] },
       customs: ["patronage", "digging", "guestright"],
     },
     landPull: 0.35, //        how much it wants a trait, for each point of the trait's worth
     roughReturn: 1.3, //      founds on hard ground only if it should earn this many times what its price would sell for
     /** How many points sooner it hurries a place with this land towards being a City, or later if below zero. */
     cityPull: { pigment: 25, turquoise: 20, salt: 20, holyhill: 10, highrock: 10, spring: 10, copper: 20, marble: -30, pitch: 10, crossing: -20, incense: -10 } as Partial<Record<string, number>>,
+    wantAtLeast: 2, //        builds nothing it likes less than this (see `want` in buildings.ts)
+    payback: { settlement: 4, community: 6, city: 10 }, // turns of use it wants from a building once it stands
+    foundFirst: 0.5, //       share of a new site's price it keeps back before building, while there is land to take
     foodAhead: 15, //         turns of City growth it allows for when it judges its grain
     farmsWanted: 15, //       keep every farm while grain grows by less than this a turn
     farmsNeeded: 5, //        and look for more while it grows by less than this

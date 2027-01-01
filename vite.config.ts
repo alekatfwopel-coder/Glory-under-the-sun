@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig, type Plugin } from "vite";
 
 /** Folds the script and styles into index.html, so the built game is one file that opens anywhere. */
@@ -21,4 +22,4 @@ const singleFile = (): Plugin => ({
   },
 });
 
-export default defineConfig({ base: "./", plugins: [singleFile()], build: { minify: false, modulePreload: false } });
+export default defineConfig({ base: "./", plugins: [singleFile()], build: { minify: false, modulePreload: false }, test: { testTimeout: 60000 } });

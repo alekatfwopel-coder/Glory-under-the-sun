@@ -100,10 +100,23 @@ high rock 10 to 20%.
 
 Copper, marble and pitch were changed on 1 January 2027, because at first they didn't move the moment at all.
 Copper now pays early, marble pays late and heals fast, and pitch pays at a flat rate but leaves a debt that
-takes about three times as long to clear (59 turns from 100 Extraction, against 18). The first versions are kept
+takes twice as long to clear (36 turns from 100 Extraction, against 18). The first versions are kept
 as comments in `src/config.ts` and `src/ui/land.ts`. Over 50 matches a pairing the balance stayed put: Raider beats Builder
 74%, Balanced beats Raider 54%, Builder beats Balanced 60% in a truce.
 This ignores rivals and everything else an empire is doing.
+
+## The buildings round
+
+Every place is offered a short list of its own, paid for over several turns. A building is gone when its site
+advances, but it leaves a gift or a scar whose strength is the bar at that moment. So gifts reward staying and
+scars reward leaving early, and the next tier's list is on show before you decide.
+
+Small ways to score were added with it: some buildings and gifts make a little Culture, a proud Community makes
+up to 0.25 a turn, and an army that comes home from a victory brings a song. Together they are 10 to 15% of a
+winning score in rivals' matches, under the fifth that was asked for.
+
+City bills went back from Luxury x (Luxury + 30) / 45 to / 40, the first design's number. They had been lowered
+when dumping grain for gold stopped working, and buildings now bring that gold back.
 
 ## Is the advance decision real?
 

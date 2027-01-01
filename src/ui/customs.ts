@@ -3,8 +3,7 @@ import { CUSTOMS, barOf, customCost, held, nextCost, replaces } from "../engine/
 import { causes, habitsOf, mod, type Cause, type Effect, type EffectKey, type Habits } from "../engine/effects.ts";
 import { whyNot } from "../engine/game.ts";
 import * as R from "../engine/rules.ts";
-import type { CustomBar, CustomId, GameState, Site, TraitId } from "../engine/types.ts";
-import { traitName } from "./land.ts";
+import type { CustomBar, CustomId, GameState, Site } from "../engine/types.ts";
 import { esc, n0, n1, pct } from "./text.ts";
 
 /** Everything the player sees of customs. */
@@ -17,17 +16,18 @@ export const CUSTOM: Record<CustomId, { text: string; why: string }> = {
   guestright: { text: `Inherited Unity drains ${by("guestright", "unityDrain")} faster in Cities.`, why: "A people who owe every stranger a meal open up sooner." },
   bloodprice: { text: `Feuds in Communities at 100% take ${by("bloodprice", "trouble")} less: less grain, less lost output and less harm to the army.`, why: "A death paid for in goods need not be paid for in deaths." },
   sworn: { text: `Armies from Communities tire up to ${by("sworn", "tiring")} less far from home, growing with their Community's Unity.`, why: "Men bound by oath carry a piece of home with them." },
-  granaries: { text: `Cities eat up to ${by("granaries", "appetite")} less grain, in full from Luxury ${fed}. A defunded City needs ${pct(C.defund.payShare * mod("defundShare", { tier: "city", bar: 0 } as Site, ["granaries"]))} of its bill, not ${pct(C.defund.payShare)}.`, why: "Stores kept for everybody waste less, and carry a City through a bad year." },
+  granaries: { text: `Cities eat up to ${by("granaries", "appetite")} less grain, in full from Luxury ${fed}. A defunded City needs ${pct(C.defund.payShare * mod("defundShare", { tier: "city", bar: 0, buildings: [] as Site["buildings"] } as Site, ["granaries"]))} of its bill, not ${pct(C.defund.payShare)}.`, why: "Stores kept for everybody waste less, and carry a City through a bad year." },
   simpletable: { text: `Luxury grows ${by("simpletable", "luxuryGrowth")} slower, and Cities make ${by("simpletable", "ideas")} fewer Ideas.`, why: "When the great eat plainly, nobody feels owed a feast." },
   patronage: { text: `Cities make up to ${by("patronage", "culture")} more Culture, for a bill up to ${by("patronage", "bill")} higher. Both are in full from Luxury ${fed}.`, why: "Poets and builders cost money, and are remembered." },
 };
 const BAR_NAME: Record<CustomBar, string> = { extraction: "Extraction", unity: "Unity", luxury: "Luxury" };
 export const customName = (id: CustomId) => C.customs.list[id].name;
-const causeName = (id: Cause["id"]) => (id in C.customs.list ? customName(id as CustomId) : traitName(id as TraitId));
 
 const row = (a: string, b: string) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
-/** One row for each custom or trait that changes a figure, for its tooltip. */
-export const causeRow = (c: Cause) => row(`${causeName(c.id)}${c.at < 0.995 ? `, ${pct(c.at)} grown` : ""}`, `× ${c.times.toFixed(2)}`);
+/** How much of it is at work, in words. */
+export const ripe = (c: Cause) => (Math.abs(c.at - 1) < 0.005 ? "" : c.e.fades || c.e.wears && !c.e.grows ? `, ${pct(c.at)} left` : c.kind === "legacy" && !c.e.grows ? `, at ${pct(c.at)}` : `, ${pct(c.at)} grown`);
+/** One row for each custom, trait, building or memory that changes a figure, for its tooltip. */
+export const causeRow = (c: Cause) => row(`${c.label}${ripe(c)}`, `× ${c.times.toFixed(2)}`);
 export const because = (on: EffectKey, x: Site, habits: Habits, at?: number) => causes(on, x, habits, at).filter((c) => Math.abs(c.times - 1) > 0.004).map(causeRow).join("");
 export const becauseOf = (s: GameState, on: EffectKey, x: Site, at?: number) => because(on, x, habitsOf(s, x.owner), at);
 

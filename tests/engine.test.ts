@@ -35,7 +35,7 @@ describe("anchor numbers", () => {
     expect(F.extractionOutput(0)).toBe(10);
     expect(F.extractionOutput(100)).toBe(25);
   });
-  it.each([[10, 1, 9, 8.889], [25, 2.5, 31, 12.222], [50, 5, 89, 17.778], [100, 10, 289, 28.889], [150, 15, 600, 40], [200, 20, 1022, 51.111]])(
+  it.each([[10, 1, 10, 10], [25, 2.5, 34, 13.75], [50, 5, 100, 20], [100, 10, 325, 32.5], [150, 15, 675, 45], [200, 20, 1150, 57.5]])(
     "Luxury %i gives %d Culture for %d gold", (l, culture, gold, rate) => {
       expect(F.culturePerTurn(l)).toBeCloseTo(culture);
       expect(Math.round(F.luxuryBill(l))).toBe(gold);
@@ -99,7 +99,7 @@ describe("conquest", () => {
     const at = neighbours(theirs.key).find((k) => s.map.hexes[k] && s.map.hexes[k].terrain !== "mountain" && !s.sites[k])!;
     s.armies.push({ id: 1, name: "Test", owner: 0, home: mine.key, hex: at, health: 1, unity: 80, moves: 2 });
     s.nextArmyId = 2;
-    s.sites[mine.key].buildings = ["barracks"];
+    s.sites[mine.key].buildings = ["raidershall", "bronzefoundry"];
   });
   it("sack pays the lump, wrecks the City and leaves it to its owner", () => {
     const s = siege(), k = first(s, 1).key, pre = R.previewBattle(s, s.armies[0], k)!;
@@ -319,12 +319,12 @@ describe("the land", () => {
     expect(F.growthOf(on("mine", "settlement", 0, "highrock"))).toBe(3);
     expect(F.growthOf(on("mine", "settlement", 0, "turquoise"))).toBe(5);
     expect(F.growthOf(on("mine", "community", 0, "ruins"))).toBe(2.5);
-    expect(R.siteDefence(on("mine", "city", 50, "highrock"))).toBe(30);
-    expect(R.siteDefence(on("mine", "city", 25, "highrock"))).toBe(22.5);
+    expect(R.siteDefence(start(), on("mine", "city", 50, "highrock"))).toBe(30);
+    expect(R.siteDefence(start(), on("mine", "city", 25, "highrock"))).toBe(22.5);
     expect(F.cityCulture(on("mine", "city", 50, "turquoise"), 0, [])).toBeCloseTo(6.5);
     expect(F.foulsFrom(on("mine", "settlement", 70, "pigment"))).toBe(60);
     expect(R.buildCost(on("mine", "city", 50, "marble"), "monument")).toBeCloseTo(120);
-    expect(R.monumentCulture(on("mine", "city", 50, "ruins"))).toBeCloseTo(18);
+    expect(R.boons(start(), on("mine", "city", 50, "ruins"), "monument")[0].amount).toBeCloseTo(18);
     const hill = { ...on("mine", "city", 0, "holyhill"), debt: 100 }, after = F.stepBars(hill, { seep: 0, flood: 0 });
     expect(after.debt).toBeCloseTo(96.8); expect(F.cityCulture(hill, 0, [])).toBeCloseTo(0.32);
   });

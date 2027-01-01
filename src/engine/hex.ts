@@ -2,9 +2,14 @@ import type { HexKey } from "./types.ts";
 
 export const DIRS: readonly [number, number][] = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
 export const key = (q: number, r: number): HexKey => `${q},${r}`;
-export const parse = (k: HexKey): [number, number] => k.split(",").map(Number) as [number, number];
+const known = new Map<HexKey, [number, number]>();
+export function parse(k: HexKey): readonly [number, number] {
+  let p = known.get(k);
+  if (!p) known.set(k, (p = k.split(",").map(Number) as [number, number]));
+  return p;
+}
 export function distance(a: HexKey, b: HexKey): number {
-  const [aq, ar] = parse(a), [bq, br] = parse(b);
+  const p = parse(a), o = parse(b), aq = p[0], ar = p[1], bq = o[0], br = o[1];
   return (Math.abs(aq - bq) + Math.abs(ar - br) + Math.abs(aq + ar - bq - br)) / 2;
 }
 export const neighbours = (k: HexKey): HexKey[] => {

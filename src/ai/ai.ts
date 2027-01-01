@@ -1,10 +1,11 @@
 import { CONFIG as C } from "../config.ts";
 import { habitsOf } from "../engine/effects.ts";
 import * as F from "../engine/formulas.ts";
+import { offerOf, plan, slotsOpen, slotsUsed } from "../engine/build.ts";
 import { act, resolveTurn, whyNot } from "../engine/game.ts";
 import { distance, neighbours } from "../engine/hex.ts";
 import * as R from "../engine/rules.ts";
-import type { Action, Army, BuildingId, GameState, Good, HexKey, Site } from "../engine/types.ts";
+import type { Action, Army, GameState, Good, HexKey, Site } from "../engine/types.ts";
 
 /** `truce` stops an AI from starting fights; used to test the "if left alone" leg of the triangle. */
 export interface AiOptions { truce?: boolean }
@@ -29,7 +30,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     const cities = R.sitesOf(s, p).filter((x) => x.tier === "city"), habits = habitsOf(s, p);
     let gold = s.players[p].goods.gold;
     for (let t = 0; t < span; t++) {
-      gold += income + spare - [...cities, { tier: "city", bar: extraLuxury } as Site].reduce((b, x) => b + F.bill({ ...x, bar: x.bar + t }, habits), 0);
+      gold += income + spare - [...cities, { tier: "city", bar: extraLuxury, buildings: [] as Site["buildings"] } as Site].reduce((b, x) => b + F.bill({ ...x, bar: x.bar + t }, habits), 0);
       if (gold < 0) return false;
     }
     return true;
@@ -62,7 +63,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     const army = () => s.armies.find((x) => x.id === id);
     let a = army()!;
     const near = threats();
-    const guarding = s.sites[a.hex]?.owner === p && near.some((e) => distance(e.hex, a.hex) <= 3 && R.strengthOf(s, e) > R.siteDefence(s.sites[a.hex]));
+    const guarding = s.sites[a.hex]?.owner === p && near.some((e) => distance(e.hex, a.hex) <= 3 && R.strengthOf(s, e) > R.siteDefence(s, s.sites[a.hex]));
 
     const options = [...R.targets(s, a).keys()]
       .filter(() => !opts.truce)
@@ -75,7 +76,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
 
     // Answer a threat to an undefended site
     const exposed = near
-      .flatMap((e) => R.sitesOf(s, p).filter((x) => distance(x.key, e.hex) <= 2 && !R.armyAt(s, x.key) && R.siteDefence(x) < R.strengthOf(s, e)))
+      .flatMap((e) => R.sitesOf(s, p).filter((x) => distance(x.key, e.hex) <= 2 && !R.armyAt(s, x.key) && R.siteDefence(s, x) < R.strengthOf(s, e)))
       .sort((x, y) => (y.tier === "city" ? 1 : 0) - (x.tier === "city" ? 1 : 0) || distance(x.key, a.hex) - distance(y.key, a.hex))[0];
     if (exposed && distance(exposed.key, a.hex) <= 4) { goTo(a, exposed.key); continue; }
 
@@ -95,17 +96,20 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
   const working = (g?: Good) =>
     R.sitesOf(s, p).filter((x) => x.tier === "settlement" && (!g || C.siteTypes[x.type].good === g)).length;
   const pull = (x: Site) => (x.traits ?? []).reduce((t, id) => t + (C.ai.cityPull[id] ?? 0), 0);
+  /** The bar at which it would like to advance a site. */
+  const aimOf = (x: Site) => x.tier === "community" ? P.unityTarget - pull(x) / 2 : Math.min(F.ceiling(x), P.extractionTarget * (x.type === "floodplain" ? 0.6 : 1) + (C.siteTypes[x.type].good === "gold" ? P.oasisPatience : 0) - pull(x));
+  /** A Settlement whose goods it can't do without for now. */
+  const staying = (x: Site) => { const good = C.siteTypes[x.type].good; return x.tier === "settlement" && (working(good) <= (good === "materials" ? P.keepMines : C.ai.keepWorking[good]) || (good === "grain" && grainTrend() < C.ai.farmsWanted)); };
   for (const { key: k } of R.sitesOf(s, p).sort((a, b) => b.bar + pull(b) - a.bar - pull(a))) {
     const x = s.sites[k];
     if (x.tier === "settlement") {
-      const good = C.siteTypes[x.type].good;
-      const aim = Math.min(100, P.extractionTarget * (x.type === "floodplain" ? 0.6 : 1) + (good === "gold" ? P.oasisPatience : 0) - pull(x));
+      const good = C.siteTypes[x.type].good, aim = aimOf(x);
       const spareGood = working(good) > (good === "materials" ? P.keepMines : C.ai.keepWorking[good]) && !(good === "grain" && grainTrend() < C.ai.farmsWanted);
       const spareSite = working() - 1 >= Math.max(C.ai.keepSettlements, P.settlementShare * R.sitesOf(s, p).length);
       if ((x.bar >= aim && spareGood && spareSite) || x.trouble >= (spareGood ? 2 : 8)) tryAct({ type: "advance", site: k });
     } else if (x.tier === "community") {
       const cities = R.sitesOf(s, p).filter((y) => y.tier === "city").length;
-      if (left() > 8 && ((cities < P.maxCities && x.bar >= P.unityTarget - pull(x) / 2 && canFund()) || x.trouble >= (P.maxCities > 1 ? 2 : 6))) tryAct({ type: "advance", site: k });
+      if (left() > 8 && ((cities < P.maxCities && x.bar >= aimOf(x) && canFund()) || x.trouble >= (P.maxCities > 1 ? 2 : 6))) tryAct({ type: "advance", site: k });
     }
   }
 
@@ -146,15 +150,23 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
 
   // ---- Build, once founding has had first call on materials ----
   const frontier = left() > 15 && Object.keys(s.map.hexes).some((k) => s.map.hexes[k].spot && !s.sites[k] && !R.hidden(s, p, k) && R.inFoundingRange(s, p, k));
-  for (const x of R.sitesOf(s, p)) {
-    for (const b of P.build[x.tier] as readonly BuildingId[]) {
-      const d = C.slots.buildings[b], cost = R.buildCost(x, b);
-      if (b === "monument" && s.players[p].goods.gold < cost + 60) continue;
-      if (b === "festival" && !(canFund(10) && left() > 10)) continue;
-      if (d.good === "materials" && s.players[p].goods.materials < cost + (rough.length ? R.foundingCost(s, p, rough[0]) : frontier ? R.foundingCost(s, p) * 0.5 : 20)) continue;
-      tryAct({ type: "build", site: x.key, building: b });
+  const mood = (["builder", "raider", "balanced"] as const).indexOf(s.players[p].personality);
+  const aside = rough.length ? R.foundingCost(s, p, rough[0]) : frontier ? R.foundingCost(s, p) * C.ai.foundFirst : 20;
+  for (const { key: k } of R.sitesOf(s, p).sort((a, b) => b.bar - a.bar)) {
+    const x = s.sites[k];
+    if (slotsUsed(x) >= slotsOpen(x)) continue;
+    const grow = Math.max(0.1, F.growthOf(x, habitsOf(s, p))), due = x.tier === "city" ? Infinity : x.tier === "community" && P.maxCities < 2 ? 40 : staying(x) ? 30 : Math.max(0, aimOf(x) - x.bar) / grow;
+    const fit = offerOf(s, x).filter((b) => plan(b).want[mood] >= C.ai.wantAtLeast && !whyNot(s, p, { type: "build", site: k, building: b })).sort((a, b) => plan(b).want[mood] - plan(a).want[mood]);
+    for (const b of fit) {
+      const d = plan(b), cost = R.buildCost(x, b), net = R.ledger(s, p).net;
+      // Worth starting only if there is time to enjoy it, and if the stores can carry it beside new sites.
+      if (d.turns + (d.effects.every((e) => e.on === "now") ? 1 : C.ai.payback[x.tier]) > Math.min(due, left())) continue;
+      if (d.good === "gold" ? !canFund() || s.players[p].goods.gold + net.gold * d.turns < cost + 60 : s.players[p].goods.materials + Math.min(net.materials, 15) * d.turns * 0.7 < cost + aside) continue;
+      if ((b === "festival" || b === "baths") && !canFund(10)) continue;
+      if (tryAct({ type: "build", site: k, building: b })) break;
     }
   }
+  for (const x of R.sitesOf(s, p)) if (x.card) tryAct({ type: "answer", site: x.key, answer: 0 });
 
   // ---- Sell what is left over ----
   for (const good of ["grain", "materials"] as const) {

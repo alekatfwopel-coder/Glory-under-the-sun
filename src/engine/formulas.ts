@@ -1,5 +1,5 @@
 import { CONFIG as C } from "../config.ts";
-import { extra, mod, type Habits } from "./effects.ts";
+import { causes, extra, has, mod, type Habits } from "./effects.ts";
 import type { Site } from "./types.ts";
 
 const NONE: Habits = [];
@@ -25,7 +25,7 @@ export const saleGold = (glut: number, n: number) => ((priceLevel(glut) - priceL
 export const buyGold = (glut: number, n: number) => saleGold(glut - n, n) * C.trade.buyMarkup;
 
 /** A City's gold bill, with what its people's customs do to it. */
-export const bill = (x: Site, habits: Habits) => luxuryBill(x.bar) * mod("bill", x, habits);
+export const bill = (x: Site, habits: Habits) => luxuryBill(x.bar) * mod("bill", x, habits) * (x.fine ? 1 + C.cards.fine : 1);
 /** Grain a site's people eat in a turn. */
 export const appetite = (x: Site, habits: Habits) =>
   x.wreck || x.owner < 0 || x.tier === "settlement" ? 0 : (x.tier === "community" ? C.food.community : C.food.cityBase + (x.bar * x.bar) / C.food.luxurySquare) * mod("appetite", x, habits);
@@ -41,35 +41,40 @@ export const conquestCulture = (luxuryDestroyed: number, unityLost: number) =>
   luxuryDestroyed * C.conquest.culturePerLuxury + unityLost * C.conquest.culturePerUnity;
 
 export function growthOf(site: Site, habits: Habits = NONE): number {
-  const b = site.buildings.reduce((m, id) => {
-    const d = C.slots.buildings[id];
-    return "growthMult" in d ? m * d.growthMult : m;
-  }, 1);
-  if (site.tier === "settlement") return C.extraction.growth * C.siteTypes[site.type].extractionGrowthMult * b * mod("extractionGrowth", site, habits);
+  if (site.tier === "settlement") return C.extraction.growth * C.siteTypes[site.type].extractionGrowthMult * mod("extractionGrowth", site, habits);
   const base = site.tier === "community" ? C.unity.growth : C.luxury.growth;
-  return base * b * mod(site.tier === "community" ? "unityGrowth" : "luxuryGrowth", site, habits) * growthMultiplier(site.debt);
+  return base * mod(site.tier === "community" ? "unityGrowth" : "luxuryGrowth", site, habits) * growthMultiplier(site.debt);
 }
 
 /** What the land is doing to a site this turn. */
-export interface Conditions { seep: number; flood: number; hungry?: boolean; habits?: Habits }
+export interface Conditions { seep: number; flood: number; hungry?: boolean; habits?: Habits;
+  /** Unity that other Communities bring it. */
+  lift?: number }
+
+/** The bar at which trouble starts, and the most a bar can reach. */
+export const troubleFrom = (x: Site) => 100 + extra("troubleFrom", x);
+export const ceiling = (x: Site) => (x.tier === "settlement" && has("extractionCap", x) ? extra("extractionCap", x) : 100);
 
 /** Advances a site's bars by one turn. The forecast and the real turn both use this. */
-export function stepBars(site: Site, { seep, flood, hungry, habits = NONE }: Conditions): Site {
-  const s = { ...site };
+export function stepBars(site: Site, { seep, flood: water, hungry, habits = NONE, lift = 0 }: Conditions): Site {
+  const s = { ...site }, flood = water && water * mod("floodLoss", site, habits);
   if (site.traits?.includes("incense") && s.tier !== "city" && Math.max(s.tier === "settlement" ? s.bar : 0, s.debt) > C.land.incenseLimit) s.worn = Math.min(1, (s.worn ?? 0) + C.land.incenseWear);
   if (s.tier === "settlement") {
-    s.bar = clamp(s.bar + growthOf(site, habits) + seep, 0, 100);
+    s.bar = Math.max(Math.min(s.bar, 100), clamp(s.bar + growthOf(site, habits) + seep, 0, ceiling(site)));
     s.bar = Math.max(0, s.bar - flood);
+    if (s.traits && has("fellsAt", site) && s.bar >= extra("fellsAt", site)) s.traits = s.traits.filter((t) => t !== "cedar");
   } else if (s.tier === "community") {
     const f = flush(site.debt) * mod("extractionDrain", site, habits);
-    s.bar = clamp(s.bar + (hungry ? 0 : growthOf(site, habits)), 0, 100);
+    const feast = water ? causes("onFlood", site, NONE).reduce((t, c) => t + (c.e.good === "bar" ? c.by * c.at : 0), 0) : 0;
+    s.bar = clamp(s.bar + (hungry ? 0 : growthOf(site, habits) + lift) + feast, 0, 100);
     s.debt = site.debt > 0 ? Math.max(0, site.debt - (f - Math.min(seep, f * C.aquifer.maxSeepShareOfFlush)) - flood) : 0;
   } else {
     if (!s.wreck) s.bar += growthOf(site, habits);
     s.debt = site.debt - loosened(site, habits);
   }
-  s.trouble = s.tier !== "city" && s.bar >= 100 ? s.trouble + 1 : 0;
+  s.trouble = s.tier !== "city" && !s.quiet && s.bar >= troubleFrom(site) ? s.trouble + 1 : 0;
   if (!s.trouble) s.unpaid = false;
+  for (const k of ["quiet", "slack", "strike", "fine"] as const) if (s[k]) { s[k]!--; if (!s[k]) delete s[k]; }
   return s;
 }
 
@@ -78,19 +83,19 @@ export const loosened = (x: Site, habits: Habits) => Math.min(x.debt, flush(x.de
 
 /** Goods from the site's own good, before any side works. `cut` is pollution, 0..1. */
 export function siteOutput(site: Site, cut: number, habits: Habits): number {
-  const keep = (1 - cut) * (1 - troubleCut(site.trouble, site.unpaid, bite(site, habits))) * mod("output", site, habits) * (site.poor ? C.hardGround.output : 1);
+  const keep = (1 - cut) * (1 - troubleCut(site.trouble, site.unpaid, bite(site, habits))) * mod("output", site, habits) * (site.poor ? C.hardGround.output : 1) * (site.slack ? C.cards.slack : 1);
   if (site.tier === "settlement") return extractionOutput(site.bar) * keep;
-  if (site.tier === "community") {
-    return C.unity.communityOutput * (site.buildings.includes("companytown") ? C.slots.buildings.companytown.outputMult : 1) * keep;
-  }
-  return 0;
+  return site.tier === "community" ? C.unity.communityOutput * keep : 0;
 }
 export function cityCulture(site: Site, cut: number, habits: Habits): number {
-  if (site.tier !== "city" || site.wreck) return 0;
-  return culturePerTurn(site.bar) * (1 - cut) * mod("culture", site, habits) * (site.buildings.includes("austerity") ? C.slots.buildings.austerity.cultureMult : 1) + pilgrims(site, habits);
+  if (site.tier !== "city" || site.wreck || site.strike) return 0;
+  return culturePerTurn(usefulLuxury(site)) * (1 - cut) * mod("culture", site, habits) + pilgrims(site, habits);
 }
-export const ideas = (x: Site, habits: Habits) =>
-  x.bar * C.luxury.ideasPerLuxury * (x.buildings.includes("austerity") ? C.slots.buildings.austerity.ideasMult : 1) * mod("ideas", x, habits);
+/** Luxury that still makes Culture. */
+export const usefulLuxury = (x: Site) => (has("luxuryUse", x) ? Math.min(x.bar, extra("luxuryUse", x)) : x.bar);
+export const ideas = (x: Site, habits: Habits) => x.bar * C.luxury.ideasPerLuxury * mod("ideas", x, habits) + extra("ideasFromUnity", x) * loosened(x, habits);
+/** Culture from the festivals of a close-knit Community. */
+export const kinCulture = (x: Site) => (x.tier === "community" ? (C.scoring.kinMost * Math.max(0, x.bar - C.scoring.kinFrom)) / (100 - C.scoring.kinFrom) : 0);
 /** Culture from a holy hill as the old loyalties loosen. */
 export const pilgrims = (x: Site, habits: Habits) => (x.tier === "city" ? extra("pilgrims", x) * loosened(x, habits) : 0);
 /** The Extraction above which a site fouls its neighbours. */

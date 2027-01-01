@@ -1,6 +1,6 @@
 import "./style.css";
 import { aiTurn } from "../ai/ai.ts";
-import { act, newGame, resolveTurn, whyNot } from "../engine/game.ts";
+import { act, newGame, resolveTurn, upgrade, whyNot } from "../engine/game.ts";
 import * as R from "../engine/rules.ts";
 import { centre } from "../engine/hex.ts";
 import type { Action, GameEvent, GameState, HexKey, Personality, Spot } from "../engine/types.ts";
@@ -34,12 +34,14 @@ try { const d = JSON.parse(localStorage.getItem(KEY + ":lessons") ?? "[]"); if (
 // ---------- saving: this browser only, plus a hand-over when a new version of the page loads ----------
 const hot = (window as unknown as { claude?: { hot?: { snapshot?(f: () => unknown): void; ready?(f: (d: unknown) => void): void; data?: unknown } } }).claude?.hot;
 const store = () => { if (game && !tut) { saved = { v: 1, game, news }; try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch { /* storage may be off */ } } };
+/** Matches saved by an older version keep working. */
+const current = (d: Saved): Saved => ({ ...d, game: upgrade(d.game) });
 const valid = (d: unknown): d is Saved => !!d && (d as Saved).v === 1 && !!(d as Saved).game?.map;
 function boot(data: unknown) {
-  try { const t = localStorage.getItem(KEY), d = t ? JSON.parse(t) : null; if (valid(d)) saved = d; } catch { /* none */ }
+  try { const t = localStorage.getItem(KEY), d = t ? JSON.parse(t) : null; if (valid(d)) saved = current(d); } catch { /* none */ }
   const id = (data as { lesson?: string } | null)?.lesson;
   if (id && LESSONS.some((l) => l.id === id)) { startLesson(id); return; }
-  if (valid(data)) { saved = data; ({ game, news } = saved); }
+  if (valid(data)) { saved = current(data); ({ game, news } = saved); }
   draw();
 }
 

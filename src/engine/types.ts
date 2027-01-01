@@ -1,12 +1,14 @@
+import type { BUILDINGS, CARD_LEGACIES, CARDS } from "../buildings.ts";
+
 export type Good = "grain" | "materials" | "gold";
 export type Tier = "settlement" | "community" | "city";
 export type SiteType = "mine" | "floodplain" | "canal" | "oasis";
 export type Terrain = "sand" | "hills" | "river" | "mountain";
 export type Personality = "builder" | "raider" | "balanced";
-export type BuildingId =
-  | "deepworks" | "tending" | "sideworks"
-  | "companytown" | "pridework" | "barracks"
-  | "austerity" | "festival" | "monument";
+export type BuildingId = keyof typeof BUILDINGS;
+export type CardId = keyof typeof CARDS;
+/** A gift or scar is known by the building that left it, or by its own name if a trouble did. */
+export type LegacyId = BuildingId | keyof typeof CARD_LEGACIES;
 export type CustomBar = "extraction" | "unity" | "luxury";
 export type CustomId = "fallow" | "wells" | "digging" | "guestright" | "bloodprice" | "sworn" | "granaries" | "simpletable" | "patronage";
 export type TraitId =
@@ -38,6 +40,8 @@ export interface GameMap {
   starts: HexKey[][];
 }
 
+export interface Work { id: BuildingId; paid: number; cost: number; turns: number }
+
 export interface Site {
   key: HexKey;
   name: string;
@@ -59,11 +63,30 @@ export interface Site {
   unpaid: boolean;
   /** Went without grain last turn. */
   hungry?: boolean;
+  /** Finished buildings. */
   buildings: BuildingId[];
+  /** Buildings on the way, with what has been paid of each. Older saves lack this and everything below it. */
+  works?: Work[];
+  /** What it may build in this tier, settled when it entered it. */
+  offer?: BuildingId[];
+  /** Upkeep went unpaid, so its buildings stand idle. */
+  idle?: boolean;
+  /** Great monuments raised here beyond the first. */
+  monuments?: number;
+  /** What earlier buildings and troubles left, and how strongly: the bar it advanced at, as a share of 100. */
+  legacies?: { id: LegacyId; at: number }[];
+  byname?: string;
+  /** A trouble waiting for an answer, and the troubles already seen. */
+  card?: { id: CardId; turn: number };
+  cards?: CardId[];
+  /** Turns left without trouble, at half output, without Culture, and with a dearer bill. */
+  quiet?: number; slack?: number; strike?: number; fine?: number;
+  /** A bill put off: gold owed each turn, turns left, and the turn the lenders will listen again. */
+  loan?: { each: number; left: number; ready: number };
   defunded: boolean;
   cooldown: number;
   /** How last turn's City bill was met. */
-  lastPay: "full" | "defunded" | "forced" | "unpaid" | null;
+  lastPay: "full" | "lent" | "defunded" | "forced" | "unpaid" | null;
   /** Paid repairs still needed after a sack. */
   wreck: number;
   /** Set when a City secedes: this player may retake it but not sack it. */
@@ -79,6 +102,8 @@ export interface Army {
   health: number; // 0..1
   unity: number; // 0..100
   moves: number;
+  /** Songs they will sing at home: 1 for a victory, 2 if a City fell. */
+  won?: number;
 }
 
 export interface Player {
@@ -89,6 +114,8 @@ export interface Player {
   goods: Goods;
   culture: number;
   cultureFromConquest: number;
+  /** Where the rest came from, conquest aside. What is missing was made by Cities. Older saves lack it. */
+  small?: { songs: number; kin: number; works: number };
   ideas: number;
   /** Lasting habits bought with Ideas, one for each bar at most. Older saves lack it. */
   customs?: CustomId[];
@@ -97,7 +124,7 @@ export interface Player {
 
 export type EventKind =
   | "advance" | "found" | "trouble" | "flood" | "battle" | "occupy" | "sack"
-  | "defund" | "secede" | "army" | "build" | "repair" | "hunger" | "custom" | "end";
+  | "defund" | "secede" | "army" | "build" | "repair" | "hunger" | "custom" | "card" | "song" | "end";
 export interface GameEvent { turn: number; kind: EventKind; players: number[]; hex?: HexKey; text: string;
   /** Figures in the text that can show their working: the words, and the tooltip behind them. */
   marks?: [string, string][] }
@@ -140,6 +167,8 @@ export type Action =
   | { type: "advance"; site: HexKey }
   | { type: "found"; site: HexKey }
   | { type: "build"; site: HexKey; building: BuildingId }
+  | { type: "abandon"; site: HexKey; building: BuildingId }
+  | { type: "answer"; site: HexKey; answer: 0 | 1 }
   | { type: "defund"; site: HexKey }
   | { type: "sell"; good: "grain" | "materials"; amount: number }
   | { type: "buy"; good: "grain" | "materials"; amount: number }

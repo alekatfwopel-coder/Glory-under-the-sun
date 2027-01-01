@@ -1,3 +1,4 @@
+import { BUILDINGS } from "../buildings.ts";
 import { CONFIG as C } from "../config.ts";
 import * as F from "../engine/formulas.ts";
 import { compare } from "../engine/forecast.ts";
@@ -97,14 +98,14 @@ export function recovery(debt: number): { clear: number; army: number } {
 export const LESSONS: Lesson[] = [
   {
     id: "settlement", name: "Work the land", about: "Settlements, goods, founding and building",
-    setup: () => change(base(), (g) => goods(g, 60, 120, 60)),
+    setup: () => change(base(), (g) => { goods(g, 60, 120, 60); g.sites[AT.mine].offer = ["deepgalleries", "timbered", "smelting", "workerswell"]; }),
     steps: [
       { title: "What you are here to do", say: () => `<p>Have the most <b>Culture</b> after ${C.match.turns} turns. Only Cities make Culture.</p><p>You can't found a City. You found a <b>Settlement</b>, turn it into a <b>Community</b>, then turn that into a <b>City</b>. The whole game is choosing when.</p>` },
       { title: "Look at a Settlement", say: () => "<p>You start with three: a mine, a canal and an oasis. Teal land is yours.</p>", at: () => hex(AT.mine), done: picked(AT.mine), cue: "Select the mine on the map." },
       { title: "The bar is everything", at: inSite(AT.mine, "aside .bar"), say: (c) => `<p>This bar is <b>Extraction</b>. ${name(c, AT.mine)} is at ${n0(c.g.sites[AT.mine].bar)}%. The ring on the map shows the same thing.</p><p>Output rises faster and faster with it: ${num(n1(F.extractionOutput(0)), `calc:first:${AT.mine}:0:clean`)} a turn at 0, ${num(n1(F.extractionOutput(50)), `calc:first:${AT.mine}:50:clean`)} at 50, ${num(n1(F.extractionOutput(100)), `calc:first:${AT.mine}:100:clean`)} at 100. So waiting is always tempting.</p>` },
       { title: "Everything explains itself", at: inSite(AT.mine, 'aside .bar [data-tip="term:extraction"]'), say: () => "<p>Any underlined word or number has a tooltip: what it means, or how it was worked out.</p>", done: (c) => c.tip, cue: "Point at the word Extraction above the bar, or click it." },
       { title: "Tooltips inside tooltips", say: () => "<p>Words inside a tooltip have tooltips of their own, as deep as you like. Move the pointer into one to follow them. Click a word to keep its tooltip open, and click elsewhere to close it.</p><p>Names are links. Click any site, army or people, here or anywhere else, and the map takes you there.</p>" },
-      { title: "Your stores", at: () => ".top .stats", say: () => `<p>Goods are shared across your whole empire. Below each store is what next turn adds and takes away.</p><ul><li>${good("grain")} <b>Grain</b> feeds your Communities, Cities and armies.</li><li>${good("materials")} <b>Materials</b> found sites, build and repair.</li><li>${good("gold")} <b>Gold</b> pays for Cities and their armies.</li></ul>` },
+      { title: "Your stores", at: () => ".top .stats", say: () => `<p>Goods are shared across your whole empire. Below each store is what next turn adds and takes away.</p><ul><li>${good("grain")} <b>Grain</b> feeds your Communities, Cities and armies.</li><li>${good("materials")} <b>Materials</b> found sites, build, repair and keep buildings up.</li><li>${good("gold")} <b>Gold</b> pays for Cities and their armies.</li></ul>` },
       { title: "Let a turn pass", at: END, endTurn: true, say: () => "<p>Every site produces, every bill is paid and every bar moves when you end the turn.</p>", done: (c) => c.g.turn > c.was.turn, cue: "End the turn." },
       { title: "It grew by itself", at: inSite(AT.mine, "aside .facts"), say: (c) => `<p>Extraction went up by ${C.extraction.growth} without you doing anything. It always will. You can't hold a site still, only choose when to move it on.</p><p>The first line below the bar always tells you what the site is doing right now.</p>` },
       {
@@ -112,8 +113,8 @@ export const LESSONS: Lesson[] = [
         at: inSite(AT.mine2, actBtn("found")), allow: (a) => a.type === "found" && a.site === AT.mine2, done: (c) => !!c.g.sites[AT.mine2], cue: "Select the unclaimed mine beside yours, then found a Settlement.",
       },
       {
-        title: "Put up a building", say: () => `<p>Slots open as the bar rises: the first at ${C.slots.unlockAt.settlement[0]}, the second at ${C.slots.unlockAt.settlement[1]}. Your old mine has one open.</p><p><b>Deep works</b> speed Extraction up. <b>Tending crews</b> slow it down, which buys time. <b>Side works</b> add a second good.</p><p>Buildings are lost when the site advances, so build early or not at all.</p>`,
-        at: inSite(AT.mine, "aside .opt button:not(:disabled)"), allow: (a) => a.type === "build" && a.site === AT.mine, done: (c) => c.g.sites[AT.mine].buildings.length > 0, cue: "Select the first mine and buy any building.",
+        title: "Put up a building", say: () => `<p>Slots open as the bar rises: the first at ${C.slots.unlockAt.settlement[0]}, the second at ${C.slots.unlockAt.settlement[1]}. Your old mine has one open. Each place knows only a few buildings, so no two grow up alike.</p><p>A building is paid for a little each turn and works once it is finished. <b>Deep Galleries</b> speed Extraction up. <b>Timbered Shafts</b> slow it down, which buys time. A <b>Smelting Row</b> adds gold.</p><p>When the site advances its buildings go, but each leaves a <b>gift</b> or a <b>scar</b> that stays for life.</p>`,
+        at: inSite(AT.mine, actBtn("build")), allow: (a) => a.type === "build" && a.site === AT.mine, done: (c) => !!c.g.sites[AT.mine].works?.length, cue: "Select the first mine and start any building.",
       },
       { title: "Open the ledger", at: () => '.top [data-do="ledger"]', say: () => "<p>The ledger lists every source and cost behind those small numbers. What it says will happen is exactly what happens.</p>", done: (c) => c.view === "ledger", cue: "Tap any store at the top." },
       {
@@ -125,7 +126,7 @@ export const LESSONS: Lesson[] = [
   },
   {
     id: "advance", name: "When to advance", about: "The forecast, inherited debt and your first army",
-    setup: () => change(base(), (g) => { goods(g, 90, 60, 60); g.turn = 11; g.sites[AT.mine].bar = 60; g.sites[AT.canal].bar = 30; g.sites[AT.oasis].bar = 45; }),
+    setup: () => change(base(), (g) => { goods(g, 90, 60, 60); g.turn = 11; Object.assign(g.sites[AT.mine], { bar: 60, buildings: ["timbered"] }); g.sites[AT.canal].bar = 30; g.sites[AT.oasis].bar = 45; }),
     steps: [
       { title: "A mine with a choice", say: () => "<p>It is turn 11 and your mine is at 60% Extraction. It could become a Community today.</p>", at: () => hex(AT.mine), done: picked(AT.mine), cue: "Select the mine." },
       { title: "Now, or in five turns", at: inSite(AT.mine, "aside .decide table"), say: () => `<p>Every site you own shows this table. The left column is advancing now, the right is waiting ${C.forecast.wait} turns. Yellow numbers mark the better side of each row.</p><p>Notice they don't agree. Waiting makes more goods. Going now gets you an army and a City sooner.</p>` },
@@ -134,6 +135,9 @@ export const LESSONS: Lesson[] = [
           const { now, wait } = compare(c.g, AT.mine)!;
           return `<p>Here, waiting earns ${num(n0(wait.output - now.output), `calc:gap:${AT.mine}:goods`)} more materials over ${C.forecast.outputWindow} turns, and puts off your first army by ${num(turns(wait.firstArmy! - now.firstArmy!), `calc:gap:${AT.mine}:army`)}.</p><p>Neither is right in general. If you're desperate for materials, wait. If a rival is arming next door, go.</p>`;
         },
+      },
+      {
+        title: "What it will remember", at: inSite(AT.mine, "aside .memory"), say: (c) => `<p>This mine has Timbered Shafts. They go when it advances, but they leave the gift <b>Miners’ Brotherhood</b>, and its strength depends on the bar: ${pct(c.g.sites[AT.mine].bar / 100)} now, more if you wait.</p><p>So a gift is a reason to stay and a scar is a reason to hurry. Below it is what the Community could build. You always see that before you choose.</p>`,
       },
       { title: "Take the step", at: inSite(AT.mine, actBtn("advance")), say: () => `<p>A site may advance from ${C.advance.minimumBar}% up. There is <b>no way back</b>: a Community makes a flat ${C.unity.communityOutput} of its good, whatever it made before.</p>`, allow: (a) => a.type === "advance" && a.site === AT.mine, done: (c) => c.g.sites[AT.mine].tier === "community", cue: "Advance it to a Community." },
       {
@@ -186,6 +190,7 @@ export const LESSONS: Lesson[] = [
       { title: "Too greedy", at: END, endTurn: true, say: (c) => `<p>Back to the smoking mine, now at <b>${n0(c.g.sites[AT.mine].bar)}%</b>. See what happens at 100.</p>`, done: (c) => c.g.sites[AT.mine].trouble > 0, cue: "End the turn until it reaches 100%." },
       { title: "A red triangle", say: () => "<p>That is trouble.</p>", at: () => hex(AT.mine), done: picked(AT.mine), cue: "Select the mine." },
       { title: "Trouble grows", at: inSite(AT.mine, "aside .facts .bad"), say: () => `<p>At 100% it costs ${num(String(F.troubleCost(1)), "calc:trouble:1:settlement:0")} materials on the first turn, ${num(String(F.troubleCost(2)), "calc:trouble:2:settlement:0")} on the second, ${num(String(F.troubleCost(5)), "calc:trouble:5:settlement:0")} on the fifth, and takes a bigger bite of output each time. Communities at 100% Unity have feuds that cost grain instead.</p><p>You can ride it for a few turns. The only cure is to advance.</p>` },
+      { title: "They want an answer", at: inSite(AT.mine, "aside .card"), say: () => "<p>Trouble also puts a choice in front of you, once when it starts and again every few turns. One answer usually costs you now. The other buys time and leaves a <b>scar</b> that the place carries for life.</p><p>You never have to answer. Silence means you endure it.</p>" },
       { title: "End it", at: inSite(AT.mine, actBtn("advance")), say: () => "<p>Better late than later.</p>", allow: (a) => a.type === "advance" && a.site === AT.mine, done: (c) => c.g.sites[AT.mine].tier === "community", cue: "Advance the mine." },
       { title: "Still smoking", at: inSite(AT.mine, "aside .bar"), say: (c) => `<p>The trouble is over, but it carries a debt of <b>${n0(c.g.sites[AT.mine].debt)}</b>. It will go on fouling its neighbour until that falls below ${C.pollution.threshold}.</p><p>When you choose a site, you choose its rule. An unclaimed site's panel tells you the rule before you pay.</p>` },
       { title: "No two places alike", say: () => "<p>One more thing to read. This unclaimed oasis has a small round mark beside it.</p>", at: () => hex(AT.farOasis), done: picked(AT.farOasis), cue: "Select the unclaimed oasis by the river." },
@@ -197,7 +202,7 @@ export const LESSONS: Lesson[] = [
     id: "army", name: "March to war", about: "Moving, wearing down, reading the odds and taking a site",
     setup: () => change(base(), (g) => {
       clear(g); goods(g, 90, 60, 60); g.turn = 32;
-      put(g, AT.canal3, "Nimaralat", { tier: "community", bar: 85, buildings: ["barracks"] });
+      put(g, AT.canal3, "Nimaralat", { tier: "community", bar: 85, buildings: ["raidershall"] });
       put(g, AT.oasis, "Belohesh", { bar: 40 }); put(g, AT.farOasis, "Tamokesh", { owner: FOE, bar: 45 });
       army(g, AT.canal3, AT.canal3, 85, "Hawk Shields");
     }),
@@ -256,7 +261,7 @@ export const LESSONS: Lesson[] = [
         at: inSite(AT.mine, actBtn("defund")), allow: (a) => a.type === "defund", done: (c) => c.g.sites[AT.mine].defunded, cue: "Select the City and defund it.",
       },
       { title: "Borrowed time", at: inSite(AT.mine, "aside .facts"), say: () => `<p>Luxury keeps growing while it is defunded, so you come back to a bigger bill than the one you ran from.</p><p>If you can't pay even the ${pct(C.defund.payShare)}, the City gets nothing and has a <b>${pct(C.defund.secessionChance)} chance each turn to secede</b> and become a free City. You may retake it, but you can't sack it.</p>` },
-      { title: "Shape its appetite", at: inSite(AT.mine, "aside .slots"), say: () => `<p>A City's buildings pull in opposite directions. <b>Austere law</b> halves how fast Luxury grows, for a little less Culture. <b>Endless festival</b> doubles it, for when you have gold but few turns left. A <b>great monument</b> simply buys ${C.slots.buildings.monument.cultureLump} Culture for ${C.slots.buildings.monument.cost} gold.</p>` },
+      { title: "Shape its appetite", at: inSite(AT.mine, "aside .slots"), say: () => `<p>A City's buildings pull in opposite directions. Restraint holds it back: a <b>House of Austere Law</b> halves how fast Luxury grows, for a little less Culture. Splendour feeds it: a <b>Festival Ground</b> doubles it, for when you have gold but few turns left. A <b>Monument</b> simply buys ${BUILDINGS.monument.effects[0].by} Culture for ${BUILDINGS.monument.cost} gold.</p><p>Each City knows one building of each kind, and each needs ${C.slots.upkeep.city} materials a turn.</p>` },
       {
         title: "What Ideas are for", say: (c) => `<p>Cities make <b>Ideas</b> as well as Culture. You have ${num(n0(c.was.players[ME].ideas), "calc:ideas:")}.</p><p>Ideas buy <b>customs</b>: lasting habits of your whole people, at every site. You can keep one for each bar. The first costs ${C.customs.costs[0]}, the second ${C.customs.costs[1]} and the third ${C.customs.costs[2]}. Changing your mind costs ${C.customs.swapCost}.</p>`,
         at: (c) => (c.view === "customs" ? 'aside [data-arg*="custom"]:not(:disabled)' : '.top [data-do="customs"]'), allow: (a) => a.type === "custom", done: (c) => !!c.g.players[ME].customs?.length, cue: "Open your Ideas at the top and take up any custom.",
@@ -268,7 +273,7 @@ export const LESSONS: Lesson[] = [
     id: "conquest", name: "Occupy or sack", about: "What to do with somebody else's City",
     setup: () => change(base(), (g) => {
       clear(g); goods(g, 90, 60, 300); g.turn = 80; g.players[ME].culture = 120; g.players[FOE].culture = 160;
-      put(g, AT.canal3, "Nimaralat", { tier: "community", bar: 85, buildings: ["barracks"] }); put(g, AT.oasis, "Belohesh", { bar: 60 }); put(g, AT.oasis2, "Zanudun", { bar: 50 });
+      put(g, AT.canal3, "Nimaralat", { tier: "community", bar: 85, buildings: ["raidershall"] }); put(g, AT.oasis, "Belohesh", { bar: 60 }); put(g, AT.oasis2, "Zanudun", { bar: 50 });
       put(g, AT.farOasis2, "Dorukesh", { tier: "city", owner: FOE, bar: 52 });
       const stand = ["2,-1", "2,0", "1,1", "0,1"].find((k) => g.map.hexes[k]?.terrain !== "mountain" && !g.sites[k])!;
       army(g, AT.canal3, stand, 85, "Ember Riders");

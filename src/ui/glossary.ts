@@ -1,10 +1,12 @@
 import { CONFIG as C } from "../config.ts";
 import * as F from "../engine/formulas.ts";
 import * as R from "../engine/rules.ts";
-import type { Army, BuildingId, GameState, Site } from "../engine/types.ts";
-import { BAR, barWord, BUILDING, esc, n0, n1, pct, PERSONALITY, TIER, turns, TYPE, TYPE_RULE } from "./text.ts";
+import type { Army, GameState, Site } from "../engine/types.ts";
+import { BAR, barWord, esc, n0, n1, pct, PERSONALITY, TIER, turns, TYPE, TYPE_RULE } from "./text.ts";
 import { num, troubleKey, working } from "./working.ts";
 import { CUSTOMS, barOf, held } from "../engine/customs.ts";
+import { buildingTip, LEGACIES, legacyName, legacyTip } from "./buildings.ts";
+import { fullName, IDS, plan } from "../engine/build.ts";
 import { ROUGH, TRAITS, landWords, traitName, traitTip } from "./land.ts";
 import { CUSTOM, customName } from "./customs.ts";
 
@@ -23,7 +25,7 @@ export const TERMS: Record<string, Term> = {
   extraction: { words: "Extraction", title: "Extraction", body: () => `A Settlement's bar: how hard the land is worked. It climbs ${C.extraction.growth} a turn by itself, and output climbs faster and faster with it. Above ${C.pollution.threshold} it causes pollution. At 100 trouble starts. Whatever has built up when you advance is inherited as debt.` },
   unity: { words: "Unity", title: "Unity", body: () => `A Community's bar: how strongly its people hold together, and how wary they are of outsiders. It grows ${C.unity.growth} a turn when there is no debt. At ${C.unity.armyUnlock}% an army can form. More Unity means more strength, and an army that can stay out longer. An army has Unity of its own, which it regains only at home.` },
   luxury: { words: "Luxury", title: "Luxury", body: () => `A City's bar: what its people have come to expect. It rises about ${C.luxury.growth} a turn and has no ceiling. Culture rises in step with it, but the gold bill rises faster. Only losing the City in war brings it down.` },
-  culture: { words: "Culture", title: "Culture", body: () => `What wins the match: the most after ${C.match.turns} turns. Cities make it, ${n1(F.culturePerTurn(10))} a turn for every 10 Luxury. Taking somebody else's City pays a lump of it.` },
+  culture: { words: "Culture", title: "Culture", body: () => `What wins the match: the most after ${C.match.turns} turns. Cities make it, ${n1(F.culturePerTurn(10))} a turn for every 10 Luxury. Taking somebody else's City pays a lump of it. Proud Communities, songs, monuments and some gifts add a little.` },
   ideas: { words: "Ideas", title: "Ideas", body: () => `What people think of when a City leaves them time to. Each City makes 1 for every ${n0(1 / C.luxury.ideasPerLuxury)} Luxury each turn. They buy customs.` },
   custom: { words: "[Cc]ustoms?", title: "Customs", body: () => `Lasting habits of a whole people, at every site they hold. You can keep three, one for each bar. They cost ${C.customs.costs.join(", then ")} Ideas, and ${C.customs.swapCost} to change one for another.` },
   grain: { words: "[Gg]rain", title: "Grain", body: () => `Comes from floodplains and canals. Everybody eats it: ${C.food.community} a turn for a Community, ${C.army.grainUpkeep} for its army, and ${C.food.cityBase} or more for a City, rising with its Luxury. Above ${C.food.storeLimit} in store, ${pct(C.food.spoilage)} of the excess spoils each turn. It can be traded at the market.` },
@@ -33,13 +35,13 @@ export const TERMS: Record<string, Term> = {
   hunger: { words: "[Hh]ung(?:er|ry)", title: "Hunger", body: () => `When grain runs out, Communities eat first, then armies, then Cities. A hungry Community's Unity stops growing, a hungry City makes ${pct(C.food.hungryCulture)} of its Culture, and a hungry army loses ${pct(C.army.unfedDamage)} of its health.` },
   debt: { words: "[Dd]ebts?|[Ii]nherited|[Ii]nherits?", title: "Inherited debt", body: () => `What made the old place work gets in the way of the new one. Extraction leaves spoiled land that is hard to live around, so Unity is slow to form. Unity leaves parochial loyalty that keeps strangers out, so a City is slow to open up and its Luxury lags. Each point slows the new bar by 1%. It drains ${n1(F.flush(100))} a turn at 100 and ${n1(F.flush(10))} at 10, so the end goes quickly.` },
   parochial: { words: "[Pp]arochial", title: "Parochial loyalty", body: () => "Trust in your own people and distrust of everyone else. It binds a Community together, and holds a City back, because a City thrives on newcomers and many peoples living side by side. It loosens with time." },
-  strength: { words: "[Ss]trength", title: "Strength", body: () => `What an army brings to a fight: ${C.army.baseStrength}, times its health, times a bonus from Unity (${pct(F.armyMultiplier(50) - 1)} at 50, ${pct(F.armyMultiplier(100) - 1)} at 100), and more again if its home has Barracks.` },
+  strength: { words: "[Ss]trength", title: "Strength", body: () => `What an army brings to a fight: ${C.army.baseStrength}, times its health, times a bonus from Unity (${pct(F.armyMultiplier(50) - 1)} at 50, ${pct(F.armyMultiplier(100) - 1)} at 100). Buildings, memories and the land of its home can add more.` },
   health: { words: "[Hh]ealth", title: "Health", body: () => `How whole an army is. Battles, hunger and long marches wear it down. It heals ${pct(C.army.healPerTurn)} a turn, and only at home.` },
   home: { words: "[Hh]ome(?:ward)?", title: "An army's home", body: () => `These armies are not professional soldiers. They are the people of one Community, who ride out for a purpose and then want to go home. Only there do they heal and recover their Unity, up to ${C.army.unityPerTurnAtHome} a turn. The further from home they are, the faster they lose health.` },
   garrison: { words: "[Gg]arrison(?:s|ed)?", title: "Garrison", body: () => "An army standing in a site. Its whole strength is added to the walls. If it loses, it is destroyed and the site falls. In a City, a garrison's Unity drains away." },
   walls: { words: "[Ww]alls", title: "Walls", body: () => `What a site defends itself with when nobody is there: ${C.combat.siteDefence.settlement} for a Settlement, ${C.combat.siteDefence.community} for a Community, more with its Unity, and ${C.combat.siteDefence.city} for a City.` },
   pollution: { words: "[Pp]ollut(?:ion|es)|[Ff]oul(?:s|ed|ing)?", title: "Pollution", body: () => `Every point of Extraction above ${C.pollution.threshold} cuts neighbouring sites' output by ${pct(C.pollution.cutPerPoint)}, whoever owns them. In a City it cuts Culture. Debt counts too. A canal harms only what lies downstream. Oases share an aquifer instead.` },
-  trouble: { words: "[Tt]rouble|[Ff]euds?", title: "Trouble at 100%", body: () => `A full bar breaks things. Each turn costs ${T.costBase} plus ${T.costPerTurn} for every turn spent there, in materials for a Settlement or grain for a Community, and cuts output by another ${pct(T.outputCutPerTurn)}. Advancing the site ends it.` },
+  trouble: { words: "[Tt]rouble|[Ff]euds?", title: "Trouble at 100%", body: () => `A full bar breaks things. Each turn costs ${T.costBase} plus ${T.costPerTurn} for every turn spent there, in materials for a Settlement or grain for a Community, and cuts output by another ${pct(T.outputCutPerTurn)}. Advancing the site ends it. Every ${C.cards.every} turns it brings a choice to make.` },
   flood: { words: "[Ff]loods?(?:ed|ing)?", title: "Flood", body: () => `Every ${C.flood.period} turns the river washes ${C.flood.strengths[0]} to ${C.flood.strengths[last]} Extraction off every floodplain at once. It washes away inherited Extraction as well.` },
   aquifer: { words: "[Aa]quifers?", title: "Aquifer", body: () => `Water shared by neighbouring oases, drawn as pale blue ground. Each oasis gains ${n1(C.aquifer.seepPerPoint * 100)}% of the others' Extraction every turn, whoever owns them.` },
   mine: { words: "[Mm]ines?", title: "Mine", body: () => `Makes materials. ${TYPE_RULE.mine}` },
@@ -52,10 +54,16 @@ export const TERMS: Record<string, Term> = {
   sack: { words: "[Ss]ack(?:s|ed|ing)?", title: "Sack", body: () => `Only for Cities. You gain ${n0(C.conquest.culturePerLuxury * C.conquest.sackPayout)} Culture for each point of its Luxury, and it lies in ruins. You don't hold it. Your army loses only ${pct(C.conquest.sackUnityLoss)} of its Unity and can go on.` },
   ruins: { words: "[Rr]uins", title: "Ruins", body: () => `A sacked City makes nothing until its owner has paid ${C.conquest.repairTurns} turns of repairs at ${C.conquest.repairCost} materials. Its Luxury then starts again from zero.` },
 };
-for (const [id, b] of Object.entries(BUILDING)) {
-  const d = C.slots.buildings[id as BuildingId];
-  TERMS[id] = { words: `[${b.name[0]}${b.name[0].toLowerCase()}]${b.name.slice(1)}`, title: b.name, body: () => `${b.text} A ${TIER[d.tier]} building, ${d.cost} ${d.good}.${d.tier === "city" ? "" : " Lost when the site advances."}` };
-}
+const named = (n: string) => n.startsWith("The ") ? `(?:[Tt]he )?${n.slice(4)}` : n;
+for (const id of IDS) TERMS[id] = { words: id === "monument" ? "(?:[Gg]reat )?[Mm]onuments?" : named(plan(id).name), title: plan(id).name, body: () => buildingTip(id) };
+for (const id of LEGACIES) TERMS[`left-${id}`] = { words: named(legacyName(id)), title: legacyName(id), body: () => legacyTip(id) };
+Object.assign(TERMS, {
+  gift: { words: "[Gg]ifts?", title: "Gifts of the past", body: () => "Something good that an old building left behind when its site advanced. It stays for life, whoever holds the place, and needs no upkeep. Advance with a bar of 60% and it has 60% of its full strength, so gifts reward patience." },
+  scar: { words: "[Ss]cars?", title: "Scars of the past", body: () => "Something bad that an old building, or a hard answer to trouble, left behind. It stays for life. Advance with a bar of 30% and it has only 30% of its full strength, so leave early if you have built what scars." },
+  upkeep: { words: "[Uu]pkeep", title: "Upkeep", body: () => `Finished buildings cost materials every turn: none in a Settlement, ${C.slots.upkeep.community} each in a Community and ${C.slots.upkeep.city} each in a City. If you can't pay, they stop working until you can.` },
+  chronicle: { words: "[Cc]hronicles?", title: "Chronicle", body: () => "The written history of one place: who founded it, what was built there, what went wrong and who took it. Its full name comes from its strongest memory." },
+  song: { words: "[Ss]ongs?", title: "Songs", body: () => `When an army comes home from a victory, its people sing about it: ${C.scoring.song} Culture, or ${C.scoring.citySong} if it took or sacked a City.` },
+} satisfies Record<string, Term>);
 
 for (const id of CUSTOMS) TERMS[`custom-${id}`] = { words: customName(id).replace(/^The /, "(?:[Tt]he )?"), title: customName(id), body: () => `${CUSTOM[id].text} ${CUSTOM[id].why}</p><p>A custom for ${barOf(id)[0].toUpperCase() + barOf(id).slice(1)}.` };
 
@@ -76,7 +84,7 @@ function siteTip(s: GameState, x: Site): Tip {
   const a = R.armyAt(s, x.key), g = C.siteTypes[x.type].good;
   const makes = x.wreck ? "It lies in ruins." : x.tier === "city" ? `Makes ${num(n1(R.cultureOf(s, x)), `calc:culture:${x.key}`)} Culture a turn for ${num(n1(R.billOf(s, x)), `calc:bill:${x.key}`)} gold.` : `Makes ${num(n1(R.siteOutputNow(s, x)), `calc:output:${x.key}`)} ${g} a turn.`;
   return {
-    title: x.name,
+    title: fullName(x),
     body: `<p>${whose(s, x.owner)} ${TYPE[x.type]} ${TIER[x.tier]}. ${makes}</p>${landWords(x) ? line("The land", landWords(x)) : ""}${line(BAR[x.tier], barWord(x))}${x.debt > 0 ? line("Inherited debt", n0(x.debt)) : ""}${x.trouble ? line("Trouble at 100%", num(turns(x.trouble), troubleKey(s, x))) : ""}${line("Defence", num(n1(R.defenceAt(s, x.key)), `calc:defence:${x.key}`))}${a ? `<p>Garrisoned by the ${esc(a.name)}.</p>` : "<p>No garrison.</p>"}`,
   };
 }
