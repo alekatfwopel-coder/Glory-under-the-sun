@@ -113,7 +113,10 @@ export const CONFIG = {
       bought: { gold: 60, health: 1, unity: 60 }, // an army raised in a City
       seizes: true }, // an unpaid army takes its City
     jundari: { name: "Garrison Lords of Jundar", short: "Jundari", effects: [], ai: { keepBias: 2, searchRange: 6, marchUnity: 40 },
-      keepsUnity: 0.5, // share of its Unity an army keeps after taking a place. The rest becomes a debt there
+      keepsUnity: 0.5, // share of its Unity an army keeps after taking a place. The rest turns against it there
+      // In a City the rest is inherited Unity. In a Community it is resentment, which slows Unity and drains like a debt.
+      // "debt" brings back the first rule: inherited Extraction, which also fouls the land.
+      community: "resentment" as "resentment" | "debt",
       holdTurns: 2 }, // instead of war.holdTurns
   },
 

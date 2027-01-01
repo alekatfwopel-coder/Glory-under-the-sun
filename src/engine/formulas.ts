@@ -43,7 +43,7 @@ export const conquestCulture = (luxuryDestroyed: number, unityLost: number) =>
 export function growthOf(site: Site, habits: Habits = NONE): number {
   if (site.tier === "settlement") return C.extraction.growth * C.siteTypes[site.type].extractionGrowthMult * mod("extractionGrowth", site, habits);
   const base = site.tier === "community" ? C.unity.growth : C.luxury.growth;
-  return base * mod(site.tier === "community" ? "unityGrowth" : "luxuryGrowth", site, habits) * growthMultiplier(site.debt);
+  return base * mod(site.tier === "community" ? "unityGrowth" : "luxuryGrowth", site, habits) * growthMultiplier(site.debt) * (site.resent ? growthMultiplier(site.resent) : 1);
 }
 
 /** What the land is doing to a site this turn. */
@@ -68,6 +68,7 @@ export function stepBars(site: Site, { seep, flood: water, hungry, habits = NONE
     const feast = water ? causes("onFlood", site, NONE).reduce((t, c) => t + (c.e.good === "bar" ? c.by * c.at : 0), 0) : 0;
     s.bar = clamp(s.bar + (hungry ? 0 : growthOf(site, habits) + lift) + feast, 0, 100);
     s.debt = site.debt > 0 ? Math.max(0, site.debt - (f - Math.min(seep, f * C.aquifer.maxSeepShareOfFlush)) - flood) : 0;
+    if (s.resent && !(s.resent = drain(s.resent))) delete s.resent;
   } else {
     if (!s.wreck) s.bar += growthOf(site, habits);
     s.debt = site.debt - loosened(site, habits);

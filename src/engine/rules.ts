@@ -263,6 +263,8 @@ export const regained = (home: Site) => C.army.unityPerTurnAtHome * mod("homeUni
 const own = (s: GameState, p: number) => { const id = s.players[p]?.people; return id ? (C.peoples[id] as { bought?: { gold: number; health: number; unity: number }; seizes?: boolean; keepsUnity?: number; holdTurns?: number }) : {}; };
 /** Share of its Unity an army keeps once it has taken a place. */
 export const keepsUnity = (s: GameState, p: number) => own(s, p).keepsUnity ?? 0;
+/** What the rest turns into where it was spent: the place's own debt, or a Community's resentment. */
+export const leavesBehind = (s: GameState, p: number, x: Site): "debt" | "resent" | null => (x.tier === "settlement" || !keepsUnity(s, p) ? null : x.tier === "community" && C.peoples.jundari.community === "resentment" ? "resent" : "debt");
 /** Turns an army must stay in a place it took. */
 export const holdTurns = (s: GameState, p: number) => own(s, p).holdTurns ?? C.war.holdTurns;
 /** Whether its unpaid armies take the City they serve. */
