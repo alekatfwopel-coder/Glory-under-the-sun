@@ -105,7 +105,7 @@ export function battleDialog(s: GameState, a: Army, to: HexKey, alone = false): 
   const of = (what: string, choice: string, text: string) => tip(text, `calc:${what}:${a.id}:${to}:${choice}:${at}`);
   const col = (title: string, gain: string[], cost: string[], btn: string) => `<div class="fork"><h3>${title}</h3><h4>You gain</h4><ul>${gain.map((t) => `<li>${t}</li>`).join("")}</ul><h4>It costs</h4><ul>${cost.map((t) => `<li>${t}</li>`).join("")}</ul>${btn}</div>`;
   const keeps = R.keepsUnity(s, me), home = "The men have won what they came for and want to go home", cut = x ? R.pollutionCut(s, x.key) : 0, hold = `An army must stay in it for ${turns(R.holdTurns(s, me))}, or it goes back`;
-  const spent = keeps ? `${of("spend", "occupy", n0(b.unity * (1 - keeps)))} of the army's ${n0(b.unity)} Unity${x && x.tier !== "settlement" ? `, which stays in ${x.name} as inherited debt` : ""}` : `All of the army's Unity (${of("spend", "occupy", n0(b.unity))}). ${home}`;
+  const spent = keeps ? `${of("spend", "occupy", n0(b.unity * (1 - keeps)))} of the army's ${n0(b.unity)} Unity${x && R.leavesBehind(s, me, x) ? `, which ${R.leavesBehind(s, me, x) === "resent" ? `turns into resentment in ${x.name}` : `stays in ${x.name} as inherited debt`}` : ""}` : `All of the army's Unity (${of("spend", "occupy", n0(b.unity))}). ${home}`;
   let forks = `<div class="btns">${go("Attack", "occupy")}</div>`;
   if (x) {
     const raid = R.previewBattle(s, a, to, { alone, raid: true })!, l = R.loot(s, x), o = b.occupy!, k = b.sack, cols: string[] = [];

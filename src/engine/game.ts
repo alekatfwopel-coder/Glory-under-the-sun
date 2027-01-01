@@ -305,8 +305,10 @@ function attack(s: GameState, army: Army, to: HexKey, choice: Choice, alone = fa
   delete site.card; delete site.loan;
   const back = site.held && site.held.from === p;
   Object.assign(site, { owner: p, works: [], idle: false, defunded: false, cooldown: 0, trouble: 0, unpaid: false, lastPay: null, secededFrom: null, held: back ? null : { from: victim, left: R.holdTurns(s, p) } });
-  // What a garrison people keeps back from the army stays behind as loyalty to the camp, not the place.
-  if (site.tier !== "settlement" && R.keepsUnity(s, p)) site.debt = Math.min(100, site.debt + working.unity);
+  // What a garrison people's army loses stays behind: loyalty to the camp in a City, resentment of it in a Community.
+  delete site.resent;
+  const left = R.leavesBehind(s, p, site);
+  if (left) site[left] = Math.min(100, (site[left] ?? 0) + working.unity);
   army.hex = to;
   rehome(s);
   s.stats.conquests.push({ turn: s.turn, owner: p, from: victim, kind: city ? "occupy" : "seize", culture: o.culture, ...working });
@@ -351,7 +353,7 @@ function answer(s: GameState, k: HexKey, yes: boolean) {
   for (const b of R.besiegers(s, k)) b.siege = null;
   a.unity *= 1 - C.war.yieldUnityLoss; a.won = Math.max(a.won ?? 0, x.tier === "city" ? C.scoring.songs.city : C.scoring.songs.seize); a.moves = 0;
   delete x.card; delete x.loan;
-  Object.assign(x, { works: [], idle: false, owner: a.owner, defunded: false, cooldown: 0, trouble: 0, unpaid: false, lastPay: null, secededFrom: null, held: null });
+  Object.assign(x, { works: [], idle: false, owner: a.owner, defunded: false, cooldown: 0, trouble: 0, unpaid: false, lastPay: null, secededFrom: null, held: null, resent: undefined });
   if (g) { if (g.home === k) s.armies = s.armies.filter((b) => b !== g); else { g.hex = g.home; if (s.armies.some((b) => b !== g && b.hex === g.home)) s.armies = s.armies.filter((b) => b !== g); } }
   a.hex = k;
   rehome(s);
@@ -561,7 +563,7 @@ export function resolveTurn(prev: GameState): GameState {
     if (g?.owner === x.owner) { if (--x.held.left <= 0) x.held = null; continue; }
     const from = x.held.from, was = x.owner;
     if (from >= 0 && !s.players[from].alive || from < 0 && x.tier !== "city") { x.held = null; continue; }
-    Object.assign(x, { owner: from, held: null, works: [], idle: false, defunded: false, cooldown: 0, lastPay: null });
+    Object.assign(x, { owner: from, held: null, resent: undefined, works: [], idle: false, defunded: false, cooldown: 0, lastPay: null });
     say(s, "occupy", [was, from], `With no army to hold it, ${x.name} went back to ${from < 0 ? "its own people" : `the ${s.players[from].name}`}.`, x.key);
   }
   rehome(s);

@@ -56,7 +56,7 @@ export const fullName = (x: Site) => (x.byname ? `${x.name} ${x.byname}` : x.nam
 /** The site on the first turn of its next tier. */
 export function advanced(x: Site): Site {
   const left = leaves(x), next: Site = {
-    ...x, tier: x.tier === "settlement" ? "community" : "city", debt: x.bar * mod("inherits", x), bar: 0, trouble: 0, unpaid: false, buildings: [], works: [],
+    ...x, tier: x.tier === "settlement" ? "community" : "city", debt: x.bar * mod("inherits", x), bar: 0, resent: undefined, trouble: 0, unpaid: false, buildings: [], works: [],
     defunded: false, idle: false, lastPay: null, ...(left.length ? { legacies: [...(x.legacies ?? []), ...left] } : {}),
   };
   delete next.offer; delete next.card; delete next.quiet; delete next.slack;

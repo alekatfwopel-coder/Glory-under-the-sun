@@ -50,11 +50,11 @@ it("bought soldiers arrive ready, never soften in a City, and take it if they go
   expect(t.events.filter((e) => e.kind === "secede")).toHaveLength(1);
 });
 it("a garrison people keeps half its Unity, leaves the rest as debt, and goes home sooner", () => {
-  const take = (me?: PeopleId) => {
+  const take = (me?: PeopleId, tier: "community" | "city" = "community", debt = 0) => {
     const s = match(me), home = site(s, 0, { tier: "community", bar: 90 });
     s.players[0].goods.grain = 500;
     const t = act(s, 0, { type: "raise", site: home.key }), a = t.armies[0], foe = R.sitesOf(t, 1)[0];
-    Object.assign(foe, { tier: "community", bar: 1, debt: 0, stores: 0 });
+    Object.assign(foe, { tier, bar: 1, debt, stores: 0 });
     Object.assign(a, { health: 1, unity: 100, moves: 2 });
     Object.assign(a, { hex: Object.keys(t.map.hexes).find((k) => !t.sites[k] && R.targets(t, { ...a, hex: k }).has(foe.key))! });
     for (let i = 0; i < 40; i++) { const u = act({ ...t, rng: t.rng + i * 977 }, 0, { type: "attack", army: a.id, to: foe.key, choice: "occupy" }); if (u.sites[foe.key].owner === 0) return { site: u.sites[foe.key], army: u.armies.find((b) => b.id === a.id)! }; }
@@ -62,7 +62,11 @@ it("a garrison people keeps half its Unity, leaves the rest as debt, and goes ho
   };
   const j = take("jundari"), n = take();
   expect(n.army.unity).toBe(0); expect(n.site).toMatchObject({ debt: 0, held: { left: C.war.holdTurns } });
-  expect(j.army.unity).toBeCloseTo(50); expect(j.site.debt).toBeCloseTo(50, 1); expect(j.site.held!.left).toBe(2);
+  expect(j.army.unity).toBeCloseTo(50); expect(j.site.resent).toBeCloseTo(50, 1); expect(take("jundari", "community", 60).site.debt).toBe(60); expect(take("jundari", "city").site.debt).toBeCloseTo(50, 1);
+  expect(F.growthOf(j.site, [])).toBeCloseTo(F.growthOf({ ...j.site, resent: 0 }, []) / 2, 1);
+  let y = j.site, n0 = 0; while (y.resent && n0 < 200) { y = F.stepBars(y, { seep: 0, flood: 0 }); n0++; }
+  expect(n0).toBeGreaterThan(5); expect(n0).toBeLessThan(60); expect(y.bar).toBeGreaterThan(j.site.bar);
+  expect(j.site.held!.left).toBe(2);
 });
 it("no people plays twice, and a map number always gives the same rivals", () => {
   expect(() => match("jundari", "jundari")).toThrow();

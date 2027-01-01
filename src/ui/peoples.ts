@@ -44,7 +44,7 @@ export const PEOPLE: Record<PeopleId, Words> = {
   jundari: {
     who: "They take a place, and camp on it",
     gift: `An army that takes a place keeps ${pct(held.keepsUnity)} of its Unity, and need only stay ${turns(held.holdTurns)}, not ${C.war.holdTurns}.`,
-    price: "What the army loses stays behind in a Community or City as inherited debt, so it grows slowly for a long while.",
+    price: "What the army loses turns against them. A Community resents them and a City inherits it as debt, so its bar grows slowly until that fades.",
     why: "A garrison town is built to keep the locals out, and it does.", map: "#2f5fb3", panel: "#7fa9f2",
   },
 };

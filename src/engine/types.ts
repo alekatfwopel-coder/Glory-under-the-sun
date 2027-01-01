@@ -58,6 +58,8 @@ export interface Site {
   bar: number;
   /** Inherited bar still draining: Extraction in a Community, Unity in a City. */
   debt: number;
+  /** What a Community holds against the garrison that took it. Slows Unity and drains as a debt does. */
+  resent?: number;
   /** Consecutive turns spent at 100%. */
   trouble: number;
   /** Repairs or feud costs went unpaid last turn. */
