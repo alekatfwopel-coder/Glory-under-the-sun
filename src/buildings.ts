@@ -171,7 +171,7 @@ export const BUILDINGS = {
   // ---------------- One for each people ----------------
   blacktents: com("people", "Black Tents", 40, [1, 3, 2], "Goat hair, struck at dawn and pitched by dusk. Nobody has ever counted them.", [fx("armyUpkeep", -0.5), fx("tiring", -0.3)], undefined, { people: "qorridim" }),
   countingquay: cty("people", "Counting Quay", 80, [3, 2, 3], "Purple cloth goes out, and everything else comes in.", [give("gold", 10, { grows: true })], { people: "temeshti" }),
-  lawstele: set("people", "Law Stele", 26, [3, 1, 3], "Who may open which gate, and what it costs him if he lies.", [fx("trouble", -0.25)], gift("The Old Law", "of the Law", fx("extractionDrain", 0.4, { in: C })), { people: "ashuvari" }),
+  lawstele: set("people", "Law Stele", 26, [3, 1, 3], "Who may dig, how deep, and what it costs him if he lies.", [fx("trouble", -0.25)], gift("The Old Law", "of the Law", fx("extractionDrain", 0.4, { in: C })), { people: "ashuvari" }),
   beaconstair: com("people", "Beacon Stair", 40, [2, 2, 3], "The goats use it more than the watchmen do.", [fx("stores", 0.5), fx("defence", 0.2)], undefined, { people: "kuhrazi" }),
   drillcourt: cty("people", "Drill Court", 70, [1, 3, 2], "They were bought as boys. Look who gives the orders now.", [fx("drill", 15), fx("heal", 0.5)], { people: "azgharid" }),
   garrisontown: com("people", "Garrison Town", 42, [1, 3, 2], "Streets as straight as spears, and not one local on them.", [fx("heal", 1), fx("defence", 0.2)], undefined, { people: "jundari" }),

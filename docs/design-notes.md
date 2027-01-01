@@ -146,13 +146,13 @@ the last two rows, so read each cell as give or take 20 points or more.
 |---|---|---|---|
 | Clans of Qorridim | 86% | 57% | 36% |
 | Merchant Princes of Temesh | 64% | 50% | 57% |
-| Canal Kings of Ashuvar | 50% | 50% | 43% |
-| Garrison Lords of Jundar | 64% | 43% | 64% |
+| Land-Breakers of Ashuvar | 50% | 50% | 43% |
+| Conquerors of Jundar | 64% | 43% | 64% |
 | Highland Villages of Kuhraz | 31% | 62% | 42% |
-| Slave Sultans of Azghar | 46% | 42% | 27% |
+| Slave-Sultans of Azghar | 46% | 42% | 27% |
 
 - **Nobody runs away with it.** Average Culture stays within about 18% of the other side in every cell.
-- **Slave Sultans look weakest in a rival's hands.** Removing their extra army pay only moved Balanced from 27% to 38%, so the price is not the whole reason: rivals don't yet plan around buying an army the moment they need one.
+- **Slave-Sultans look weakest in a rival's hands.** Removing their extra army pay only moved Balanced from 27% to 38%, so the price is not the whole reason: rivals don't yet plan around buying an army the moment they need one.
 - **Highland Villages suit Raider**, who already keeps Communities. They made about 60 Culture from festivals a match, against 2 to 20 for anyone else.
 
 ## Is the advance decision real?

@@ -24,10 +24,10 @@ export const PEOPLE: Record<PeopleId, Words> = {
     why: "What a merchant prince has, his neighbour must have by spring.", map: "#7a2a8c", panel: "#c58be0",
   },
   ashuvari: {
-    who: "They work the land hard, and foul it",
+    who: "They take all the land has, then live with it",
     gift: `Extraction grows ${by("ashuvari", "extractionGrowth")} faster in Settlements, and output is up to ${by("ashuvari", "output")} higher as it climbs.`,
     price: `Inherited Extraction drains ${by("ashuvari", "extractionDrain")} slower in Communities, so Unity is held back for longer.`,
-    why: "Whoever opens the gates commands the harvest, and answers for the salt.", map: "#08827a", panel: "#1fb5a5",
+    why: "The ground gives most to whoever breaks it deepest, and forgives them last.", map: "#08827a", panel: "#1fb5a5",
   },
   kuhrazi: {
     who: "Villages that need no City to be great",
@@ -42,7 +42,7 @@ export const PEOPLE: Record<PeopleId, Words> = {
     why: "Men taken as boys have no home but the barracks, and no master but the one who pays.", map: "#bd3f14", panel: "#e2703a",
   },
   jundari: {
-    who: "They take a place, and camp on it",
+    who: "They take a place, and stay to rule it",
     gift: `An army that takes a place keeps ${pct(held.keepsUnity)} of its Unity, and need only stay ${turns(held.holdTurns)}, not ${C.war.holdTurns}.`,
     price: "What the army loses turns against them. A Community resents them and a City inherits it as debt, so its bar grows slowly until that fades.",
     why: "A garrison town is built to keep the locals out, and it does.", map: "#2f5fb3", panel: "#7fa9f2",
