@@ -3,7 +3,7 @@ import { aiTurn } from "../ai/ai.ts";
 import { act, newGame, resolveTurn, upgrade, whyNot } from "../engine/game.ts";
 import * as R from "../engine/rules.ts";
 import { centre } from "../engine/hex.ts";
-import type { Action, GameEvent, GameState, HexKey, Personality, Spot } from "../engine/types.ts";
+import type { Action, GameEvent, GameState, HexKey, PeopleId, Personality, Spot } from "../engine/types.ts";
 import { mountChart } from "./chart.ts";
 import { drawLand, drawPieces, viewBox } from "./map.ts";
 import * as P from "./panels.ts";
@@ -11,6 +11,7 @@ import { coachCard, lessonList, LESSONS, type Ctx, type Lesson } from "./tutoria
 import { customsPanel } from "./customs.ts";
 import { landWords } from "./land.ts";
 import { seat } from "./glossary.ts";
+import { paint, PEOPLE_IDS, shortName } from "./peoples.ts";
 import { closeTips, enrich, openTip, startTips, tipsOpen } from "./tips.ts";
 import { barWord, esc, TIER, TYPE } from "./text.ts";
 
@@ -22,7 +23,7 @@ interface Saved { v: 1; game: GameState; news: P2[] }
 type P2 = { text: string; hex?: HexKey };
 let game: GameState | null = null, saved: Saved | null = null;
 let news: P2[] = [], sel: HexKey | null = null, army: number | null = null, view: "map" | "ledger" | "customs" = "map";
-let choices: P.Choices = { rivals: ["balanced"], seed: String(1 + Math.floor(Math.random() * 99999)) };
+let choices: P.Choices = { me: PEOPLE_IDS[0], rivals: [{ temper: "balanced", people: "" }], seed: String(1 + Math.floor(Math.random() * 99999)) };
 let charts: P.Charts = {};
 
 // ---------- tutorial state ----------
@@ -66,9 +67,11 @@ function render() {
   if (!game) {
     document.body.className = "poster-page";
     app.innerHTML = P.startScreen(choices, !!saved && !saved.game.over, learnt.length);
+    readChoices(); enrich($("#mine"));
     return;
   }
   document.body.className = "playing";
+  paint(game);
   if (!$(".board")) {
     app.innerHTML = `<div class="top"></div><div class="alert" role="status" hidden></div><div class="field"><div class="board"><svg viewBox="${viewBox(game)}" aria-label="Map"><g class="land">${drawLand(game)}</g><g class="live"></g></svg></div><aside></aside></div>`;
     // On a small screen the map is wider than the window, so start over the player's own land.
@@ -281,11 +284,11 @@ const verbs: Record<string, (arg: string) => void> = {
     if ($("dialog", layer)) closeDialog(); else draw();
   },
   tutNextLesson: () => { if (tut) { finishLesson(); startLesson(LESSONS[LESSONS.indexOf(tut.lesson) + 1].id); } },
-  tutFinish: () => { finishLesson(); choices.rivals = ["builder"]; verbs.leave(""); },
+  tutFinish: () => { finishLesson(); choices.rivals = [{ temper: "builder", people: "" }]; verbs.leave(""); },
   start: () => {
     readChoices(); tut = null;
-    const seed = Number(choices.seed) || 1;
-    game = newGame({ seed, players: [{ human: true, personality: "balanced" }, ...choices.rivals.map((personality) => ({ human: false, personality }))] });
+    const seed = Number(choices.seed) || 1, who = P.seats(choices);
+    game = newGame({ seed, players: [{ human: true, personality: "balanced", people: who[0] }, ...choices.rivals.map((r, i) => ({ human: false, personality: r.temper, people: who[i + 1] }))] });
     news = []; sel = null; army = null; view = "map"; app.innerHTML = "";
     store(); draw(); scrollTo(0, 0);
   },
@@ -297,8 +300,18 @@ function finishLesson() {
 }
 function readChoices() {
   const a = $<HTMLSelectElement>("#r1"), b = $<HTMLSelectElement>("#r2"), c = $<HTMLInputElement>("#seed");
-  if (!a || !b || !c) return;
-  choices = { rivals: [a.value, b.value].filter(Boolean) as Personality[], seed: c.value.replace(/\D/g, "") };
+  const own = $<HTMLInputElement>('input[name="me"]:checked'), folk = [$<HTMLSelectElement>("#q1"), $<HTMLSelectElement>("#q2")];
+  if (!a || !b || !c || !own) return;
+  // No people plays twice: whoever asked later gives way to chance.
+  const taken = [own.value];
+  folk.forEach((q, i) => {
+    const plays = i === 0 || !!b.value;
+    if (!plays || taken.includes(q!.value)) q!.value = "";
+    if (q!.value) taken.push(q!.value);
+    q!.disabled = !plays;
+  });
+  for (const q of folk) for (const o of q!.options) o.disabled = !!o.value && o.value !== q!.value && taken.includes(o.value);
+  choices = { me: own.value as PeopleId, rivals: [a, b].map((r, i) => ({ temper: r.value as Personality, people: folk[i]!.value as PeopleId | "" })).filter((r) => r.temper), seed: c.value.replace(/\D/g, "") };
 }
 document.addEventListener("click", (e) => {
   const t = e.target as Element, b = t.closest<HTMLElement>("[data-do]");
@@ -306,7 +319,7 @@ document.addEventListener("click", (e) => {
   const a = t.closest<SVGElement>("[data-army]"), h = t.closest<SVGElement>("[data-hex]");
   if (a) pickArmy(Number(a.dataset.army)); else if (h) pickHex(h.dataset.hex!);
 });
-document.addEventListener("input", (e) => { if ((e.target as Element).closest(".form")) { readChoices(); $("#who")!.innerHTML = P.rivalText(choices); } });
+document.addEventListener("input", (e) => { if ((e.target as Element).closest(".form")) { readChoices(); $("#who")!.innerHTML = P.rivalText(choices); if ((e.target as HTMLInputElement).name === "me") { $("#mine")!.innerHTML = P.mineText(choices); enrich($("#mine")); } } });
 document.addEventListener("keydown", (e) => {
   if (!game || $("dialog", layer) || e.metaKey || e.ctrlKey || e.altKey) return;
   const t = e.target as Element;
@@ -320,7 +333,7 @@ document.addEventListener("pointermove", (e) => {
   if (tipsOpen()) { tip.hidden = true; return; }
   const k = (e.target as Element).closest?.<SVGElement>("[data-hex]")?.dataset.hex, x = k && game.sites[k], spot = k && !R.hidden(game, ME, k) && game.map.hexes[k].spot;
   if (!k || (!x && !spot)) { tip.hidden = true; return; }
-  tip.innerHTML = x ? `<b>${x.name}</b><span>${x.owner < 0 ? "Free" : x.owner === ME ? "Your" : esc(game.players[x.owner].name)} ${TIER[x.tier]}, ${barWord(x)}</span>${landWords(x) ? `<span>${landWords(x)}</span>` : ""}` : `<b>Unclaimed ${TYPE[(spot as Spot).type]}</b>${landWords(spot as Spot) ? `<span>${landWords(spot as Spot)}</span>` : ""}<span>${esc(whyNot(game, ME, { type: "found", site: k }) ?? `Found for ${R.foundingCost(game, ME, k)} materials`)}</span>`;
+  tip.innerHTML = x ? `<b>${x.name}</b><span>${x.owner < 0 ? "Free" : x.owner === ME ? "Your" : esc(shortName(game.players[x.owner]))} ${TIER[x.tier]}, ${barWord(x)}</span>${landWords(x) ? `<span>${landWords(x)}</span>` : ""}` : `<b>Unclaimed ${TYPE[(spot as Spot).type]}</b>${landWords(spot as Spot) ? `<span>${landWords(spot as Spot)}</span>` : ""}<span>${esc(whyNot(game, ME, { type: "found", site: k }) ?? `Found for ${R.foundingCost(game, ME, k)} materials`)}</span>`;
   tip.hidden = false;
   tip.style.left = `${Math.min(e.clientX + 16, innerWidth - tip.offsetWidth - 8)}px`;
   tip.style.top = `${Math.min(e.clientY + 18, innerHeight - tip.offsetHeight - 8)}px`;

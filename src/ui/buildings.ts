@@ -98,6 +98,8 @@ const WORDS: Record<EffectKey, Say> = {
   stores: (v) => `Under siege its stores last ${hi(v, "longer", "less long")}`,
   sortie: (v) => `Its garrison is ${hi(v, "stronger", "weaker")} when it attacks besiegers`,
   awe: (v) => `An army that attacks or besieges it loses ${n0(v)} Unity at once`,
+  festivals: (v) => `Festivals make ${hi(v, "more", "less")} Culture`,
+  drill: (v) => `An army bought here arrives with ${q(v)} more Unity`,
   slowsFoes: (v) => `Rival armies within ${C.slots.guardRange} hexes move ${q(v)} hex less`,
 };
 /** One effect in words. `at` is how strongly it counts, for memories. */
@@ -118,7 +120,7 @@ export function legacyText(id: LegacyId, at = 1): string {
 const bare = (t: string) => t.replace(/^The /, "");
 /** The line that names a building's gift or scar. */
 const leavesLine = (id: BuildingId) => { const l = plan(id).legacy; return l ? `<p class="${l.kind}">Leaves the ${l.kind} <b>${bare(l.name)}</b>. ${legacyText(id)}</p>` : ""; };
-const kindOf = (b: Building) => (b.trait ? `Only on ${C.land.traits[b.trait].name.toLowerCase()}.` : "");
+const kindOf = (b: Building) => (b.people ? `Only the ${C.peoples[b.people].name} can build it.` : b.trait ? `Only on ${C.land.traits[b.trait].name.toLowerCase()}.` : "");
 export const buildingTip = (id: BuildingId) => {
   const b = plan(id), up = C.slots.upkeep[b.tier];
   return `<i>${b.line}</i></p><p>${buildingText(id)}</p>${leavesLine(id)}<p>A ${TIER[b.tier]} building. ${kindOf(b)} ${b.cost} ${b.good}, paid over ${turns(b.turns)}${up ? `, then ${up} materials a turn` : ""}.${b.unique ? " One for each people." : ""}`;

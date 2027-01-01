@@ -95,7 +95,7 @@ export function cityCulture(site: Site, cut: number, habits: Habits): number {
 export const usefulLuxury = (x: Site) => (has("luxuryUse", x) ? Math.min(x.bar, extra("luxuryUse", x)) : x.bar);
 export const ideas = (x: Site, habits: Habits) => x.bar * C.luxury.ideasPerLuxury * mod("ideas", x, habits) + extra("ideasFromUnity", x) * loosened(x, habits);
 /** Culture from the festivals of a close-knit Community. */
-export const kinCulture = (x: Site) => (x.tier === "community" ? (C.scoring.kinMost * Math.max(0, x.bar - C.scoring.kinFrom)) / (100 - C.scoring.kinFrom) : 0);
+export const kinCulture = (x: Site, habits: Habits) => (x.tier === "community" ? (C.scoring.kinMost * Math.max(0, x.bar - C.scoring.kinFrom)) / (100 - C.scoring.kinFrom) * mod("festivals", x, habits) : 0);
 /** Culture from a holy hill as the old loyalties loosen. */
 export const pilgrims = (x: Site, habits: Habits) => (x.tier === "city" ? extra("pilgrims", x) * loosened(x, habits) : 0);
 /** The Extraction above which a site fouls its neighbours. */

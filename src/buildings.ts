@@ -1,5 +1,5 @@
 import type { EffectKey } from "./engine/effects.ts";
-import type { Tier, TraitId } from "./engine/types.ts";
+import type { PeopleId, Tier, TraitId } from "./engine/types.ts";
 
 /**
  * Every building, what it leaves behind and its words. This is the second half of config: 99 buildings,
@@ -19,6 +19,8 @@ export interface Building {
   /** What a people must have before it is offered: a vein that gives gold, one gift or two at this site, a sack to their name, or an army. */
   needs?: "vein" | "gift" | "gifts2" | "sacked" | "army";
   war?: boolean;
+  /** Only this people can build it, at every site of its tier. */
+  people?: PeopleId;
   /** One for each people. */
   unique?: boolean;
 }
@@ -165,6 +167,14 @@ export const BUILDINGS = {
   column: cty("memory", "Victory Column", 110, [0, 3, 2], "Read it from the bottom. It gets worse.", [now("culture", 6, { per: { of: "sacked" }, cap: 24 }), fx("hated", 0.1)], { ...gold, needs: "sacked" }),
   archive: cty("memory", "Archive of the First Camp", 80, [2, 0, 2], "A tent peg, under glass.", [fx("remember", 1)], { needs: "gift" }),
   colossus: cty("memory", "The Colossus", 360, [2, 0, 1], "One foot is finished, and already there are pigeons.", [now("culture", 30)], { ...gold, turns: 12, unique: true }),
+
+  // ---------------- One for each people ----------------
+  blacktents: com("people", "Black Tents", 40, [1, 3, 2], "Goat hair, struck at dawn and pitched by dusk. Nobody has ever counted them.", [fx("armyUpkeep", -0.5), fx("tiring", -0.3)], undefined, { people: "qorridim" }),
+  countingquay: cty("people", "Counting Quay", 80, [3, 2, 3], "Purple cloth goes out, and everything else comes in.", [give("gold", 10, { grows: true })], { people: "temeshti" }),
+  lawstele: set("people", "Law Stele", 26, [3, 1, 3], "Who may open which gate, and what it costs him if he lies.", [fx("trouble", -0.25)], gift("The Old Law", "of the Law", fx("extractionDrain", 0.4, { in: C })), { people: "ashuvari" }),
+  beaconstair: com("people", "Beacon Stair", 40, [2, 2, 3], "The goats use it more than the watchmen do.", [fx("stores", 0.5), fx("defence", 0.2)], undefined, { people: "kuhrazi" }),
+  drillcourt: cty("people", "Drill Court", 70, [1, 3, 2], "They were bought as boys. Look who gives the orders now.", [fx("drill", 15), fx("heal", 0.5)], { people: "azgharid" }),
+  garrisontown: com("people", "Garrison Town", 42, [1, 3, 2], "Streets as straight as spears, and not one local on them.", [fx("heal", 1), fx("defence", 0.2)], undefined, { people: "jundari" }),
 } satisfies Record<string, Building>;
 
 // ---------------- Troubles with choices ----------------

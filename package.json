@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "balance": "node scripts/balance.ts"
+    "balance": "node scripts/balance.ts",
+    "peoples": "node scripts/peoples.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

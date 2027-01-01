@@ -30,7 +30,7 @@ function check(s: GameState, html: string) {
   }
 }
 it.each([[4242, "raider"], [77, "builder"], [9, "balanced"]] as const)("map %i: every figure shows working that adds up to it", (seed, me) => {
-  let s = newGame({ seed, players: ([me, "raider", "builder"] as const).map((personality, i) => ({ human: i === 0, personality })) });
+  let s = newGame({ seed, players: ([me, "raider", "builder"] as const).map((personality, i) => ({ human: i === 0, personality, people: (["azgharid", "jundari", "kuhrazi", "temeshti", "qorridim", "ashuvari"] as const)[i + (seed % 2 ? 3 : 0)] })) });
   for (let t = 0; t < 99 && !s.over; t++) {
     if (t % 6 === 0) {
       check(s, P.topBar(s, 0) + P.overview(s, 0, []) + P.ledgerPanel(s, 0) + customsPanel(s, 0));

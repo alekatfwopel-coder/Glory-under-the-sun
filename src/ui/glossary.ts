@@ -8,6 +8,7 @@ import { CUSTOMS, barOf, held } from "../engine/customs.ts";
 import { buildingTip, LEGACIES, legacyName, legacyTip } from "./buildings.ts";
 import { fullName, IDS, plan } from "../engine/build.ts";
 import { ROUGH, TRAITS, landWords, traitName, traitTip } from "./land.ts";
+import { peopleText, shortName } from "./peoples.ts";
 import { CUSTOM, customName } from "./customs.ts";
 import { KIND, kindLine } from "./war.ts";
 
@@ -80,7 +81,7 @@ TERMS.rough = { words: "[Hh]ard ground|[Dd]ry wells?", title: "Hard ground", bod
 
 const ME = 0;
 const line = (a: string, b: string) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
-const whose = (s: GameState, o: number) => (o < 0 ? "Free" : o === ME ? "Your" : `${esc(s.players[o].name)}`);
+const whose = (s: GameState, o: number) => (o < 0 ? "Free" : o === ME ? "Your" : esc(shortName(s.players[o])));
 
 /** The site a people's name leads to: its grandest. */
 export const seat = (s: GameState, p: number): Site | undefined => {
@@ -114,7 +115,7 @@ export function lookUp(s: GameState | null, key: string): Tip | null {
   if (kind === "spot") { const p = s.map.hexes[a]?.spot; return p && !R.hidden(s, ME, a) ? { title: p.poor ? "Dry well" : `Unclaimed ${TYPE[p.type]}`, body: `<p>${p.poor ? `Hard ground. ${ROUGH}` : TYPE_RULE[p.type]}</p>${(p.traits ?? []).map((t) => `<p><b>${traitName(t)}.</b> ${traitTip(t)}</p>`).join("")}${line("To found here", num(`${R.foundingCost(s, ME, a)} materials`, `calc:found:${a}`))}` } : null; }
   if (kind === "people") {
     const p = s.players[Number(a)], mine = R.sitesOf(s, p.id), n = (t: Site["tier"]) => mine.filter((y) => y.tier === t).length, top = seat(s, p.id);
-    return { title: esc(p.name), body: `<p>${p.id === ME ? "Your people." : `A rival. ${PERSONALITY[p.personality].name}: ${PERSONALITY[p.personality].text}`}${top ? ` Their greatest site is ${top.name}.` : " They hold no land."}</p>${line("Culture", num(n0(p.culture), `calc:total:${p.id}`))}${line("Settlements", String(n("settlement")))}${line("Communities", String(n("community")))}${line("Cities", String(n("city")))}${line("Armies", String(R.armiesOf(s, p.id).length))}${held(s, p.id).length ? `<p>They keep ${held(s, p.id).map(customName).join(", ")}.</p>` : ""}` };
+    return { title: esc(p.name), body: `<p>${p.id === ME ? "Your people." : `A rival. ${PERSONALITY[p.personality].name}: ${PERSONALITY[p.personality].text}`}${top ? ` Their greatest site is ${top.name}.` : " They hold no land."}</p>${p.people ? peopleText(p.people) : ""}${line("Culture", num(n0(p.culture), `calc:total:${p.id}`))}${line("Settlements", String(n("settlement")))}${line("Communities", String(n("community")))}${line("Cities", String(n("city")))}${line("Armies", String(R.armiesOf(s, p.id).length))}${held(s, p.id).length ? `<p>They keep ${held(s, p.id).map(customName).join(", ")}.</p>` : ""}` };
   }
   if (kind === "calc") return working(s, a, rest);
   return null;
@@ -123,7 +124,7 @@ export function lookUp(s: GameState | null, key: string): Tip | null {
 /** Every proper noun on the map today, with where it leads. */
 export function names(s: GameState): Map<string, string> {
   const m = new Map<string, string>();
-  for (const p of s.players) if (p.alive) m.set(p.name, `people:${p.id}`);
+  for (const p of s.players) if (p.alive) { m.set(p.name, `people:${p.id}`); if (p.people) m.set(shortName(p), `people:${p.id}`); }
   for (const x of Object.values(s.sites)) m.set(x.name, `site:${x.key}`);
   for (const a of s.armies) m.set(a.name, `army:${a.id}`);
   return m;

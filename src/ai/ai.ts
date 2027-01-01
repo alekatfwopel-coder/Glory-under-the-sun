@@ -1,5 +1,5 @@
 import { CONFIG as C } from "../config.ts";
-import { habitsOf } from "../engine/effects.ts";
+import { habitsOf, mod } from "../engine/effects.ts";
 import * as F from "../engine/formulas.ts";
 import { offerOf, plan, slotsOpen, slotsUsed } from "../engine/build.ts";
 import { act, resolveTurn, whyNot } from "../engine/game.ts";
@@ -13,7 +13,7 @@ export interface AiOptions { truce?: boolean }
 /** Plays one rival's whole turn using only the public actions. */
 export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameState {
   let s = start;
-  const P = C.ai[s.players[p].personality];
+  const who = s.players[p].people, P = { ...C.ai[s.players[p].personality], ...(who ? C.peoples[who].ai : {}) };
   if (!s.players[p].alive || s.over) return s;
   const tryAct = (a: Action) => {
     if (whyNot(s, p, a)) return false;
@@ -27,10 +27,10 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     const L = R.ledger(s, p), span = Math.min(P.lookahead, left());
     const income = L.income.filter((l) => l.good === "gold").reduce((t, l) => t + l.amount, 0);
     const spare = (["grain", "materials"] as const).reduce((t, g) => t + Math.max(0, L.net[g]) * 0.5, 0) / C.trade.surplusPerGold;
-    const cities = R.sitesOf(s, p).filter((x) => x.tier === "city"), habits = habitsOf(s, p);
+    const cities = R.sitesOf(s, p).filter((x) => x.tier === "city"), habits = habitsOf(s, p), rise = C.luxury.growth * mod("luxuryGrowth", { tier: "city", bar: 0, buildings: [] as Site["buildings"] } as Site, habits);
     let gold = s.players[p].goods.gold;
     for (let t = 0; t < span; t++) {
-      gold += income + spare - [...cities, { tier: "city", bar: extraLuxury, buildings: [] as Site["buildings"] } as Site].reduce((b, x) => b + F.bill({ ...x, bar: x.bar + t }, habits), 0);
+      gold += income + spare - [...cities, { tier: "city", bar: extraLuxury, buildings: [] as Site["buildings"] } as Site].reduce((b, x) => b + F.bill({ ...x, bar: x.bar + t * rise }, habits), 0);
       if (gold < 0) return false;
     }
     return true;
@@ -250,6 +250,8 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     const short = Math.ceil(need - grown - s.players[p].goods.grain) + 1;
     if (short > 0) tryAct({ type: "buy", good: "grain", amount: Math.max(C.trade.lot, Math.min(short, R.affordable(s, "grain", L.after.gold))) });
   }
+  // An army that would take its City if it went unpaid is sent home in good time
+  if (R.seizes(s, p)) for (const id of R.ledger(s, p).unpaidArmies) tryAct({ type: "disband", army: id });
   return s;
 }
 

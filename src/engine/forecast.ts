@@ -46,7 +46,7 @@ export function project(s: GameState, k: HexKey, advanceIn: number): Path {
     p.sides.push(side);
     if (t < C.forecast.outputWindow) { p.output += F.siteOutput(x, cut, habits); p.troubleCost += F.troubleCost(x.trouble, F.bite(x, habits)); }
     if (t < C.forecast.cityWindow) {
-      const bill = x.tier === "city" ? F.bill(x, habits) : 0, cul = F.cityCulture(x, cut, habits) + F.kinCulture(x) + more.reduce((a, y) => a + (y.good === "culture" ? y.amount : 0), 0);
+      const bill = x.tier === "city" ? F.bill(x, habits) : 0, cul = F.cityCulture(x, cut, habits) + F.kinCulture(x, habits) + more.reduce((a, y) => a + (y.good === "culture" ? y.amount : 0), 0);
       p.goldBill += bill; p.culture += cul; p.bills.push(bill); p.cultures.push(cul);
     }
     const flood = x.type === "floodplain" && turnsToFlood(s.turn + t) === 0 ? C.flood.strengths[1] : 0;

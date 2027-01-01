@@ -9,7 +9,7 @@ import { siteArt, smoke, unpaidMark, unrest, works } from "./art.ts";
 import { barWord, esc, n0, TIER, TYPE } from "./text.ts";
 
 const S = 42;
-/** Teal for the player, then vermilion and violet. Each also has its own flag shape in the panels. */
+/** Colours by seat. ui/peoples.ts sets them to each people's own when a match is drawn. */
 export const MAP_COLOURS = ["#08827a", "#bd3f14", "#4f3fb8"];
 export const PANEL_COLOURS = ["#1fb5a5", "#e2703a", "#8f86f0"];
 export const BAR_COLOURS = { settlement: "#3b2620", community: "#cf2350", city: "#f7c62f" };
@@ -118,11 +118,11 @@ export function drawPieces(s: GameState, v: View): string {
     if (k === v.selected) marks += `<polygon points="${INNER}" transform="${at(k)}" fill="none" stroke="#2c0f2b" stroke-width="4"/><polygon points="${corners(S - 6.5)}" transform="${at(k)}" fill="none" stroke="#fff" stroke-width="2"/>`;
     if (a) {
       const mine = a.owner === v.me, sel = a.id === v.army, pos = x ? "translate(-21 -17)" : "scale(1.5)";
-      const label = `${mine ? "Your" : esc(s.players[a.owner].name)} army, the ${a.name}, strength ${n0(R.strengthOf(s, a))}`;
+      const label = `${mine ? "Your" : esc(s.players[a.owner].name)}: army, the ${a.name}, strength ${n0(R.strengthOf(s, a))}`;
       pieces += `<g transform="${at(k)}"><g transform="${pos}" class="army${mine && a.moves ? " ready" : ""}" data-army="${a.id}" role="button" tabindex="${mine ? 0 : -1}" aria-label="${label}"><circle r="17" fill="transparent"/><path d="M-10 -12H10V2Q10 10 0 14Q-10 10 -10 2z" fill="${MAP_COLOURS[a.owner]}" stroke="${sel ? "#fff" : "#fff3da"}" stroke-width="${sel ? 3.4 : 1.8}"/><text y="4" class="str">${n0(R.strengthOf(s, a))}</text></g></g>`;
     }
     const seen = h.spot && !R.hidden(s, v.me, k);
-    const what = x ? `${x.name}, ${x.owner < 0 ? "free" : s.players[x.owner].name} ${TIER[x.tier]}, ${barWord(x)}${landWords(x) ? `, ${landWords(x)}` : ""}${R.besiegers(s, k).length ? `, besieged, stores at ${n0(100 * (x.stores ?? 1))}%` : ""}${x.held ? `, hold for ${x.held.left} more turns` : ""}` : seen ? `Unclaimed ${TYPE[h.spot!.type]}${landWords(h.spot!) ? `, ${landWords(h.spot!)}` : ""}` : h.terrain;
+    const what = x ? `${x.name}, ${x.owner < 0 ? "free" : s.players[x.owner].name + ","} ${TIER[x.tier]}, ${barWord(x)}${landWords(x) ? `, ${landWords(x)}` : ""}${R.besiegers(s, k).length ? `, besieged, stores at ${n0(100 * (x.stores ?? 1))}%` : ""}${x.held ? `, hold for ${x.held.left} more turns` : ""}` : seen ? `Unclaimed ${TYPE[h.spot!.type]}${landWords(h.spot!) ? `, ${landWords(h.spot!)}` : ""}` : h.terrain;
     const useful = x || seen || reach?.has(k) || strike?.has(k);
     hits += `<polygon points="${HEX}" transform="${at(k)}" data-hex="${k}"${useful ? ` role="button" tabindex="0" aria-label="${esc(what)}"` : ""}/>`;
   }

@@ -99,6 +99,25 @@ export const CONFIG = {
   },
 
   /**
+   * The peoples. Each leans into one bar and pays for it on a bar. Effects work like customs, for every site
+   * of that people. The plain numbers beside them are rules of their own. `ai` shifts a rival's temper to suit
+   * the people it leads: it changes what the rival chooses, never what it may do. All [guess], from AI matches.
+   * Their words are in ui/peoples.ts, and the building each one alone can raise is in buildings.ts.
+   */
+  peoples: {
+    qorridim: { name: "Clans of Qorridim", short: "Qorridim", effects: [{ on: "unityGrowth", in: ["community"], by: 0.25 }, { on: "unityDrain", in: ["city"], by: -0.5 }], ai: {} },
+    temeshti: { name: "Merchant Princes of Temesh", short: "Temeshti", effects: [{ on: "luxuryGrowth", in: ["city"], by: 0.25 }], ai: {} },
+    ashuvari: { name: "Canal Kings of Ashuvar", short: "Ashuvari", effects: [{ on: "extractionGrowth", in: ["settlement"], by: 0.25 }, { on: "output", in: ["settlement"], by: 0.2, grows: true }, { on: "extractionDrain", in: ["community"], by: -0.25 }], ai: {} },
+    kuhrazi: { name: "Highland Villages of Kuhraz", short: "Kuhrazi", effects: [{ on: "festivals", in: ["community"], by: 6 }, { on: "luxuryGrowth", in: ["city"], by: -0.25 }], ai: { maxCities: 4, settlementShare: 0.4 } },
+    azgharid: { name: "Slave Sultans of Azghar", short: "Azgharid", effects: [{ on: "garrisonDrain", in: ["city"], by: -1 }, { on: "cityPay", in: ["city"], by: 0.5 }], ai: {},
+      bought: { gold: 60, health: 1, unity: 60 }, // an army raised in a City
+      seizes: true }, // an unpaid army takes its City
+    jundari: { name: "Garrison Lords of Jundar", short: "Jundari", effects: [], ai: { keepBias: 2, searchRange: 6, marchUnity: 40 },
+      keepsUnity: 0.5, // share of its Unity an army keeps after taking a place. The rest becomes a debt there
+      holdTurns: 2 }, // instead of war.holdTurns
+  },
+
+  /**
    * What the land itself gives a place, for life. `worth` only orders them: better ones lie nearer the
    * middle, and rivals look for them. Effects follow the land page. [prov]
    * `fades` means in full on fresh ground and gone at 100, `from` that it starts at that much on the bar.
