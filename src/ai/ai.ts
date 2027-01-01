@@ -96,6 +96,13 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     return best && best.score > 0.8 ? best : null;
   })();
 
+  /** Land worth giving an army: near its home, not needed for goods, and not about to become a Community. */
+  const land = (a: Army) => {
+    const g = R.grantsLand(s, p), given = R.sitesOf(s, p).filter((x) => x.fief).length;
+    if (!g || given >= g.most || left() < 20 || a.unity < 50 || s.sites[a.home].tier !== "community") return null;
+    return R.sitesOf(s, p).filter((x) => x.tier === "settlement" && !x.held && x.bar < 50 && distance(x.key, a.home) <= 4 && R.sitesOf(s, p).filter((y) => y.tier === "settlement" && !y.fief && y.type === x.type).length > 1 && (!R.armyAt(s, x.key) || R.armyAt(s, x.key)!.id === a.id))
+      .sort((x, y) => distance(x.key, a.hex) - distance(y.key, a.hex))[0] ?? null;
+  };
   for (const { id } of R.armiesOf(s, p)) {
     const army = () => s.armies.find((x) => x.id === id);
     let a = army();
@@ -153,6 +160,8 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
 
     if (campaign?.ids.includes(id) && s.sites[campaign.k].owner !== p) { if (distance(a.hex, campaign.k) > 1) goTo(a, campaign.k); continue; }
     a = army()!;
+    const plot = land(a);
+    if (plot) { if (a.hex !== plot.key) goTo(a, plot.key); if (s.armies.find((x) => x.id === id)?.hex === plot.key) tryAct({ type: "grant", army: id, site: plot.key }); continue; }
     if (a.hex !== a.home) goTo(a, a.home);
   }
 
@@ -164,6 +173,11 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
   const aimOf = (x: Site) => x.tier === "community" ? P.unityTarget - pull(x) / 2 : Math.min(F.ceiling(x), P.extractionTarget * (x.type === "floodplain" ? 0.6 : 1) + (C.siteTypes[x.type].good === "gold" ? P.oasisPatience : 0) - pull(x));
   /** A Settlement whose goods it can't do without for now. */
   const staying = (x: Site) => { const good = C.siteTypes[x.type].good; return x.tier === "settlement" && (working(good) <= (good === "materials" ? P.keepMines : C.ai.keepWorking[good]) || (good === "grain" && grainTrend() < C.ai.farmsWanted)); };
+  // Obelisks: in place of trouble, on land it means to keep, and anywhere once it is too late for a new Community to pay
+  for (const { key: k } of R.sitesOf(s, p)) {
+    const x = s.sites[k], o = x.tier === "settlement" && R.obelisk(s, x);
+    if (o && (staying(x) ? x.bar >= 92 || left() < 25 : left() < 25) && s.players[p].goods.materials >= o.materials + (left() > 15 ? 30 : 0)) tryAct({ type: "obelisk", site: k });
+  }
   for (const { key: k } of R.sitesOf(s, p).sort((a, b) => b.bar + pull(b) - a.bar - pull(a))) {
     const x = s.sites[k];
     if (x.tier === "settlement") {
@@ -180,7 +194,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
   // ---- Raise armies ----
   const seats = R.sitesOf(s, p).filter((x) => x.tier !== "settlement");
   for (const x of seats.sort((a, b) => b.bar - a.bar)) {
-    if (R.armiesOf(s, p).length >= Math.ceil(seats.length * P.armyShare)) break;
+    if (R.armiesOf(s, p).length >= Math.ceil(seats.length * P.armyShare) + R.sitesOf(s, p).filter((x) => x.fief).length) break;
     if (x.tier === "city" && !canFund()) continue;
     if (x.tier === "community" && R.ledger(s, p).net.grain < C.army.grainUpkeep && s.players[p].goods.grain < 60) continue;
     tryAct({ type: "raise", site: x.key });
@@ -209,7 +223,14 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
         return { k, score: land + (need[g] - have(g)) * 10 - close * 0.4 - R.pollutionCut(s, k) * 5 - (foe <= 2 ? 6 : 0) };
       })
       .sort((a, b) => b.score - a.score)[0];
-    if (!spot || !tryAct({ type: "found", site: spot.k })) break;
+    if (!spot) break;
+    // Those who can found a Community outright do so once enough land is being worked, and wait for it only if the price is in sight.
+    const whole = R.plants(s, p) && R.priceOf(s, p, { site: spot.k, as: "community" }), all = R.sitesOf(s, p).length + 1;
+    if (whole && mine.length >= Math.max(4, P.settlementShare * all) && left() > 20) {
+      if (tryAct({ type: "found", site: spot.k, as: "community" })) continue;
+      if (s.players[p].goods.materials + 4 * R.ledger(s, p).net.materials >= whole) break;
+    }
+    if (!tryAct({ type: "found", site: spot.k })) break;
   }
 
   // ---- Build, once founding has had first call on materials ----
@@ -220,7 +241,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     const x = s.sites[k];
     if (slotsUsed(x) >= slotsOpen(x)) continue;
     const grow = Math.max(0.1, F.growthOf(x, habitsOf(s, p))), due = x.tier === "city" ? Infinity : x.tier === "community" && P.maxCities < 2 ? 40 : staying(x) ? 30 : Math.max(0, aimOf(x) - x.bar) / grow;
-    const fit = offerOf(s, x).filter((b) => plan(b).want[mood] >= C.ai.wantAtLeast && !whyNot(s, p, { type: "build", site: k, building: b })).sort((a, b) => plan(b).want[mood] - plan(a).want[mood]);
+    const fit = offerOf(s, x).filter((b) => plan(b).want[mood] >= C.ai.wantAtLeast && (b !== "musterground" || x.fief) && (b !== "causeway" || staying(x)) && !whyNot(s, p, { type: "build", site: k, building: b })).sort((a, b) => plan(b).want[mood] - plan(a).want[mood]);
     for (const b of fit) {
       const d = plan(b), cost = R.buildCost(x, b), net = R.ledger(s, p).net;
       // Worth starting only if there is time to enjoy it, and if the stores can carry it beside new sites.
@@ -235,7 +256,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
   // ---- Sell what is left over ----
   for (const good of ["grain", "materials"] as const) {
     const net = good === "grain" ? grainTrend() : R.ledger(s, p).net.materials;
-    const keep = C.ai.reserve[good] + (good === "materials" && left() > 15 ? R.foundingCost(s, p, rough.find((k) => !s.sites[k])) : 30) + Math.max(0, -net) * Math.min(left(), 10);
+    const keep = C.ai.reserve[good] + (good === "materials" && left() > 15 ? R.foundingCost(s, p, rough.find((k) => !s.sites[k])) * Math.max(1, R.plants(s, p)) : 30) + Math.max(0, -net) * Math.min(left(), 10);
     // A flooded market pays badly, so it holds some back unless it needs the gold or the match is ending.
     const room = canFund() && left() > 10 ? Math.max(0, -C.trade.halving * Math.log2(C.ai.dumpLimit) - R.glut(s, good)) : Infinity;
     const extra = Math.floor(Math.min(room, s.players[p].goods[good] - keep));

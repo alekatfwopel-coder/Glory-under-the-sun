@@ -140,7 +140,7 @@ of terms. 200 matches a pairing, with the land and buildings rounds in place.
 ## The peoples round
 
 Each people against tribes with no gift, the same temperament on both sides, seats swapped. 14 matches a cell, 26 for
-the last two rows, so read each cell as give or take 20 points or more.
+Kuhraz and Azghar, 12 for Nebhar-Ta and 10 for the last four, so read each cell as give or take 20 points or more, and 30 for the last four.
 
 | Wins | Builder | Raider | Balanced |
 |---|---|---|---|
@@ -150,9 +150,15 @@ the last two rows, so read each cell as give or take 20 points or more.
 | Conquerors of Jundar | 64% | 43% | 64% |
 | Highland Villages of Kuhraz | 31% | 62% | 42% |
 | Slave-Sultans of Azghar | 46% | 42% | 27% |
+| God-Kings of Nebhar-Ta | 58% | 58% | 50% |
+| Farhavid Vezierate | 70% | 60% | 30% |
+| Old Empire of Vasilaros | 70% | 70% | 60% |
+| Toghranid Sultanate | 40% | 50% | 30% |
+| Colonists of Antheria | 30% | 40% | 30% |
 
-- **Nobody runs away with it.** Average Culture stays within about 18% of the other side in every cell.
+- **Nobody runs away with it.** Among the first six, average Culture stays within about 18% of the other side in every cell. The widest gap since is God-Kings as Raider, 336 to 251.
 - **Slave-Sultans look weakest in a rival's hands.** Removing their extra army pay only moved Balanced from 27% to 38%, so the price is not the whole reason: rivals don't yet plan around buying an army the moment they need one.
+- **The Colonists and the Toghranids look weakest of the newer five.** Rivals grant one piece of land at most, and two made them poorer. Both ask for timing that a person can judge better than these rules do.
 - **Highland Villages suit Raider**, who already keeps Communities. They made about 60 Culture from festivals a match, against 2 to 20 for anyone else.
 
 ## Is the advance decision real?

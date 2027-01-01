@@ -148,7 +148,7 @@ export function hexPanel(s: GameState, me: number, k: HexKey, army: Army | null,
     return `${armyPart}<header>${thumb(works[t])}<div><h1>${h.spot.poor ? "Dry well" : `Unclaimed ${TYPE[t]}`}</h1><p>${icon(g)} ${GOOD[g]}</p></div><button class="quiet" data-do="close">Close</button></header>
       ${landCard(h.spot)}<section><p>${h.spot.poor && t === "oasis" ? "It shares water with nobody. You see it now because you have nothing better in reach." : TYPE_RULE[t]}</p>${sources.length ? `<p class="bad">Already fouled by ${list(sources.map((q) => s.sites[q.from].name))}: output cut ${tip(pct(cut), `calc:dirt:${k}`)}.</p>` : ""}${seep > 0.05 ? `<p class="bad">Other oases here would push its Extraction up by ${tip(n1(seep), `calc:seep:${k}`)} a turn.</p>` : ""}
       ${row("Output at first", tip(`${n1(R.prospect(s, me, k, 0))} ${g} a turn`, `calc:first:${k}:0`))}${row("Output at 100", tip(n1(R.prospect(s, me, k, 100, true)), `calc:first:${k}:100:clean`))}
-      <div class="btns">${doAct(s, me, `Found a Settlement for ${cost} materials`, { type: "found", site: k }, "go")}</div><p class="fine">${tip("The price", `calc:found:${k}`)} rises by ${C.founding.costPerOwnedSite * (h.spot.poor ? C.hardGround.costMult : 1)} for every site you own.</p></section>`;
+      <div class="btns">${doAct(s, me, `Found a Settlement for ${cost} materials`, { type: "found", site: k }, "go")}${R.plants(s, me) ? doAct(s, me, `Found a Community for ${R.priceOf(s, me, { site: k, as: "community" })} materials`, { type: "found", site: k, as: "community" }) : ""}</div>${R.plants(s, me) ? `<p class="fine">A Community founded outright has no debt and starts at ${C.peoples.antheriad.plants.unity}% Unity, but there is no Extraction to profit from. It makes a flat ${C.unity.communityOutput} ${g} a turn, before the land has its say, and eats ${C.food.community} grain. ${tip("Its price", `calc:found:${k}:community`)} is ${R.plants(s, me)} times that of a Settlement.</p>` : ""}<p class="fine">${tip("The price", `calc:found:${k}`)} rises by ${C.founding.costPerOwnedSite * (h.spot.poor ? C.hardGround.costMult : 1)} for every site you own.</p></section>`;
   }
   return armyPart || `<header><h1>${h.terrain === "mountain" ? "Mountains" : h.terrain === "river" ? "The river" : "Open desert"}</h1><button class="quiet" data-do="close">Close</button></header><section><p>${h.terrain === "mountain" ? "No army can cross." : "Nothing to work here, but armies can pass."}</p></section>`;
 }
@@ -168,6 +168,7 @@ function sitePanel(s: GameState, me: number, x: Site, charts: Charts): string {
   let body = `<section>${bigBar(x)}<ul class="facts">${facts.map((f) => `<li class="${f.bad ? "bad" : ""}">${f.text}</li>`).join("")}</ul></section>${own ? "" : landCard(x)}`;
   if (own) {
     body += siegeCard(s, me, x) + troubleCard(s, me, x);
+    body += obeliskCard(s, me, x);
     if (x.tier !== "city") body += advanceCard(s, me, x, charts);
     else body += cityCard(s, me, x, charts);
     body += slotCard(s, me, x) + landCard(x) + memoryCard(s, x);
@@ -181,13 +182,14 @@ function sitePanel(s: GameState, me: number, x: Site, charts: Charts): string {
 
 function rightNow(s: GameState, x: Site): { text: string; bad?: boolean }[] {
   const out: { text: string; bad?: boolean }[] = [], g = C.siteTypes[x.type].good, cut = R.pollutionCut(s, x.key), src = R.pollutionSources(s, x.key), seep = R.seepInto(s, x.key);
-  const habits = habitsOf(s, x.owner), next = F.stepBars(x, { seep, flood: 0, habits, lift: R.liftOf(s, x) });
+  const habits = habitsOf(s, x.owner), next = F.stepBars(x, { seep, flood: 0, habits, lift: R.liftOf(s, x), quick: R.clearing(s, x) });
   if (x.wreck) return [{ text: `In ruins. ${tip(turns(x.wreck), `calc:ruin:${x.wreck}:${x.key}`)} of repairs left, at ${n0(R.repairCost(x))} materials each. It produces nothing until then.`, bad: true }];
   if (x.held) out.push({ bad: true, text: heldLine(s, x) });
   const shut = R.besiegers(s, x.key).length > 0;
   if (shut && x.tier !== "city") out.push({ bad: true, text: `Besieged. What it makes can't get out, so ${x.owner === 0 ? "you get" : "its owner gets"} none of it.` });
   if (x.truce && x.owner === 0) out.push({ text: `Peace was paid for. The ${esc(s.players[x.truce.with].name)} can't attack it for ${turns(x.truce.left)}.` });
-  if (x.tier === "settlement") {
+  if (x.fief) { const a = R.armyHomedAt(s, x.key)!; out.push({ text: `Granted to the ${esc(a.name)}, who live off it. It pays ${x.owner === 0 ? "you" : "its owner"} <b data-tip="calc:output:${x.key}">nothing</b>.` }); if (x.bar < 100) out.push({ text: `Extraction grows <b data-tip="calc:growth:${x.key}">${n1(next.bar - x.bar)}</b> a turn, because they take all they can.` }); }
+  else if (x.tier === "settlement") {
     out.push({ text: `Makes <b data-tip="calc:output:${x.key}">${n1(R.siteOutputNow(s, x))} ${g}</b> a turn, ${tip(`${signed((F.extractionMultiplier(x.bar) - 1) * 100)}%`, `calc:emult:${x.bar}`)} from Extraction.` });
     if (x.bar < 100) out.push({ text: `Extraction grows <b data-tip="calc:growth:${x.key}">${n1(next.bar - x.bar)}</b> a turn${seep > 0.05 ? `, ${tip(n1(seep), `calc:seep:${x.key}`)} of it seeping from other oases` : ""}.` });
   } else if (x.tier === "community") {
@@ -214,6 +216,15 @@ function rightNow(s: GameState, x: Site): { text: string; bad?: boolean }[] {
   if (harms.length) out.push({ bad: true, text: `Fouling ${list(harms.map((k) => s.sites[k].name))} by ${tip(pct((R.extractionIn(x) - F.foulsFrom(x)) * C.pollution.cutPerPoint * mod("foul", x, []) * (harms.every((k) => s.sites[k].owner === x.owner) ? R.easing(s, x) : 1)), `calc:harm:${x.key}`)}.` });
   if (x.type === "floodplain" && x.tier !== "city") { const f = R.turnsToFlood(s.turn); out.push({ text: `The river floods ${f === 0 ? `<b data-tip="calc:flood">at the end of this turn</b>` : `in <b data-tip="calc:flood">${turns(f)}</b>`}, washing away ${C.flood.strengths[0]} to ${C.flood.strengths[2]} ${x.tier === "community" ? "of the inherited Extraction" : "Extraction"}.` }); }
   return out;
+}
+
+/** The God-Kings' obelisks, for a people who raise them. */
+function obeliskCard(s: GameState, me: number, x: Site): string {
+  const o = x.tier === "settlement" && R.obelisk(s, x), n = x.obelisks ?? 0;
+  if (!o) return "";
+  if (o.culture <= 0) return `<section><h2>Obelisks</h2><p>${n} stand here. Nobody would look up at another one.</p></section>`;
+  const after = Math.max(0, x.bar - o.bar);
+  return `<section><h2>Raise an obelisk</h2><p>Worth ${tip(`${n1(o.culture)} Culture`, `calc:obelisk:${x.key}:culture`)} at once. It uses up ${tip(`${n0(o.bar)} Extraction`, `calc:obelisk:${x.key}:bar`)}${x.bar >= o.from ? `, so this place drops to ${n0(after)}% and output with it` : ""}.${n ? ` ${n === 1 ? "One stands" : `${n} stand`} here already.` : ""}</p><div class="btns">${doAct(s, me, `Raise it for ${o.materials} materials`, { type: "obelisk", site: x.key })}</div></section>`;
 }
 
 function advanceCard(s: GameState, me: number, x: Site, charts: Charts): string {
@@ -253,7 +264,8 @@ function advanceCard(s: GameState, me: number, x: Site, charts: Charts): string 
       ...(spare > 0 ? { line: { value: spare, label: `spare today: ${n0(spare)}` } } : {}), mark: { turn: C.match.turns, label: "match ends" },
     }) + `<p class="fine">${spare <= 0 ? "You have no spare gold income today, so your stores would pay from the start." : over < 0 ? "Today's spare gold covers it for all 50 turns." : `It outgrows today's spare gold on turn ${s.turn + over}. After that it eats into your stores.`}</p>`;
   }
-  return `<section class="decide"><h2>${toCity ? "Make it a City?" : "Make it a Community?"}</h2><p>${verdict}</p>
+  const out = R.spread(s, x), moved = out.share ? `<p>Your clerks would move ${tip(`${n0(x.bar * out.share)} of its debt`, `calc:spread:${x.key}`)} to ${list(out.to.map((y) => y.name))}${out.to.some((y) => y.bar + (x.bar * out.share) / out.to.length >= 100) ? `, and <b class="bad">${list(out.to.filter((y) => y.bar + (x.bar * out.share) / out.to.length >= 100).map((y) => y.name))} would reach 100%</b>` : ""}.</p>` : "";
+  return `<section class="decide"><h2>${toCity ? "Make it a City?" : "Make it a Community?"}</h2><p>${verdict}</p>${moved}
     <table><thead><tr><td></td><th>${late ? `At ${C.advance.minimumBar}%, turn ${s.turn + now.advanceIn}` : "Advance now"}</th><th>${late ? "5 turns later" : "Wait 5 turns"}</th></tr></thead><tbody>${rows}${landRow}</tbody></table>${bill}${onward(s, x)}
     <div class="btns">${doAct(s, me, toCity ? "Advance to City" : "Advance to Community", { type: "advance", site: x.key }, "go")}</div>
     <p class="fine">${toCity ? `It will stop making ${g}, its people will eat more grain as it grows rich, and there is no way back.` : `Output drops to a flat ${C.unity.communityOutput} ${g}, its people eat ${C.food.community} grain a turn, and there is no way back.`}${x.buildings.length ? " Its buildings go, and leave only their gifts and scars." : ""}</p></section>`;
@@ -270,11 +282,12 @@ function cityCard(s: GameState, me: number, x: Site, charts: Charts): string {
 }
 
 function armyCard(s: GameState, me: number, a: Army, commanding: boolean): string {
+  const plot = s.sites[a.hex], grant = a.owner === me && plot?.owner === me && plot.tier === "settlement" && plot.key !== a.home && R.grantsLand(s, me) ? `<p>${plot.name} can be granted to this army. The land would feed it, and ${s.sites[a.home].name} could raise another. ${plot.name} would pay you nothing, and its Extraction would grow ${C.peoples.toghrani.grants.growth} times as fast.</p><div class="btns">${doAct(s, me, `Grant ${plot.name} to this army`, { type: "grant", army: a.id, site: plot.key })}</div>` : "";
   const own = a.owner === me, home = s.sites[a.home], pay = R.armyPay(s, a), wear = R.attrition(s, a);
   return `<section class="armycard" style="--c:${PANEL_COLOURS[a.owner]}"><h2>${flag(a.owner)} The ${esc(a.name)}</h2>
     <div class="three"><div><b data-tip="calc:strength:${a.id}">${n1(R.strengthOf(s, a))}</b><small>strength</small></div><div><b data-tip="calc:health:${a.id}">${pct(a.health)}</b><small>health</small></div><div><b data-tip="calc:unity:${a.id}">${n0(a.unity)}%</b><small>Unity</small></div></div>
-    ${stateLine(s, a)}${kindLine(s, a)}<p>From ${home.name}. ${own ? `Costs ${tip(`${n1(pay.amount)} ${pay.good}`, `calc:pay:${a.id}`)} a turn. ` : ""}${s.sites[a.hex]?.owner === a.owner ? (s.sites[a.hex].tier === "city" ? "City life is draining its Unity." : a.hex === a.home ? `At home, it heals ${pct(R.healing(s, a))} a turn and recovers its Unity.` : "Sheltered here, so it isn't wearing down.") : wear > 0.005 ? `This far from home it loses ${tip(pct(wear), `calc:wear:${a.id}`)} health a turn.` : "United enough to stay out with hardly any losses."}</p>${own && a.hex !== a.home && a.unity < C.unity.armyUnlock ? `<p class="cue">Its work is done and the men want to go home. They will hold their ground here, but health and Unity return only in ${home.name}.</p>` : ""}
-    ${own ? (commanding ? `<p class="cue">${a.moves ? "Pick a dashed hex to march, or a red one to attack or besiege." : "It has done all it can this turn."}</p><div class="btns">${button("Stop commanding", "army", "")}${button("Disband", "act", JSON.stringify({ type: "disband", army: a.id }), null, "quiet")}</div>` : `<div class="btns">${button("Command this army", "army", String(a.id))}</div>`) : `<p class="fine">To attack it, select one of your armies, then this hex.</p>`}</section>`;
+    ${stateLine(s, a)}${kindLine(s, a)}<p>From ${home.name}. ${a.granted !== undefined ? "It holds that land and lives off it. " : ""}${own && pay.amount > 0 ? `Costs ${tip(`${n1(pay.amount)} ${pay.good}`, `calc:pay:${a.id}`)} a turn. ` : ""}${s.sites[a.hex]?.owner === a.owner ? (s.sites[a.hex].tier === "city" ? "City life is draining its Unity." : a.hex === a.home ? `At home, it heals ${pct(R.healing(s, a))} a turn and recovers its Unity.` : "Sheltered here, so it isn't wearing down.") : wear > 0.005 ? `This far from home it loses ${tip(pct(wear), `calc:wear:${a.id}`)} health a turn.` : "United enough to stay out with hardly any losses."}</p>${own && a.hex !== a.home && a.unity < C.unity.armyUnlock ? `<p class="cue">Its work is done and the men want to go home. They will hold their ground here, but health and Unity return only in ${home.name}.</p>` : ""}
+    ${grant}${own ? (commanding ? `<p class="cue">${a.moves ? "Pick a dashed hex to march, or a red one to attack or besiege." : "It has done all it can this turn."}</p><div class="btns">${button("Stop commanding", "army", "")}${button("Disband", "act", JSON.stringify({ type: "disband", army: a.id }), null, "quiet")}</div>` : `<div class="btns">${button("Command this army", "army", String(a.id))}</div>`) : `<p class="fine">To attack it, select one of your armies, then this hex.</p>`}</section>`;
 }
 
 export const warnDialog = (w: string[]) => `<h1>Before you end the turn</h1><ul class="warnlist">${w.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>${w.some((t) => !t.startsWith("No army")) ? "<p>Trading at the market, in the ledger, may cover it.</p>" : ""}<div class="btns">${button("Open the ledger", "ledger", "", null, "go")}${button("End turn anyway", "endNow")}</div>`;
@@ -293,7 +306,7 @@ export function startScreen(c: Choices, saved: boolean, learnt: number): string 
     return `<label for="r${i + 1}">${word} rival<select id="r${i + 1}">${i ? `<option value="">None</option>` : ""}${(Object.keys(PERSONALITY) as Personality[]).map((k) => `<option value="${k}"${k === r?.temper ? " selected" : ""}>${PERSONALITY[k].name}</option>`).join("")}</select></label><label for="q${i + 1}">Its people<select id="q${i + 1}"><option value="">By chance</option>${PEOPLE_IDS.map((p) => `<option value="${p}"${p === r?.people ? " selected" : ""}>${C.peoples[p].name}</option>`).join("")}</select></label>`;
   };
   return `<main class="start">${poster()}<div class="intro"><h1>Glory Under the Sun</h1><p class="lead">Every City was once a mine. Found settlements, work them until they become a people, and crown them before the debt comes due.</p>
-    <div class="form"><fieldset><legend>Your people</legend>${PEOPLE_IDS.map((p) => `<label class="folk" for="p-${p}"><input type="radio" name="me" id="p-${p}" value="${p}"${p === c.me ? " checked" : ""}>${peopleFlag(p)}<span><b>${C.peoples[p].name}</b><small>${PEOPLE[p].who}</small></span></label>`).join("")}</fieldset>
+    <div class="form"><fieldset class="folks"><legend>Your people</legend>${PEOPLE_IDS.map((p) => `<label class="folk" for="p-${p}"><input type="radio" name="me" id="p-${p}" value="${p}"${p === c.me ? " checked" : ""}>${peopleFlag(p)}<span><b>${C.peoples[p].name}</b><small>${PEOPLE[p].who}</small></span></label>`).join("")}</fieldset>
     <div id="mine" aria-live="polite">${mineText(c)}</div>${rival(0)}${rival(1)}<label for="seed">Map number<input id="seed" inputmode="numeric" maxlength="9" value="${esc(c.seed)}"></label></div>
     <p class="fine" id="who">${rivalText(c)}</p>
     <div class="btns">${saved ? button("Continue your match", "resume", "", null, "go") : ""}${saved || learnt ? "" : button("Learn to play", "lessons", "", null, "go")}${button("Start a new match", "start", "", null, !saved && learnt ? "go" : "")}${saved || learnt ? button("Learn to play", "lessons") : ""}${button("Rules in brief", "help", "", null, "quiet")}</div></div></main>`;

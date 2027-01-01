@@ -41,7 +41,7 @@ export const conquestCulture = (luxuryDestroyed: number, unityLost: number) =>
   luxuryDestroyed * C.conquest.culturePerLuxury + unityLost * C.conquest.culturePerUnity;
 
 export function growthOf(site: Site, habits: Habits = NONE): number {
-  if (site.tier === "settlement") return C.extraction.growth * C.siteTypes[site.type].extractionGrowthMult * mod("extractionGrowth", site, habits);
+  if (site.tier === "settlement") return C.extraction.growth * C.siteTypes[site.type].extractionGrowthMult * mod("extractionGrowth", site, habits) * (site.fief ? C.peoples.toghrani.grants.growth : 1);
   const base = site.tier === "community" ? C.unity.growth : C.luxury.growth;
   return base * mod(site.tier === "community" ? "unityGrowth" : "luxuryGrowth", site, habits) * growthMultiplier(site.debt) * (site.resent ? growthMultiplier(site.resent) : 1);
 }
@@ -49,14 +49,16 @@ export function growthOf(site: Site, habits: Habits = NONE): number {
 /** What the land is doing to a site this turn. */
 export interface Conditions { seep: number; flood: number; hungry?: boolean; habits?: Habits;
   /** Unity that other Communities bring it. */
-  lift?: number }
+  lift?: number;
+  /** How much faster its old Extraction drains, thanks to others. */
+  quick?: number }
 
 /** The bar at which trouble starts, and the most a bar can reach. */
 export const troubleFrom = (x: Site) => 100 + extra("troubleFrom", x);
 export const ceiling = (x: Site) => (x.tier === "settlement" && has("extractionCap", x) ? extra("extractionCap", x) : 100);
 
 /** Advances a site's bars by one turn. The forecast and the real turn both use this. */
-export function stepBars(site: Site, { seep, flood: water, hungry, habits = NONE, lift = 0 }: Conditions): Site {
+export function stepBars(site: Site, { seep, flood: water, hungry, habits = NONE, lift = 0, quick = 1 }: Conditions): Site {
   const s = { ...site }, flood = water && water * mod("floodLoss", site, habits);
   if (site.traits?.includes("incense") && s.tier !== "city" && Math.max(s.tier === "settlement" ? s.bar : 0, s.debt) > C.land.incenseLimit) s.worn = Math.min(1, (s.worn ?? 0) + C.land.incenseWear);
   if (s.tier === "settlement") {
@@ -64,7 +66,7 @@ export function stepBars(site: Site, { seep, flood: water, hungry, habits = NONE
     s.bar = Math.max(0, s.bar - flood);
     if (s.traits && has("fellsAt", site) && s.bar >= extra("fellsAt", site)) s.traits = s.traits.filter((t) => t !== "cedar");
   } else if (s.tier === "community") {
-    const f = flush(site.debt) * mod("extractionDrain", site, habits);
+    const f = flush(site.debt) * mod("extractionDrain", site, habits) * quick;
     const feast = water ? causes("onFlood", site, NONE).reduce((t, c) => t + (c.e.good === "bar" ? c.by * c.at : 0), 0) : 0;
     s.bar = clamp(s.bar + (hungry ? 0 : growthOf(site, habits) + lift) + feast, 0, 100);
     s.debt = site.debt > 0 ? Math.max(0, site.debt - (f - Math.min(seep, f * C.aquifer.maxSeepShareOfFlush)) - flood) : 0;
@@ -84,7 +86,7 @@ export const loosened = (x: Site, habits: Habits) => Math.min(x.debt, flush(x.de
 
 /** Goods from the site's own good, before any side works. `cut` is pollution, 0..1. */
 export function siteOutput(site: Site, cut: number, habits: Habits): number {
-  const keep = (1 - cut) * (1 - troubleCut(site.trouble, site.unpaid, bite(site, habits))) * mod("output", site, habits) * (site.poor ? C.hardGround.output : 1) * (site.slack ? C.cards.slack : 1);
+  const keep = (1 - cut) * (1 - troubleCut(site.trouble, site.unpaid, bite(site, habits))) * mod("output", site, habits) * (site.poor ? C.hardGround.output : 1) * (site.slack ? C.cards.slack : 1) * (site.fief ? 0 : 1); // granted land feeds its army and nobody else
   if (site.tier === "settlement") return extractionOutput(site.bar) * keep;
   return site.tier === "community" ? C.unity.communityOutput * keep : 0;
 }

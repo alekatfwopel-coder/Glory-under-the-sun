@@ -8,7 +8,7 @@ import { esc, n0, pct, turns } from "./text.ts";
 
 /** Everything the player sees of the peoples. Numbers are read from config. */
 const by = (id: PeopleId, on: EffectKey) => pct(Math.abs((C.peoples[id].effects as readonly Effect[]).find((e) => e.on === on)!.by));
-const kin = (C.peoples.kuhrazi.effects as readonly Effect[]).find((e) => e.on === "festivals")!.by + 1, buy = C.peoples.azgharid.bought, held = C.peoples.jundari;
+const kin = (C.peoples.kuhrazi.effects as readonly Effect[]).find((e) => e.on === "festivals")!.by + 1, buy = C.peoples.azgharid.bought, held = C.peoples.jundari, spreads = C.peoples.farhavid.spreads, capital = C.peoples.vasilarii.capital, grants = C.peoples.toghrani.grants, ob = C.peoples.nebhari.obelisk, plant = C.peoples.antheriad.plants;
 interface Words { /** Who they are, in a few words. */ who: string; gift: string; price: string; why: string; map: string; panel: string }
 export const PEOPLE: Record<PeopleId, Words> = {
   qorridim: {
@@ -47,13 +47,43 @@ export const PEOPLE: Record<PeopleId, Words> = {
     price: "What the army loses turns against them. A Community resents them and a City inherits it as debt, so its bar grows slowly until that fades.",
     why: "A garrison town is built to keep the locals out, and it does.", map: "#2f5fb3", panel: "#7fa9f2",
   },
+  farhavid: {
+    who: "What one place owes, the next one pays",
+    gift: `When a place advances, ${pct(spreads.share)} of its debt is written off to your places nearby that are still what it was.`,
+    price: "Their bars jump by that much, ready or not. Too many at once and trouble comes early.",
+    why: "No debt is ever forgiven. It is only moved to a smaller town.", map: "#8a5a00", panel: "#e8b23a",
+  },
+  vasilarii: {
+    who: "Born rich and old, with the bills to match",
+    gift: `They start with a fourth place, already a City at ${capital.luxury} Luxury, and ${capital.gold} more gold.`,
+    price: "Its bill is due from the first turn, and its Luxury grows at half speed for good.",
+    why: "Everyone remembers when it was the greatest city in the world. Nobody remembers it growing.", map: "#8c1c4a", panel: "#f07aa8",
+  },
+  toghrani: {
+    who: "Soldiers paid in land, not coin",
+    gift: "An army standing in a Settlement can be granted it. The land feeds the army for nothing, and its old home can raise another.",
+    price: `Granted land pays you nothing, and its Extraction grows ${grants.growth === 2 ? "twice" : `${grants.growth} times`} as fast.`,
+    why: "He fights for you because you gave him a valley. He empties the valley because you might take it back.", map: "#8a4a2f", panel: "#d99a78",
+  },
+  nebhari: {
+    who: "Living kings who raise stones to themselves",
+    gift: `A Settlement at ${ob.from}% Extraction can raise an obelisk worth ${ob.culture} Culture, for ${ob.materials} materials.`,
+    price: `It uses up ${ob.bar} Extraction, so output drops. Each further obelisk there is worth ${ob.less} less.`,
+    why: "The river feeds them, the king is the river, and the stone says so.", map: "#b08a00", panel: "#f4dc4e",
+  },
+  antheriad: {
+    who: "Strangers who arrive with a city plan",
+    gift: `They can found a Community outright on empty land. It starts at ${plant.unity}% Unity, with no spoiled ground to hold it back.`,
+    price: `That costs ${pct(plant.cost - 1)} more than a Settlement, and Unity grows ${by("antheriad", "unityGrowth")} slower in all their Communities. Such a place also has no gifts from a past.`,
+    why: "The streets are straight, the theatre is finished, and nobody here knows their neighbour.", map: "#4a4f9c", panel: "#a7adf5",
+  },
 };
 export const PEOPLE_IDS = Object.keys(PEOPLE) as PeopleId[];
 /** "Qorridim" rather than "Clans of Qorridim", where the name describes something. */
 export const shortName = (p: Player) => (p.people ? C.peoples[p.people].short : p.name.replace(/^.* of /, ""));
 
 const SEAT_MAP = [...MAP_COLOURS], SEAT_PANEL = [...PANEL_COLOURS];
-/** The flag each seat flies. Six shapes, so that colour is never the only sign. */
+/** The flag each seat flies. A shape each, so that colour is never the only sign. */
 export const FLAGS = [0, 1, 2];
 /** Gives every seat its people's colours and flag. Called whenever a match is drawn. */
 export function paint(s: GameState) {

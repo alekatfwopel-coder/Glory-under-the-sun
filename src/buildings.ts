@@ -9,7 +9,7 @@ import type { PeopleId, Tier, TraitId } from "./engine/types.ts";
  *   want    how much each rival likes it: [builder, raider, balanced], 0 is never
  *   war     uses a rule of the war round, so nobody is offered it until that round is built
  */
-export interface Count { of: "sites" | "communities" | "kinds" | "gifts" | "sacked" | "downstream" | "rivalArmies" | "chronicle"; within?: number }
+export interface Count { of: "sites" | "communities" | "kinds" | "gifts" | "sacked" | "downstream" | "rivalArmies" | "chronicle" | "cities"; within?: number }
 export type Gives = "grain" | "materials" | "gold" | "culture" | "ideas" | "bar";
 export interface Fx { on: EffectKey; by: number; good?: Gives; in?: readonly Tier[]; grows?: boolean; fades?: boolean; from?: number; cap?: number; per?: Count }
 export interface Legacy { kind: "gift" | "scar"; name: string; byname: string; effects: readonly Fx[] }
@@ -175,6 +175,11 @@ export const BUILDINGS = {
   beaconstair: com("people", "Beacon Stair", 40, [2, 2, 3], "The goats use it more than the watchmen do.", [fx("stores", 0.5), fx("defence", 0.2)], undefined, { people: "kuhrazi" }),
   drillcourt: cty("people", "Drill Court", 70, [1, 3, 2], "They were bought as boys. Look who gives the orders now.", [fx("drill", 15), fx("heal", 0.5)], { people: "azgharid" }),
   garrisontown: com("people", "Garrison Town", 42, [1, 3, 2], "Streets as straight as spears, and not one local on them.", [fx("heal", 1), fx("defence", 0.2)], undefined, { people: "jundari" }),
+  houserecords: cty("people", "House of Records", 70, [3, 1, 3], "Every debt in the province is written here, and most are owed by someone else.", [fx("clears", 0.5)], { people: "farhavid" }),
+  triplewall: cty("people", "Triple Wall", 80, [3, 1, 2], "The third wall has never been tested. They mention this often.", [fx("stores", 1), fx("defence", 0.2)], { people: "vasilarii" }),
+  musterground: set("people", "Muster Ground", 26, [1, 3, 1], "A ploughed field on most days, and a thousand lances on the others.", [fx("army", 0.3, { grows: true })], gift("The Old Muster", "of the Muster", fx("raiseHealth", 0.4, { in: CY })), { people: "toghrani" }),
+  causeway: set("people", "Causeway", 26, [3, 1, 1], "Wide enough for forty men abreast, pulling one stone.", [fx("hauling", -0.25)], gift("The Kings’ Road", "of the Kings’ Road", give("culture", 0.4, { in: Y })), { people: "nebhari" }),
+  assemblyhall: com("people", "Assembly Hall", 42, [3, 2, 3], "Everyone may speak. The language is not theirs, but everyone may speak.", [fx("lift", 0.5, { per: { of: "cities", within: 4 }, cap: 1 })], undefined, { people: "antheriad" }),
 } satisfies Record<string, Building>;
 
 // ---------------- Troubles with choices ----------------
@@ -188,6 +193,7 @@ export const CARD_LEGACIES = {
   newcomers: gift("The Newcomers", "of the Newcomers", fx("unityDrain", 0.2, { in: Y })),
   shutgate: scar("The Shut Gate", "of the Shut Gate", fx("ideas", -0.2, { in: Y })),
   lostwell: scar("The Lost Well", "of the Lost Well", fx("appetite", 0.25, { in: Y })),
+  oldcapital: scar("The Old Capital", "the Old", fx("luxuryGrowth", -0.5, { in: Y })),
   penitents: gift("The Penitents", "of the Penitents", fx("bill", -0.08, { in: Y })),
 } satisfies Record<string, Legacy>;
 
