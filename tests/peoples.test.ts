@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { CONFIG as C } from "../src/config.ts";
 import { aiTurn } from "../src/ai/ai.ts";
+import { CARDS } from "../src/buildings.ts";
 import { compare } from "../src/engine/forecast.ts";
 import { offerOf, ownWork, plan, IDS } from "../src/engine/build.ts";
 import { act, newGame, resolveTurn, upgrade, whyNot } from "../src/engine/game.ts";
@@ -153,6 +154,7 @@ it("an army settled on land feeds itself, frees its old home, and keeps its Unit
   expect(t.sites[land.key].fief).toBe(true);
   expect(R.siteOutputNow(t, t.sites[land.key])).toBe(0);
   expect(R.armyPay(t, t.armies[0]).amount).toBe(0);
+  t.sites[land.key].buildings = ["fishponds"]; expect(R.gives(t, t.sites[land.key])).toEqual([]); t.sites[land.key].buildings = [];
   expect(F.growthOf(t.sites[land.key], habitsOf(t, 0))).toBeCloseTo(usual * 2);
   expect(whyNot(t, 0, { type: "raise", site: home.key })).toBeNull();
   t.armies[0].unity = 79; t = resolveTurn(t);
@@ -177,6 +179,8 @@ it("obelisks use up Extraction, and each one in a place is worth less", () => {
   expect(whyNot(s, 0, a)).toContain("Nobody");
   s = match("nebhari"); site(s, 0, { bar: 80, buildings: ["causeway"] }); s.players[0].goods.materials = 100;
   expect(act(s, 0, a).sites[x.key].bar).toBe(50);
+  Object.assign(s.sites[x.key], { bar: 100, trouble: 2, card: { id: Object.keys(CARDS)[0], turn: 1 } });
+  const calm = act(s, 0, a).sites[x.key]; expect(calm.trouble).toBe(0); expect(calm.card).toBeUndefined();
 });
 it("only the Colonists found a Community outright, at a price and with no debt", () => {
   const s = match("antheriad"), n = match();
@@ -187,4 +191,8 @@ it("only the Colonists found a Community outright, at a price and with no debt",
   expect(x).toMatchObject({ tier: "community", debt: 0, bar: C.peoples.antheriad.plants.unity });
   expect(500 - t.players[0].goods.materials).toBe(Math.round(R.foundingCost(s, 0, k) * C.peoples.antheriad.plants.cost));
   expect(F.growthOf(x, habitsOf(t, 0))).toBeCloseTo(C.unity.growth * 0.75);
+  // Not a City bought in one turn
+  const up = { type: "advance", site: k } as const, settle = C.peoples.antheriad.plants.settle;
+  expect(whyNot(t, 0, up)).toContain("just arrived"); expect(compare(t, k)!.now.advanceIn).toBe(settle);
+  t.turn += settle; expect(whyNot(t, 0, up)).toBeNull();
 });

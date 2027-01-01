@@ -127,7 +127,7 @@ export const CONFIG = {
     nebhari: { name: "God-Kings of Nebhar-Ta", short: "Nebhari", effects: [], ai: {},
       obelisk: { from: 60, bar: 40, materials: 40, culture: 6, less: 2 } }, // Extraction needed, Extraction spent, price, Culture, and how much less each further one gives
     antheriad: { name: "Colonists of Antheria", short: "Antheriad", effects: [{ on: "unityGrowth", in: ["community"], by: -0.25 }], ai: {},
-      plants: { cost: 1.5, unity: 60 } }, // a Community can be founded outright, for this many times the price of a Settlement, and it starts with this much Unity
+      plants: { cost: 1.5, unity: 60, settle: 10 } }, // a Community can be founded outright, for this many times the price of a Settlement, it starts with this much Unity, and it needs this many turns before it can become a City
   },
 
   /**

@@ -62,6 +62,8 @@ export interface Site {
   resent?: number;
   /** Granted to an army, which lives off it. It pays nothing and its Extraction climbs faster. */
   fief?: boolean;
+  /** Founded outright as a Community: the turn from which it can advance. */
+  rooted?: number;
   /** Obelisks raised from its Extraction. */
   obelisks?: number;
   /** Consecutive turns spent at 100%. */
