@@ -262,3 +262,42 @@ describe("food", () => {
     expect(s.turn).toBe(o.dry);
   });
 });
+
+describe("customs", () => {
+  const site = (tier: Site["tier"]): Site => ({ ...first(start()), tier, bar: 0 });
+  const rich = (ideas: number) => { const s = newGame({ seed: 4242, players: [{ human: true, personality: "balanced" }, { human: false, personality: "builder" }] }); s.players[0].ideas = ideas; return s; };
+  it("cost 5, 15 and 30, one for each bar, and 10 to swap", () => {
+    let s = rich(60);
+    s = act(s, 0, { type: "custom", id: "digging" }); expect(s.players[0].ideas).toBe(55);
+    s = act(s, 0, { type: "custom", id: "wells" }); expect(s.players[0].ideas).toBe(45); expect(s.players[0].customs).toEqual(["wells"]);
+    s = act(s, 0, { type: "custom", id: "sworn" }); expect(s.players[0].ideas).toBe(30);
+    s = act(s, 0, { type: "custom", id: "patronage" }); expect(s.players[0].ideas).toBe(0);
+    expect(whyNot(s, 0, { type: "custom", id: "granaries" })).toBe("Costs 10 Ideas.");
+    expect(whyNot(s, 0, { type: "custom", id: "sworn" })).toMatch(/already/);
+  });
+  it("change only their own people's sites, and grow with the bar", () => {
+    const city = { ...site("city"), bar: 25 }, full = { ...city, bar: 50 };
+    expect(F.cityCulture(city, 0, ["patronage"])).toBeCloseTo(2.5 * 1.1);
+    expect(F.cityCulture(full, 0, ["patronage"])).toBeCloseTo(5 * 1.2);
+    expect(F.bill(full, ["patronage"])).toBeCloseTo(F.luxuryBill(50) * 1.15);
+    expect(F.appetite(full, ["granaries"])).toBeCloseTo(F.appetite(full, []) * 0.7);
+    expect(F.siteOutput({ ...site("settlement"), bar: 100 }, 0, ["digging"])).toBeCloseTo(30);
+    expect(F.stepBars({ ...site("community"), debt: 100 }, { seep: 0, flood: 0, habits: ["digging"] }).debt).toBeCloseTo(97);
+    expect(F.stepBars({ ...site("city"), debt: 100 }, { seep: 0, flood: 0, habits: ["guestright"] }).debt).toBeCloseTo(94.8);
+    expect(F.growthOf(city, ["simpletable"])).toBeCloseTo(0.75);
+    const s = rich(5), t = act(s, 0, { type: "custom", id: "fallow" });
+    for (const k of Object.keys(t.sites)) t.sites[k].trouble = 3;
+    const cost = (p: number) => R.ledger(t, p).expenses.filter((l) => l.label.endsWith("repairs"))[0].amount;
+    expect([cost(0), cost(1)]).toEqual([4, 8]);
+  });
+  it("Shared Wells soften fouling between your own sites only", () => {
+    const s = rich(5), foul = (g: typeof s) => R.pollutionCut(g, "3,2");
+    for (const k of Object.keys(s.sites)) s.sites[k].bar = 0;
+    s.sites["4,1"].bar = 100; s.sites["3,2"] = { ...s.sites["4,1"], key: "3,2", bar: 0 };
+    expect(foul(s)).toBeCloseTo(0.4);
+    const t = act(s, 0, { type: "custom", id: "wells" });
+    expect(foul(t)).toBeCloseTo(0.24);
+    t.sites["3,2"].owner = 1;
+    expect(foul(t)).toBeCloseTo(0.4);
+  });
+});

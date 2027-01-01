@@ -35,6 +35,7 @@ Everything here is a guess made while building, not a design decision. Every num
 - **Founding:** 30 materials plus 10 per site owned, within 3 hexes of a site you own.
 - **Start:** three Settlements each (mine, canal, oasis) at 20% Extraction. Each player's land is an identical rotated copy.
 - **Winning:** highest Culture after 100 turns, or the last people left holding land.
-- **Ideas** are banked at Luxury / 20 a turn and do nothing yet.
+- **Ideas** are banked at Luxury / 20 a turn and buy customs. This is a placeholder until the designer's second pass.
+- **Customs:** prices and effects are the roadmap's. Three readings of mine: "costs half as much" for trouble and feuds covers the goods, the lost output and the harm to the army; Shared Wells grows with the Extraction doing the fouling and doesn't change seepage through an aquifer; Sworn Brothers works for armies from Communities, not Cities.
 - "Ally two armies" (Barracks) became a 35% stronger army.
 - The company town, side works, pride work, festival, austere law and monument numbers are all guesses.

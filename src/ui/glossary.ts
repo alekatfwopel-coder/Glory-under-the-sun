@@ -3,7 +3,9 @@ import * as F from "../engine/formulas.ts";
 import * as R from "../engine/rules.ts";
 import type { Army, BuildingId, GameState, Site } from "../engine/types.ts";
 import { BAR, barWord, BUILDING, esc, n0, n1, pct, PERSONALITY, TIER, turns, TYPE, TYPE_RULE } from "./text.ts";
-import { num, working } from "./working.ts";
+import { num, troubleKey, working } from "./working.ts";
+import { CUSTOMS, barOf, held } from "../engine/customs.ts";
+import { CUSTOM, customName } from "./customs.ts";
 
 /**
  * Every tooltip in the game. A tooltip's own words are linked in turn, which is what makes them nest.
@@ -21,7 +23,8 @@ export const TERMS: Record<string, Term> = {
   unity: { words: "Unity", title: "Unity", body: () => `A Community's bar: how strongly its people hold together, and how wary they are of outsiders. It grows ${C.unity.growth} a turn when there is no debt. At ${C.unity.armyUnlock}% an army can form. More Unity means more strength, and an army that can stay out longer. An army has Unity of its own, which it regains only at home.` },
   luxury: { words: "Luxury", title: "Luxury", body: () => `A City's bar: what its people have come to expect. It rises about ${C.luxury.growth} a turn and has no ceiling. Culture rises in step with it, but the gold bill rises faster. Only losing the City in war brings it down.` },
   culture: { words: "Culture", title: "Culture", body: () => `What wins the match: the most after ${C.match.turns} turns. Cities make it, ${n1(F.culturePerTurn(10))} a turn for every 10 Luxury. Taking somebody else's City pays a lump of it.` },
-  ideas: { words: "Ideas", title: "Ideas", body: () => "Cities bank these alongside Culture. They are only counted in this version. Later they will buy technology." },
+  ideas: { words: "Ideas", title: "Ideas", body: () => `What people think of when a City leaves them time to. Each City makes 1 for every ${n0(1 / C.luxury.ideasPerLuxury)} Luxury each turn. They buy customs.` },
+  custom: { words: "[Cc]ustoms?", title: "Customs", body: () => `Lasting habits of a whole people, at every site they hold. You can keep three, one for each bar. They cost ${C.customs.costs.join(", then ")} Ideas, and ${C.customs.swapCost} to change one for another.` },
   grain: { words: "[Gg]rain", title: "Grain", body: () => `Comes from floodplains and canals. Everybody eats it: ${C.food.community} a turn for a Community, ${C.army.grainUpkeep} for its army, and ${C.food.cityBase} or more for a City, rising with its Luxury. Above ${C.food.storeLimit} in store, ${pct(C.food.spoilage)} of the excess spoils each turn. It can be traded at the market.` },
   materials: { words: "[Mm]aterials", title: "Materials", body: () => `Come from mines. They found Settlements, put up buildings and repair damage. They can be traded at the market.` },
   gold: { words: "[Gg]old", title: "Gold", body: () => "Comes from oases, and poorly from selling grain and materials at the market. It pays for Cities and their armies." },
@@ -53,6 +56,8 @@ for (const [id, b] of Object.entries(BUILDING)) {
   TERMS[id] = { words: `[${b.name[0]}${b.name[0].toLowerCase()}]${b.name.slice(1)}`, title: b.name, body: () => `${b.text} A ${TIER[d.tier]} building, ${d.cost} ${d.good}.${d.tier === "city" ? "" : " Lost when the site advances."}` };
 }
 
+for (const id of CUSTOMS) TERMS[`custom-${id}`] = { words: customName(id).replace(/^The /, "(?:[Tt]he )?"), title: customName(id), body: () => `${CUSTOM[id].text} ${CUSTOM[id].why}</p><p>A custom for ${barOf(id)[0].toUpperCase() + barOf(id).slice(1)}.` };
+
 const ME = 0;
 const line = (a: string, b: string) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
 const whose = (s: GameState, o: number) => (o < 0 ? "Free" : o === ME ? "Your" : `${esc(s.players[o].name)}`);
@@ -65,10 +70,10 @@ export const seat = (s: GameState, p: number): Site | undefined => {
 
 function siteTip(s: GameState, x: Site): Tip {
   const a = R.armyAt(s, x.key), g = C.siteTypes[x.type].good;
-  const makes = x.wreck ? "It lies in ruins." : x.tier === "city" ? `Makes ${num(n1(F.cityCulture(x, R.pollutionCut(s, x.key))), `calc:culture:${x.key}`)} Culture a turn for ${num(n1(F.luxuryBill(x.bar)), `calc:bill:${x.key}`)} gold.` : `Makes ${num(n1(R.siteOutputNow(s, x)), `calc:output:${x.key}`)} ${g} a turn.`;
+  const makes = x.wreck ? "It lies in ruins." : x.tier === "city" ? `Makes ${num(n1(R.cultureOf(s, x)), `calc:culture:${x.key}`)} Culture a turn for ${num(n1(R.billOf(s, x)), `calc:bill:${x.key}`)} gold.` : `Makes ${num(n1(R.siteOutputNow(s, x)), `calc:output:${x.key}`)} ${g} a turn.`;
   return {
     title: x.name,
-    body: `<p>${whose(s, x.owner)} ${TYPE[x.type]} ${TIER[x.tier]}. ${makes}</p>${line(BAR[x.tier], barWord(x))}${x.debt > 0 ? line("Inherited debt", n0(x.debt)) : ""}${x.trouble ? line("Trouble at 100%", num(turns(x.trouble), `calc:trouble:${x.trouble}:${x.tier}:${x.unpaid ? 1 : 0}`)) : ""}${line("Defence", num(n1(R.defenceAt(s, x.key)), `calc:defence:${x.key}`))}${a ? `<p>Garrisoned by the ${esc(a.name)}.</p>` : "<p>No garrison.</p>"}`,
+    body: `<p>${whose(s, x.owner)} ${TYPE[x.type]} ${TIER[x.tier]}. ${makes}</p>${line(BAR[x.tier], barWord(x))}${x.debt > 0 ? line("Inherited debt", n0(x.debt)) : ""}${x.trouble ? line("Trouble at 100%", num(turns(x.trouble), troubleKey(s, x))) : ""}${line("Defence", num(n1(R.defenceAt(s, x.key)), `calc:defence:${x.key}`))}${a ? `<p>Garrisoned by the ${esc(a.name)}.</p>` : "<p>No garrison.</p>"}`,
   };
 }
 function armyTip(s: GameState, a: Army): Tip {
@@ -89,7 +94,7 @@ export function lookUp(s: GameState | null, key: string): Tip | null {
   if (kind === "spot") { const p = s.map.hexes[a]?.spot; return p ? { title: `Unclaimed ${TYPE[p.type]}`, body: `<p>${TYPE_RULE[p.type]}</p>${line("To found here", num(`${R.foundingCost(s, ME)} materials`, "calc:found"))}` } : null; }
   if (kind === "people") {
     const p = s.players[Number(a)], mine = R.sitesOf(s, p.id), n = (t: Site["tier"]) => mine.filter((y) => y.tier === t).length, top = seat(s, p.id);
-    return { title: esc(p.name), body: `<p>${p.id === ME ? "Your people." : `A rival. ${PERSONALITY[p.personality].name}: ${PERSONALITY[p.personality].text}`}${top ? ` Their greatest site is ${top.name}.` : " They hold no land."}</p>${line("Culture", num(n0(p.culture), `calc:total:${p.id}`))}${line("Settlements", String(n("settlement")))}${line("Communities", String(n("community")))}${line("Cities", String(n("city")))}${line("Armies", String(R.armiesOf(s, p.id).length))}` };
+    return { title: esc(p.name), body: `<p>${p.id === ME ? "Your people." : `A rival. ${PERSONALITY[p.personality].name}: ${PERSONALITY[p.personality].text}`}${top ? ` Their greatest site is ${top.name}.` : " They hold no land."}</p>${line("Culture", num(n0(p.culture), `calc:total:${p.id}`))}${line("Settlements", String(n("settlement")))}${line("Communities", String(n("community")))}${line("Cities", String(n("city")))}${line("Armies", String(R.armiesOf(s, p.id).length))}${held(s, p.id).length ? `<p>They keep ${held(s, p.id).map(customName).join(", ")}.</p>` : ""}` };
   }
   if (kind === "calc") return working(s, a, rest);
   return null;

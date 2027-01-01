@@ -1,5 +1,8 @@
 import { CONFIG as C } from "../config.ts";
+import { mod, type Habits } from "./effects.ts";
 import type { Site } from "./types.ts";
+
+const NONE: Habits = [];
 
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
@@ -21,44 +24,48 @@ export const priceLevel = (glut: number) => Math.pow(2, -glut / C.trade.halving)
 export const saleGold = (glut: number, n: number) => ((priceLevel(glut) - priceLevel(glut + n)) * C.trade.halving) / Math.LN2 / C.trade.surplusPerGold;
 export const buyGold = (glut: number, n: number) => saleGold(glut - n, n) * C.trade.buyMarkup;
 
+/** A City's gold bill, with what its people's customs do to it. */
+export const bill = (x: Site, habits: Habits) => luxuryBill(x.bar) * mod("bill", x, habits);
 /** Grain a site's people eat in a turn. */
-export const appetite = (x: Site) =>
-  x.wreck || x.owner < 0 || x.tier === "settlement" ? 0 : x.tier === "community" ? C.food.community : C.food.cityBase + (x.bar * x.bar) / C.food.luxurySquare;
+export const appetite = (x: Site, habits: Habits) =>
+  x.wreck || x.owner < 0 || x.tier === "settlement" ? 0 : (x.tier === "community" ? C.food.community : C.food.cityBase + (x.bar * x.bar) / C.food.luxurySquare) * mod("appetite", x, habits);
 
-export const troubleCost = (n: number) => (n > 0 ? C.threshold.costBase + C.threshold.costPerTurn * n : 0);
-export const troubleCut = (n: number, unpaid: boolean) =>
-  n > 0 ? Math.min(C.threshold.maxOutputCut, C.threshold.outputCutPerTurn * n + (unpaid ? C.threshold.unpaidExtraCut : 0)) : 0;
+/** `m` is how hard trouble bites here: 1 unless a custom says otherwise. */
+export const troubleCost = (n: number, m = 1) => (n > 0 ? (C.threshold.costBase + C.threshold.costPerTurn * n) * m : 0);
+export const troubleCut = (n: number, unpaid: boolean, m = 1) =>
+  n > 0 ? Math.min(C.threshold.maxOutputCut, C.threshold.outputCutPerTurn * n * m + (unpaid ? C.threshold.unpaidExtraCut : 0)) : 0;
+export const bite = (x: Site, habits: Habits) => mod("trouble", x, habits);
 
 /** Shared by Occupy and Sack. */
 export const conquestCulture = (luxuryDestroyed: number, unityLost: number) =>
   luxuryDestroyed * C.conquest.culturePerLuxury + unityLost * C.conquest.culturePerUnity;
 
-export function growthOf(site: Site): number {
+export function growthOf(site: Site, habits: Habits = NONE): number {
   const b = site.buildings.reduce((m, id) => {
     const d = C.slots.buildings[id];
     return "growthMult" in d ? m * d.growthMult : m;
   }, 1);
-  if (site.tier === "settlement") return C.extraction.growth * C.siteTypes[site.type].extractionGrowthMult * b;
+  if (site.tier === "settlement") return C.extraction.growth * C.siteTypes[site.type].extractionGrowthMult * b * mod("extractionGrowth", site, habits);
   const base = site.tier === "community" ? C.unity.growth : C.luxury.growth;
-  return base * b * growthMultiplier(site.debt);
+  return base * b * mod(site.tier === "community" ? "unityGrowth" : "luxuryGrowth", site, habits) * growthMultiplier(site.debt);
 }
 
 /** What the land is doing to a site this turn. */
-export interface Conditions { seep: number; flood: number; hungry?: boolean }
+export interface Conditions { seep: number; flood: number; hungry?: boolean; habits?: Habits }
 
 /** Advances a site's bars by one turn. The forecast and the real turn both use this. */
-export function stepBars(site: Site, { seep, flood, hungry }: Conditions): Site {
+export function stepBars(site: Site, { seep, flood, hungry, habits = NONE }: Conditions): Site {
   const s = { ...site };
   if (s.tier === "settlement") {
-    s.bar = clamp(s.bar + growthOf(site) + seep, 0, 100);
+    s.bar = clamp(s.bar + growthOf(site, habits) + seep, 0, 100);
     s.bar = Math.max(0, s.bar - flood);
   } else if (s.tier === "community") {
-    const f = flush(site.debt);
-    s.bar = clamp(s.bar + (hungry ? 0 : growthOf(site)), 0, 100);
+    const f = flush(site.debt) * mod("extractionDrain", site, habits);
+    s.bar = clamp(s.bar + (hungry ? 0 : growthOf(site, habits)), 0, 100);
     s.debt = site.debt > 0 ? Math.max(0, site.debt - (f - Math.min(seep, f * C.aquifer.maxSeepShareOfFlush)) - flood) : 0;
   } else {
-    if (!s.wreck) s.bar += growthOf(site);
-    s.debt = drain(site.debt);
+    if (!s.wreck) s.bar += growthOf(site, habits);
+    s.debt = Math.max(0, site.debt - flush(site.debt) * mod("unityDrain", site, habits));
   }
   s.trouble = s.tier !== "city" && s.bar >= 100 ? s.trouble + 1 : 0;
   if (!s.trouble) s.unpaid = false;
@@ -66,15 +73,17 @@ export function stepBars(site: Site, { seep, flood, hungry }: Conditions): Site 
 }
 
 /** Goods from the site's own good, before any side works. `cut` is pollution, 0..1. */
-export function siteOutput(site: Site, cut: number): number {
-  const keep = (1 - cut) * (1 - troubleCut(site.trouble, site.unpaid));
+export function siteOutput(site: Site, cut: number, habits: Habits): number {
+  const keep = (1 - cut) * (1 - troubleCut(site.trouble, site.unpaid, bite(site, habits))) * mod("output", site, habits);
   if (site.tier === "settlement") return extractionOutput(site.bar) * keep;
   if (site.tier === "community") {
     return C.unity.communityOutput * (site.buildings.includes("companytown") ? C.slots.buildings.companytown.outputMult : 1) * keep;
   }
   return 0;
 }
-export function cityCulture(site: Site, cut: number): number {
+export function cityCulture(site: Site, cut: number, habits: Habits): number {
   if (site.tier !== "city" || site.wreck) return 0;
-  return culturePerTurn(site.bar) * (1 - cut) * (site.buildings.includes("austerity") ? C.slots.buildings.austerity.cultureMult : 1);
+  return culturePerTurn(site.bar) * (1 - cut) * mod("culture", site, habits) * (site.buildings.includes("austerity") ? C.slots.buildings.austerity.cultureMult : 1);
 }
+export const ideas = (x: Site, habits: Habits) =>
+  x.bar * C.luxury.ideasPerLuxury * (x.buildings.includes("austerity") ? C.slots.buildings.austerity.ideasMult : 1) * mod("ideas", x, habits);

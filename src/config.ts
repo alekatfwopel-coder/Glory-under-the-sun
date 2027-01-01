@@ -67,13 +67,35 @@ export const CONFIG = {
     culturePerLuxury: 1 / 10, // [spec]
     costOffset: 30, //        [spec]  gold per turn = L × (L + offset) / divisor
     costDivisor: 45, //       [guess] was 40 [spec]; bills dropped 11% because grain can no longer be dumped for gold
-    ideasPerLuxury: 1 / 20, // [guess] banked and shown, not spendable in this version
+    ideasPerLuxury: 1 / 20, // [guess] spent on customs
   },
 
   defund: {
     payShare: 0.25, //        [spec]
     cooldown: 5, //           [guess] turns before the toggle can be used again
     secessionChance: 0.5, //  [spec]  per turn, when even the 25% can't be paid
+  },
+
+  /**
+   * What Ideas buy, for now: lasting habits of a whole people, one for each bar. To be redesigned.
+   * `by` is the share added to a figure. `grows` means it grows with the site's own bar.
+   * Prices and effects all come from the roadmap page. [prov]
+   */
+  customs: {
+    costs: [5, 15, 30], //    Ideas for the first, second and third
+    swapCost: 10, //          Ideas to trade one for another on the same bar
+    fullAtLuxury: 50, //      growing effects are complete at this Luxury in a City, and at 100 elsewhere
+    list: {
+      fallow: { name: "Fallow Years", bar: "extraction", effects: [{ on: "trouble", in: ["settlement"], by: -0.5 }] },
+      wells: { name: "Shared Wells", bar: "extraction", effects: [{ on: "foul", in: ["settlement", "community"], by: -0.4, grows: true }] }, // grows with the Extraction doing the fouling
+      digging: { name: "Deep Digging", bar: "extraction", effects: [{ on: "output", in: ["settlement"], by: 0.2, grows: true }, { on: "extractionDrain", in: ["community"], by: -0.25 }] },
+      guestright: { name: "Guest-Right", bar: "unity", effects: [{ on: "unityDrain", in: ["city"], by: 0.3 }] },
+      bloodprice: { name: "Blood-Price", bar: "unity", effects: [{ on: "trouble", in: ["community"], by: -0.5 }] },
+      sworn: { name: "Sworn Brothers", bar: "unity", effects: [{ on: "tiring", in: ["community"], by: -0.3, grows: true }] },
+      granaries: { name: "Public Granaries", bar: "luxury", effects: [{ on: "appetite", in: ["city"], by: -0.3, grows: true }, { on: "defundShare", in: ["city"], by: -0.4 }] }, // 25% to 15%
+      simpletable: { name: "The Simple Table", bar: "luxury", effects: [{ on: "luxuryGrowth", in: ["city"], by: -0.25 }, { on: "ideas", in: ["city"], by: -0.5 }] },
+      patronage: { name: "Patronage", bar: "luxury", effects: [{ on: "culture", in: ["city"], by: 0.2, grows: true }, { on: "bill", in: ["city"], by: 0.15, grows: true }] },
+    },
   },
 
   /** Trouble at 100% on a capped bar. n = consecutive turns spent there. */
@@ -196,6 +218,7 @@ export const CONFIG = {
       grainNeed: 0.25,
       materialsNeed: 0.35,
       build: { settlement: [], community: ["companytown"], city: ["monument"] },
+      customs: ["patronage", "digging", "guestright"], // in the order it buys them
     },
     raider: {
       extractionTarget: 35,
@@ -214,6 +237,7 @@ export const CONFIG = {
       grainNeed: 0.4,
       materialsNeed: 0.35,
       build: { settlement: ["sideworks", "tending"], community: ["barracks", "companytown"], city: ["festival", "monument"] },
+      customs: ["sworn", "digging", "patronage"],
     },
     balanced: {
       extractionTarget: 55,
@@ -232,6 +256,7 @@ export const CONFIG = {
       grainNeed: 0.25,
       materialsNeed: 0.33,
       build: { settlement: ["sideworks", "tending"], community: ["barracks", "companytown"], city: ["monument"] },
+      customs: ["patronage", "digging", "guestright"],
     },
     foodAhead: 15, //         turns of City growth it allows for when it judges its grain
     farmsWanted: 15, //       keep every farm while grain grows by less than this a turn

@@ -85,7 +85,7 @@ dialog h1{margin-bottom:10px}dialog li{padding-block:3px}dialog ul:not(.warnlist
 @media(max-width:1180px){.race{max-width:220px}.top{gap:8px;flex-wrap:wrap}}
 @media(max-width:900px){
   .playing #app{height:auto;min-height:100dvh}.top{position:sticky;top:0;z-index:5;padding:6px 8px;gap:4px 8px}
-  .stats{width:100%;display:grid;grid-template-columns:repeat(4,1fr);gap:0}.stat{padding:2px 4px;gap:5px}.stat em{display:none}.stat .ico{width:20px;height:20px}.stat b{font-size:18px}.stat small{font-size:13px}
+  .stats{width:100%;display:grid;grid-template-columns:repeat(5,1fr);gap:0}.stat{padding:2px 4px;gap:5px}.stat em{display:none}.stat .ico{width:20px;height:20px}.stat b{font-size:18px}.stat small{font-size:13px}
   .race{margin:0;max-width:none}.racer span{width:78px}
   .field{flex-direction:column}.board{flex:none;height:auto;max-height:62vh}.board svg{width:max(100%,680px);height:auto;flex:none;margin:0}
   aside{width:100%;overflow:visible}.toast{position:fixed;inset-inline:8px;bottom:8px;max-width:none;z-index:6}
@@ -124,3 +124,6 @@ dialog .coach{position:static;width:auto;max-height:none;margin:-8px -8px 18px;b
 .ahead{display:grid;align-content:center;gap:1px;padding:2px 10px;border-inline-start:2px solid #ff9a86;color:#ffb3a3}.ahead small{font-size:14px;white-space:nowrap;line-height:1.3}
 .soon{color:#ffb3a3;margin-top:6px}aside section h3{margin-top:12px}.btns.buy button{border-style:dashed}
 @media(max-width:900px){.ahead{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 14px;padding:0 6px}}
+
+.stat.ripe{border-color:var(--gold)}.opt.kept b{color:var(--gold)}.opt.kept em{font-style:normal;color:var(--gold);font-weight:700}
+@media(max-width:900px){aside{scroll-margin-top:180px}}

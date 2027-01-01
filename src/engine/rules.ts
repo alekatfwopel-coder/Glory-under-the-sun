@@ -1,4 +1,5 @@
 import { CONFIG as C } from "../config.ts";
+import { habitsOf, mod } from "./effects.ts";
 import * as F from "./formulas.ts";
 import { distance, neighbours } from "./hex.ts";
 import type { Army, BuildingId, GameState, Good, Goods, HexKey, Site } from "./types.ts";
@@ -20,18 +21,20 @@ export function pollutionSources(s: GameState, k: HexKey): PollutionSource[] {
   for (const src of Object.values(s.sites)) {
     if (src.key === k) continue;
     const over = extractionIn(src) - C.pollution.threshold;
+    // A people's own customs can soften what its sites do to each other.
+    const soft = src.owner >= 0 && s.sites[k]?.owner === src.owner ? mod("foul", src, habitsOf(s, src.owner), extractionIn(src) / 100) : 1;
     const other = s.map.hexes[src.key].spot!;
     if (src.type === "oasis") {
       if (s.sites[k]?.tier === "city" && other.aquifer === spot.aquifer && spot.aquifer !== undefined) {
-        const cut = extractionIn(src) * C.aquifer.cityCultureCutPerPoint;
+        const cut = extractionIn(src) * C.aquifer.cityCultureCutPerPoint * soft;
         if (cut > 0) out.push({ from: src.key, cut, via: "aquifer" });
       }
     } else if (over > 0) {
       if (src.type === "canal") {
         const gap = (spot.order ?? -1) - other.order!;
-        if (spot.canal === other.canal && gap > 0 && gap <= C.pollution.canalReach) out.push({ from: src.key, cut: over * C.pollution.cutPerPoint, via: "canal" });
+        if (spot.canal === other.canal && gap > 0 && gap <= C.pollution.canalReach) out.push({ from: src.key, cut: over * C.pollution.cutPerPoint * soft, via: "canal" });
       } else if (distance(src.key, k) === 1) {
-        out.push({ from: src.key, cut: over * C.pollution.cutPerPoint, via: "neighbour" });
+        out.push({ from: src.key, cut: over * C.pollution.cutPerPoint * soft, via: "neighbour" });
       }
     }
   }
@@ -65,7 +68,7 @@ export function defenceAt(s: GameState, k: HexKey): number {
 }
 export function attrition(s: GameState, a: Army): number {
   if (s.sites[a.hex]?.owner === a.owner) return 0;
-  return distance(a.hex, a.home) * C.army.attritionPerHex * Math.max(0, 1 - a.unity / C.army.tirelessUnity);
+  return distance(a.hex, a.home) * C.army.attritionPerHex * Math.max(0, 1 - a.unity / C.army.tirelessUnity) * mod("tiring", s.sites[a.home], habitsOf(s, a.owner));
 }
 export function armyPay(s: GameState, a: Army): { good: Good; amount: number } {
   const home = s.sites[a.home];
@@ -179,7 +182,7 @@ export function ledger(s: GameState, p: number): Ledger {
   const pay = (l: Line) => { if (l.amount > 0) L.expenses.push(l); have[l.good] = Math.max(0, have[l.good] - l.amount); L.net[l.good] -= l.amount; };
   const afford = (l: Line) => have[l.good] + 1e-9 >= l.amount;
 
-  const mine = sitesOf(s, p);
+  const mine = sitesOf(s, p), habits = habitsOf(s, p), share = (x: Site) => C.defund.payShare * mod("defundShare", x, habits);
   for (const x of mine) {
     const T = C.siteTypes[x.type], out = siteOutputNow(s, x);
     earn({ good: T.good, amount: out, label: x.name, hex: x.key });
@@ -189,8 +192,8 @@ export function ledger(s: GameState, p: number): Ledger {
   // Grain goes to Communities, then armies, then Cities, the smallest appetite first. Whoever can't be fed eats what is left.
   const eat = (l: Line) => { const fed = afford(l), amount = fed ? l.amount : have.grain; pay({ ...l, amount }); L.eaten += amount; return fed; };
   const feed = (tier: Site["tier"]) => {
-    for (const x of mine.filter((y) => y.tier === tier && F.appetite(y) > 0).sort((a, b) => a.bar - b.bar))
-      if (!eat({ good: "grain", amount: F.appetite(x), label: `${x.name} people`, hex: x.key })) L.hungry.push(x.key);
+    for (const x of mine.filter((y) => y.tier === tier && F.appetite(y, habits) > 0).sort((a, b) => a.bar - b.bar))
+      if (!eat({ good: "grain", amount: F.appetite(x, habits), label: `${x.name} people`, hex: x.key })) L.hungry.push(x.key);
   };
   feed("community");
   for (const a of armiesOf(s, p)) {
@@ -203,7 +206,7 @@ export function ledger(s: GameState, p: number): Ledger {
   const cities = mine.filter((x) => x.tier === "city" && !x.wreck).sort((a, b) => b.bar - a.bar);
   const due = (x: Site) => {
     const st = L.cityPay[x.key];
-    return st === "full" ? F.luxuryBill(x.bar) : st === "unpaid" ? 0 : F.luxuryBill(x.bar) * C.defund.payShare;
+    return st === "full" ? F.bill(x, habits) : st === "unpaid" ? 0 : F.bill(x, habits) * share(x);
   };
   for (const x of cities) L.cityPay[x.key] = x.defunded ? "defunded" : "full";
   const total = () => cities.reduce((t, x) => t + due(x), 0);
@@ -213,8 +216,8 @@ export function ledger(s: GameState, p: number): Ledger {
     const st = L.cityPay[x.key];
     pay({ good: "gold", amount: due(x), label: `${x.name} ${st === "full" ? "Luxury" : "(defunded)"}`, hex: x.key, city: true });
     if (st === "full") {
-      L.culture += F.cityCulture(x, pollutionCut(s, x.key)) * (L.hungry.includes(x.key) ? C.food.hungryCulture : 1);
-      L.ideas += x.bar * C.luxury.ideasPerLuxury * (x.buildings.includes("austerity") ? C.slots.buildings.austerity.ideasMult : 1);
+      L.culture += F.cityCulture(x, pollutionCut(s, x.key), habits) * (L.hungry.includes(x.key) ? C.food.hungryCulture : 1);
+      L.ideas += F.ideas(x, habits);
     }
   }
   for (const a of armiesOf(s, p)) {
@@ -224,7 +227,7 @@ export function ledger(s: GameState, p: number): Ledger {
   }
   for (const x of mine) {
     if (x.trouble > 0) {
-      const line: Line = { good: x.tier === "settlement" ? "materials" : "grain", amount: F.troubleCost(x.trouble), label: `${x.name} ${x.tier === "settlement" ? "repairs" : "feuds"}`, hex: x.key };
+      const line: Line = { good: x.tier === "settlement" ? "materials" : "grain", amount: F.troubleCost(x.trouble, F.bite(x, habits)), label: `${x.name} ${x.tier === "settlement" ? "repairs" : "feuds"}`, hex: x.key };
       if (afford(line)) pay(line); else L.unpaidTrouble.push(x.key);
     }
     if (x.wreck > 0) {
@@ -248,7 +251,18 @@ export function affordable(s: GameState, g: Traded, gold: number): number {
   while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (buyGold(s, g, mid) <= gold) lo = mid; else hi = mid; }
   return lo;
 }
-export const siteOutputNow = (s: GameState, x: Site) => F.siteOutput(x, x.tier === "city" ? 0 : pollutionCut(s, x.key));
+export const siteOutputNow = (s: GameState, x: Site) => F.siteOutput(x, x.tier === "city" ? 0 : pollutionCut(s, x.key), habitsOf(s, x.owner));
+export const billOf = (s: GameState, x: Site) => F.bill(x, habitsOf(s, x.owner));
+export const cultureOf = (s: GameState, x: Site) => F.cityCulture(x, pollutionCut(s, x.key), habitsOf(s, x.owner));
+export const mealOf = (s: GameState, x: Site) => F.appetite(x, habitsOf(s, x.owner));
+export const biteOf = (s: GameState, x: Site) => F.bite(x, habitsOf(s, x.owner));
+/** The share of its bill a defunded City still needs. */
+export const defundShare = (s: GameState, x: Site) => C.defund.payShare * mod("defundShare", x, habitsOf(s, x.owner));
+
+/** What a Settlement `p` founded here would make at a given Extraction. `clean` leaves out today's pollution. */
+export const seedling = (s: GameState, p: number, k: HexKey, e: number): Site =>
+  ({ key: k, name: "", type: s.map.hexes[k].spot!.type, tier: "settlement", owner: p, bar: e, debt: 0, trouble: 0, unpaid: false, buildings: [], defunded: false, cooldown: 0, lastPay: null, wreck: 0, secededFrom: null });
+export const prospect = (s: GameState, p: number, k: HexKey, e: number, clean = false) => F.siteOutput(seedling(s, p, k, e), clean ? 0 : pollutionCut(s, k), habitsOf(s, p));
 
 // ---------- costs ----------
 export const foundingCost = (s: GameState, p: number) => C.founding.baseCost + C.founding.costPerOwnedSite * sitesOf(s, p).length;

@@ -1,4 +1,6 @@
 import { CONFIG as C } from "../config.ts";
+import { adopt, whyNoCustom } from "./customs.ts";
+import { causes, habitsOf } from "./effects.ts";
 import * as F from "./formulas.ts";
 import { distance } from "./hex.ts";
 import { generateMap } from "./map.ts";
@@ -88,6 +90,7 @@ export function whyNot(s: GameState, p: number, a: Action): string | null {
       const cost = R.buyGold(s, a.good, a.amount);
       return goods.gold + 1e-9 < cost ? `Costs ${Math.ceil(cost)} gold.` : null;
     }
+    case "custom": return whyNoCustom(s, p, a.id);
     case "raise": {
       const x = own(a.site);
       if (!x) return "Not your site.";
@@ -157,6 +160,11 @@ export function act(prev: GameState, p: number, a: Action): GameState {
       me.goods.gold = Math.max(0, me.goods.gold + (a.type === "sell" ? gold : -gold));
       m[a.good] += n;
       if (f) f[a.type === "sell" ? "sold" : "spent"] += gold;
+      break;
+    }
+    case "custom": {
+      adopt(s, p, a.id);
+      say(s, "custom", s.players.map((q) => q.id), `${me.name} took up the custom of ${C.customs.list[a.id].name}.`);
       break;
     }
     case "raise": {
@@ -307,13 +315,13 @@ export function resolveTurn(prev: GameState): GameState {
 
   // Trouble at 100%
   for (const x of Object.values(s.sites)) if (x.trouble > 0) {
-    const n = x.trouble, a = R.armyHomedAt(s, x.key);
-    if (x.tier === "community" && a) a.health -= C.threshold.armyDamagePerTurn * n;
+    const n = x.trouble, a = R.armyHomedAt(s, x.key), habits = habitsOf(s, x.owner), m = F.bite(x, habits), why = `calc:trouble:${n}:${x.tier}:0:${causes("trouble", x, habits).map((c) => c.id).join("+")}`;
+    if (x.tier === "community" && a) a.health -= C.threshold.armyDamagePerTurn * n * m;
     const words = x.tier === "settlement"
       ? ["A gallery slumped at", "Workers downed tools at", "A collapse buried the works at", "Riots broke out at"]
       : ["Old families quarrelled in", "A blood feud split", "Strangers were stoned in", "Clans took up arms in"];
-    say(s, "trouble", [x.owner], `${words[Math.min(3, Math.floor((n - 1) / 3))]} ${x.name}. Cost ${F.troubleCost(n)} ${x.tier === "settlement" ? "materials" : "grain"}, output down ${Math.round(100 * F.troubleCut(n, false))}%.`, x.key,
-      [[`${F.troubleCost(n)} ${x.tier === "settlement" ? "materials" : "grain"}`, `calc:trouble:${n}:${x.tier}:0`], [`${Math.round(100 * F.troubleCut(n, false))}%`, `calc:trouble:${n}:${x.tier}:0`]]);
+    say(s, "trouble", [x.owner], `${words[Math.min(3, Math.floor((n - 1) / 3))]} ${x.name}. Cost ${F.troubleCost(n, m)} ${x.tier === "settlement" ? "materials" : "grain"}, output down ${Math.round(100 * F.troubleCut(n, false, m))}%.`, x.key,
+      [[`${F.troubleCost(n, m)} ${x.tier === "settlement" ? "materials" : "grain"}`, why], [`${Math.round(100 * F.troubleCut(n, false, m))}%`, why]]);
   }
 
   // Bars
@@ -328,7 +336,7 @@ export function resolveTurn(prev: GameState): GameState {
   for (const k of Object.keys(s.sites)) {
     const x = s.sites[k];
     if (x.owner < 0) { x.debt = F.drain(x.debt); continue; } // a free City keeps its Luxury as it is
-    s.sites[k] = F.stepBars(x, { seep: seep[k], flood: x.type === "floodplain" ? flood : 0, hungry: x.hungry });
+    s.sites[k] = F.stepBars(x, { seep: seep[k], flood: x.type === "floodplain" ? flood : 0, hungry: x.hungry, habits: habitsOf(s, x.owner) });
     if (x.cooldown > 0) s.sites[k].cooldown--;
   }
 

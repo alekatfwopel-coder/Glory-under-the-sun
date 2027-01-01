@@ -4,6 +4,7 @@ import * as R from "../src/engine/rules.ts";
 import type { GameState } from "../src/engine/types.ts";
 import { aiTurn } from "../src/ai/ai.ts";
 import { lookUp } from "../src/ui/glossary.ts";
+import { customsPanel } from "../src/ui/customs.ts";
 import * as P from "../src/ui/panels.ts";
 
 /**
@@ -31,7 +32,7 @@ it.each([[4242, "raider"], [77, "builder"], [9, "balanced"]] as const)("map %i: 
   let s = newGame({ seed, players: ([me, "raider", "builder"] as const).map((personality, i) => ({ human: i === 0, personality })) });
   for (let t = 0; t < 99 && !s.over; t++) {
     if (t % 6 === 0) {
-      check(s, P.topBar(s, 0) + P.overview(s, 0, []) + P.ledgerPanel(s, 0));
+      check(s, P.topBar(s, 0) + P.overview(s, 0, []) + P.ledgerPanel(s, 0) + customsPanel(s, 0));
       for (const [k, h] of Object.entries(s.map.hexes)) if (h.spot || R.armyAt(s, k)) check(s, P.hexPanel(s, 0, k, null, {}));
     }
     for (const a of R.armiesOf(s, 0)) for (const to of R.targets(s, a).keys()) check(s, P.battleDialog(s, a, to));
@@ -42,5 +43,5 @@ it.each([[4242, "raider"], [77, "builder"], [9, "balanced"]] as const)("map %i: 
 });
 it("covers the figures of the fork between occupying and sacking", () => {
   expect([...wrong.values()]).toEqual([]);
-  for (const w of ["take", "spend", "cultureafter", "billafter", "fall", "ruin", "chance", "keep", "won", "path", "gap"]) expect(seen.get(w), w).toBeGreaterThan(0);
+  for (const w of ["take", "spend", "cultureafter", "billafter", "fall", "ruin", "chance", "keep", "won", "path", "gap", "ideas"]) expect(seen.get(w), w).toBeGreaterThan(0);
 });

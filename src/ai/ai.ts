@@ -1,4 +1,5 @@
 import { CONFIG as C } from "../config.ts";
+import { habitsOf } from "../engine/effects.ts";
 import * as F from "../engine/formulas.ts";
 import { act, resolveTurn, whyNot } from "../engine/game.ts";
 import { distance, neighbours } from "../engine/hex.ts";
@@ -25,10 +26,10 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     const L = R.ledger(s, p), span = Math.min(P.lookahead, left());
     const income = L.income.filter((l) => l.good === "gold").reduce((t, l) => t + l.amount, 0);
     const spare = (["grain", "materials"] as const).reduce((t, g) => t + Math.max(0, L.net[g]) * 0.5, 0) / C.trade.surplusPerGold;
-    const cities = R.sitesOf(s, p).filter((x) => x.tier === "city").map((x) => x.bar);
+    const cities = R.sitesOf(s, p).filter((x) => x.tier === "city").map((x) => x.bar), habits = habitsOf(s, p);
     let gold = s.players[p].goods.gold;
     for (let t = 0; t < span; t++) {
-      gold += income + spare - [...cities, extraLuxury].reduce((b, l) => b + F.luxuryBill(l + t), 0);
+      gold += income + spare - [...cities, extraLuxury].reduce((b, l) => b + F.bill({ tier: "city", bar: l + t } as Site, habits), 0);
       if (gold < 0) return false;
     }
     return true;
@@ -37,8 +38,11 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
   /** Grain gained a turn once today's Cities have grown a while, leaving aside what rots in a full store. */
   const grainTrend = () => {
     const L = R.ledger(s, p), cities = R.sitesOf(s, p).filter((x) => x.tier === "city");
-    return L.net.grain + L.spoiled - cities.reduce((t, x) => t + F.appetite({ ...x, bar: x.bar + Math.min(left(), C.ai.foodAhead) }) - F.appetite(x), 0);
+    return L.net.grain + L.spoiled - cities.reduce((t, x) => t + F.appetite({ ...x, bar: x.bar + Math.min(left(), C.ai.foodAhead) }, habitsOf(s, p)) - R.mealOf(s, x), 0);
   };
+
+  // ---- Turn Ideas into customs, in the order its temperament likes ----
+  for (const id of P.customs) tryAct({ type: "custom", id });
 
   // ---- War first, while the board is known ----
   const value = (x: Site | undefined, a: Army): { worth: number; choice: "occupy" | "sack" } => {
@@ -155,7 +159,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
   // ---- Buy grain rather than let anyone go hungry ----
   const L = R.ledger(s, p);
   if (L.hungry.length || L.unfedArmies.length) {
-    const eat = (x: Site) => F.appetite(x), need = R.sitesOf(s, p).reduce((t, x) => t + eat(x), 0) + R.armiesOf(s, p).reduce((t, a) => { const w = R.armyPay(s, a); return t + (w.good === "grain" ? w.amount : 0); }, 0);
+    const eat = (x: Site) => R.mealOf(s, x), need = R.sitesOf(s, p).reduce((t, x) => t + eat(x), 0) + R.armiesOf(s, p).reduce((t, a) => { const w = R.armyPay(s, a); return t + (w.good === "grain" ? w.amount : 0); }, 0);
     const grown = L.income.filter((l) => l.good === "grain").reduce((t, l) => t + l.amount, 0);
     const short = Math.ceil(need - grown - s.players[p].goods.grain) + 1;
     if (short > 0) tryAct({ type: "buy", good: "grain", amount: Math.max(C.trade.lot, Math.min(short, R.affordable(s, "grain", L.after.gold))) });

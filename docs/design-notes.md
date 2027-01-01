@@ -43,6 +43,24 @@ A shared market, people who eat, grain that spoils and City bills cut 11%. 200 m
 The rivals were taught to keep farms when grain is short, to sell a little at a time, and to buy grain
 rather than starve.
 
+## Customs
+
+Ideas now buy customs: three at most, one for each bar, for 5, 15 and 30 Ideas, and 10 to swap. It is a
+placeholder, kept apart so it can be replaced: `customs` in config, `src/engine/customs.ts`,
+`src/engine/effects.ts` and `src/ui/customs.ts`. 200 matches a pairing.
+
+| | Before | With customs |
+|---|---|---|
+| Raider beats Builder | 75% | 76% |
+| Balanced beats Raider | 45% | 45% |
+| Builder beats Balanced when left alone | 80% | 72% |
+| Wins with all three: Builder, Raider, Balanced | 23%, 34%, 43% | 24%, 27%, 50% |
+| Average Culture in the pairings | about 256 | about 268 |
+
+- **They are gentle.** One custom alone is worth 0 to 5% more Culture, which 24 matches each can barely tell from luck.
+- **Patronage and Deep Digging did best** for all three temperaments. Fallow Years, Shared Wells, Blood-Price and Guest-Right did almost nothing for AIs, which seldom sit at 100%.
+- **They come late**, the first around turn 50 to 65, because Ideas only come from Cities.
+
 ## Is the advance decision real?
 
 Partly. Playing Builder with attacks off and changing only when it advances its Settlements (12 matches each):

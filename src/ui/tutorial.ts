@@ -8,6 +8,7 @@ import type { Action, GameState, HexKey, Site } from "../engine/types.ts";
 import { good } from "./art.ts";
 import { warnings } from "./panels.ts";
 import { n0, n1, pct, turns } from "./text.ts";
+import { customName } from "./customs.ts";
 import { num } from "./working.ts";
 
 /**
@@ -15,7 +16,7 @@ import { num } from "./working.ts";
  * then walks through steps. A step with `done` waits for the player to do the thing; the rest have a Next button.
  */
 export interface Ctx {
-  g: GameState; sel: HexKey | null; army: number | null; view: "map" | "ledger"; dialog: boolean;
+  g: GameState; sel: HexKey | null; army: number | null; view: "map" | "ledger" | "customs"; dialog: boolean;
   /** A tooltip is open. */
   tip: boolean;
   /** The match as it was when this step began. */
@@ -228,7 +229,7 @@ export const LESSONS: Lesson[] = [
       { title: "See it coming", at: () => ".top .ahead", say: () => "<p>Up here is the turn when gold or grain runs short <b>if nothing changes</b>. It counts every bar that is growing and every bill that grows with it.</p><p>Point at it to see how it gets there. When the turn is near, find more oases or farms, or think twice about the next City.</p>" },
       {
         title: "Skip to turn 75", enter: (g) => change(g, (s) => {
-          s.turn = 75; goods(s, 150, 120, 20); s.players[ME].culture = 90; Object.assign(s.sites[AT.mine], { bar: 48, debt: 0, lastPay: "full" });
+          s.turn = 75; goods(s, 150, 120, 20); s.players[ME].culture = 90; s.players[ME].ideas = 12; Object.assign(s.sites[AT.mine], { bar: 48, debt: 0, lastPay: "full" });
           for (const k of [AT.canal, AT.oasis, AT.oasis2]) Object.assign(s.sites[k], { bar: 55, trouble: 0 });
         }),
         at: () => ".alert", say: (c) => `<p>Thirty-five turns on, Luxury is 48 and the bill is ${num(`${n0(F.luxuryBill(48))} gold`, "calc:billat:48")}. Your oases make about ${n0(R.ledger(c.g, ME).income.filter((l) => l.good === "gold").reduce((t, l) => t + l.amount, 0))}.</p><p>The red band warns you: end the turn like this and the City is <b>defunded</b>. You'd pay ${pct(C.defund.payShare)} of the bill and get no Culture at all.</p>`,
@@ -244,7 +245,12 @@ export const LESSONS: Lesson[] = [
         at: inSite(AT.mine, actBtn("defund")), allow: (a) => a.type === "defund", done: (c) => c.g.sites[AT.mine].defunded, cue: "Select the City and defund it.",
       },
       { title: "Borrowed time", at: inSite(AT.mine, "aside .facts"), say: () => `<p>Luxury keeps growing while it is defunded, so you come back to a bigger bill than the one you ran from.</p><p>If you can't pay even the ${pct(C.defund.payShare)}, the City gets nothing and has a <b>${pct(C.defund.secessionChance)} chance each turn to secede</b> and become a free City. You may retake it, but you can't sack it.</p>` },
-      { title: "Shape its appetite", at: inSite(AT.mine, "aside .slots"), say: () => `<p>A City's buildings pull in opposite directions. <b>Austere law</b> halves how fast Luxury grows, for a little less Culture. <b>Endless festival</b> doubles it, for when you have gold but few turns left. A <b>great monument</b> simply buys ${C.slots.buildings.monument.cultureLump} Culture for ${C.slots.buildings.monument.cost} gold.</p><p>Cities make <b>Ideas</b> too. They're only counted for now.</p>` },
+      { title: "Shape its appetite", at: inSite(AT.mine, "aside .slots"), say: () => `<p>A City's buildings pull in opposite directions. <b>Austere law</b> halves how fast Luxury grows, for a little less Culture. <b>Endless festival</b> doubles it, for when you have gold but few turns left. A <b>great monument</b> simply buys ${C.slots.buildings.monument.cultureLump} Culture for ${C.slots.buildings.monument.cost} gold.</p>` },
+      {
+        title: "What Ideas are for", say: (c) => `<p>Cities make <b>Ideas</b> as well as Culture. You have ${num(n0(c.was.players[ME].ideas), "calc:ideas:")}.</p><p>Ideas buy <b>customs</b>: lasting habits of your whole people, at every site. You can keep one for each bar. The first costs ${C.customs.costs[0]}, the second ${C.customs.costs[1]} and the third ${C.customs.costs[2]}. Changing your mind costs ${C.customs.swapCost}.</p>`,
+        at: (c) => (c.view === "customs" ? 'aside [data-arg*="custom"]:not(:disabled)' : '.top [data-do="customs"]'), allow: (a) => a.type === "custom", done: (c) => !!c.g.players[ME].customs?.length, cue: "Open your Ideas at the top and take up any custom.",
+      },
+      { title: "Fit the custom to your plan", at: () => "aside .opt.kept", say: (c) => `<p>Your people now keep ${customName(c.g.players[ME].customs![0])}. Point at any figure it touches and you will find it in the working.</p><p>Choose what suits your sites. Deep Digging is for those who wait. Guest-Right is for those who crown close-knit Communities. Your rivals choose too, and the news tells you what they took up.</p>` },
     ],
   },
   {
@@ -268,7 +274,7 @@ export const LESSONS: Lesson[] = [
         title: "What you chose", at: () => hex(AT.farOasis2), say: (c) => {
           const x = c.g.sites[AT.farOasis2], got = n0(c.g.players[ME].culture - 120), a = myArmy(c)!, last = c.g.stats.conquests.length - 1;
           return x.owner === ME
-            ? `<p>You occupied it: ${num(`${got} Culture`, `calc:won:${last}`)} at once and ${num(n1(F.cityCulture(x, R.pollutionCut(c.g, x.key))), `calc:culture:${x.key}`)} a turn, for a bill of ${num(`${n0(F.luxuryBill(x.bar))} gold`, `calc:bill:${x.key}`)} that grows. Your army has done what it came for and wants to go home, so it is a poor guard.</p><p>Use <b>Back</b> to see what a sack would have done.</p>`
+            ? `<p>You occupied it: ${num(`${got} Culture`, `calc:won:${last}`)} at once and ${num(n1(R.cultureOf(c.g, x)), `calc:culture:${x.key}`)} a turn, for a bill of ${num(`${n0(F.luxuryBill(x.bar))} gold`, `calc:bill:${x.key}`)} that grows. Your army has done what it came for and wants to go home, so it is a poor guard.</p><p>Use <b>Back</b> to see what a sack would have done.</p>`
             : `<p>You sacked it: ${num(`${got} Culture`, `calc:won:${last}`)} at once. The rival gets nothing from it until ${num(`${C.conquest.repairTurns} turns`, "calc:ruin")} of repairs are paid, and then its Luxury starts again from zero. Your army still has ${num(`${n0(a.unity)} Unity`, `calc:left:${last}`)}.</p><p>Use <b>Back</b> to see what occupying would have done.</p>`;
         },
       },

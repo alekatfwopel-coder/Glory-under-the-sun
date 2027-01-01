@@ -7,6 +7,8 @@ export type BuildingId =
   | "deepworks" | "tending" | "sideworks"
   | "companytown" | "pridework" | "barracks"
   | "austerity" | "festival" | "monument";
+export type CustomBar = "extraction" | "unity" | "luxury";
+export type CustomId = "fallow" | "wells" | "digging" | "guestright" | "bloodprice" | "sworn" | "granaries" | "simpletable" | "patronage";
 export type HexKey = string; // "q,r"
 export type Goods = Record<Good, number>;
 
@@ -76,12 +78,14 @@ export interface Player {
   culture: number;
   cultureFromConquest: number;
   ideas: number;
+  /** Lasting habits bought with Ideas, one for each bar at most. Older saves lack it. */
+  customs?: CustomId[];
   alive: boolean;
 }
 
 export type EventKind =
   | "advance" | "found" | "trouble" | "flood" | "battle" | "occupy" | "sack"
-  | "defund" | "secede" | "army" | "build" | "repair" | "hunger" | "end";
+  | "defund" | "secede" | "army" | "build" | "repair" | "hunger" | "custom" | "end";
 export interface GameEvent { turn: number; kind: EventKind; players: number[]; hex?: HexKey; text: string;
   /** Figures in the text that can show their working: the words, and the tooltip behind them. */
   marks?: [string, string][] }
@@ -127,6 +131,7 @@ export type Action =
   | { type: "defund"; site: HexKey }
   | { type: "sell"; good: "grain" | "materials"; amount: number }
   | { type: "buy"; good: "grain" | "materials"; amount: number }
+  | { type: "custom"; id: CustomId }
   | { type: "raise"; site: HexKey }
   | { type: "disband"; army: number }
   | { type: "move"; army: number; to: HexKey }

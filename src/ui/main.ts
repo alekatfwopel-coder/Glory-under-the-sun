@@ -8,6 +8,7 @@ import { mountChart } from "./chart.ts";
 import { drawLand, drawPieces, viewBox } from "./map.ts";
 import * as P from "./panels.ts";
 import { coachCard, lessonList, LESSONS, type Ctx, type Lesson } from "./tutorial.ts";
+import { customsPanel } from "./customs.ts";
 import { seat } from "./glossary.ts";
 import { closeTips, enrich, openTip, startTips, tipsOpen } from "./tips.ts";
 import { barWord, esc, TIER, TYPE } from "./text.ts";
@@ -19,12 +20,12 @@ const app = $("#app")!, layer = $("#layer")!, tip = $("#tip")!;
 interface Saved { v: 1; game: GameState; news: P2[] }
 type P2 = { text: string; hex?: HexKey };
 let game: GameState | null = null, saved: Saved | null = null;
-let news: P2[] = [], sel: HexKey | null = null, army: number | null = null, view: "map" | "ledger" = "map";
+let news: P2[] = [], sel: HexKey | null = null, army: number | null = null, view: "map" | "ledger" | "customs" = "map";
 let choices: P.Choices = { rivals: ["balanced"], seed: String(1 + Math.floor(Math.random() * 99999)) };
 let charts: P.Charts = {};
 
 // ---------- tutorial state ----------
-interface Entry { step: number; game: GameState; sel: HexKey | null; army: number | null; view: "map" | "ledger" }
+interface Entry { step: number; game: GameState; sel: HexKey | null; army: number | null; view: "map" | "ledger" | "customs" }
 let tut: { lesson: Lesson; step: number; trail: Entry[]; nudge: string; lit: string } | null = null;
 let learnt: string[] = [];
 try { const d = JSON.parse(localStorage.getItem(KEY + ":lessons") ?? "[]"); if (Array.isArray(d)) learnt = d; } catch { /* none */ }
@@ -82,7 +83,7 @@ function render() {
   $(".live")!.innerHTML = drawPieces(s, { selected: sel, army, me: ME, foundMode });
   const side = $("aside")!, cmd = s.armies.find((a) => a.id === army) ?? null;
   const tag = `${view}|${sel}|${army}`, keep = side.dataset.tag === tag ? side.scrollTop : 0;
-  side.innerHTML = view === "ledger" ? P.ledgerPanel(s, ME) : sel ? P.hexPanel(s, ME, sel, cmd, charts) : P.overview(s, ME, news);
+  side.innerHTML = view === "ledger" ? P.ledgerPanel(s, ME) : view === "customs" ? customsPanel(s, ME) : sel ? P.hexPanel(s, ME, sel, cmd, charts) : P.overview(s, ME, news);
   side.dataset.tag = tag;
   side.scrollTop = keep;
   mount(side);
@@ -238,13 +239,19 @@ function showHex(k: HexKey) {
   live.insertAdjacentHTML("beforeend", `<g class="here" transform="${h.getAttribute("transform")}"><circle r="40"/></g>`);
 }
 
+/** Opens a side panel that isn't about the map, or closes it if it is already open. */
+function turnTo(to: "ledger" | "customs") {
+  closeDialog(); view = view === to ? "map" : to; draw();
+  if (matchMedia("(max-width:900px)").matches && view === to) $("aside")?.scrollIntoView();
+}
 const verbs: Record<string, (arg: string) => void> = {
   act: (arg) => { closeDialog(); perform(JSON.parse(arg)); },
   end: () => { if (!game) return; if (tut && !tut.lesson.steps[tut.step].endTurn) { refuse(); return; } const w = P.warnings(game, ME); if (w.length && !game.over) dialog(P.warnDialog(w)); else endTurn(); },
   endNow: () => { closeDialog(); endTurn(); },
-  ledger: () => { closeDialog(); view = view === "ledger" ? "map" : "ledger"; draw(); if (matchMedia("(max-width:900px)").matches && view === "ledger") $("aside")?.scrollIntoView(); },
+  ledger: () => turnTo("ledger"),
+  customs: () => turnTo("customs"),
   select: (k) => { sel = k; army = null; view = "map"; draw(); showHex(k); },
-  close: () => { if (view === "ledger") view = "map"; else sel = null; army = null; draw(); },
+  close: () => { if (view !== "map") view = "map"; else sel = null; army = null; draw(); },
   army: (id) => { if (id) pickArmy(Number(id)); else { army = null; draw(); } },
   menu: () => { if (game) dialog(tut ? P.tutorialMenu(tut.lesson.id) : P.menu(game)); },
   help: () => dialog(P.help()),

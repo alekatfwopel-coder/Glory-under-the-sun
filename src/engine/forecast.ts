@@ -1,4 +1,5 @@
 import { CONFIG as C } from "../config.ts";
+import { habitsOf } from "./effects.ts";
 import * as F from "./formulas.ts";
 import { ledger, pollutionCut, seepInto, turnsToFlood } from "./rules.ts";
 import type { GameState, HexKey, Site } from "./types.ts";
@@ -35,18 +36,18 @@ export function advanced(x: Site): Site {
 
 export function project(s: GameState, k: HexKey, advanceIn: number): Path {
   let x: Site = { ...s.sites[k] };
-  const from = x.tier, cut = pollutionCut(s, k), seep = seepInto(s, k);
+  const habits = habitsOf(s, x.owner), from = x.tier, cut = pollutionCut(s, k), seep = seepInto(s, k);
   const p: Path = { advanceIn, barAtAdvance: 0, debtClear: null, firstArmy: null, nextGate: null, output: 0, troubleCost: 0, culture: 0, goldBill: 0, bills: [], cultures: [], meals: [], bars: [], debts: [], outputs: [] };
   for (let t = 0; t < HORIZON; t++) {
     if (t === advanceIn) { p.barAtAdvance = x.bar; x = advanced(x); }
-    p.bars.push(x.bar); p.debts.push(x.debt); p.outputs.push(F.siteOutput(x, cut)); p.meals.push(F.appetite(x));
-    if (t < C.forecast.outputWindow) { p.output += F.siteOutput(x, cut); p.troubleCost += F.troubleCost(x.trouble); }
+    p.bars.push(x.bar); p.debts.push(x.debt); p.outputs.push(F.siteOutput(x, cut, habits)); p.meals.push(F.appetite(x, habits));
+    if (t < C.forecast.outputWindow) { p.output += F.siteOutput(x, cut, habits); p.troubleCost += F.troubleCost(x.trouble, F.bite(x, habits)); }
     if (t < C.forecast.cityWindow) {
-      const bill = x.tier === "city" ? F.luxuryBill(x.bar) : 0, cul = F.cityCulture(x, cut);
+      const bill = x.tier === "city" ? F.bill(x, habits) : 0, cul = F.cityCulture(x, cut, habits);
       p.goldBill += bill; p.culture += cul; p.bills.push(bill); p.cultures.push(cul);
     }
     const flood = x.type === "floodplain" && turnsToFlood(s.turn + t) === 0 ? C.flood.strengths[1] : 0;
-    x = F.stepBars(x, { seep, flood });
+    x = F.stepBars(x, { seep, flood, habits });
     if (x.tier !== from) {
       if (p.debtClear === null && x.debt <= 0) p.debtClear = t + 1;
       if (x.tier === "community") {
@@ -62,11 +63,11 @@ export function project(s: GameState, k: HexKey, advanceIn: number): Path {
 export function compare(s: GameState, k: HexKey): { now: Path; wait: Path } | null {
   let x = s.sites[k];
   if (x.tier === "city") return null;
-  const seep = seepInto(s, k);
+  const seep = seepInto(s, k), habits = habitsOf(s, x.owner);
   let first = 0;
   while (x.bar < C.advance.minimumBar && first < HORIZON / 2) {
     const flood = x.type === "floodplain" && turnsToFlood(s.turn + first) === 0 ? C.flood.strengths[1] : 0;
-    x = F.stepBars(x, { seep, flood });
+    x = F.stepBars(x, { seep, flood, habits });
     first++;
   }
   return { now: project(s, k, first), wait: project(s, k, first + C.forecast.wait) };
@@ -75,10 +76,10 @@ export function compare(s: GameState, k: HexKey): { now: Path; wait: Path } | nu
 /** A standing City's own future bill and Culture. */
 export function cityOutlook(s: GameState, k: HexKey, turns = C.forecast.cityWindow) {
   let x: Site = { ...s.sites[k] };
-  const bills: number[] = [], cultures: number[] = [], cut = pollutionCut(s, k);
+  const bills: number[] = [], cultures: number[] = [], cut = pollutionCut(s, k), habits = habitsOf(s, x.owner);
   for (let t = 0; t < turns; t++) {
-    bills.push(x.wreck ? 0 : F.luxuryBill(x.bar)); cultures.push(F.cityCulture(x, cut));
-    x = F.stepBars(x, { seep: 0, flood: 0 });
+    bills.push(x.wreck ? 0 : F.bill(x, habits)); cultures.push(F.cityCulture(x, cut, habits));
+    x = F.stepBars(x, { seep: 0, flood: 0, habits });
   }
   return { bills, cultures, gold: bills.reduce((a, b) => a + b, 0), culture: cultures.reduce((a, b) => a + b, 0) };
 }
@@ -103,7 +104,7 @@ export function treasury(s: GameState, p: number, good: "gold" | "grain"): Outlo
     if (short) { o.dry = turn; break; }
     const flood = turnsToFlood(turn) === 0 ? C.flood.strengths[1] : 0;
     const sites: GameState["sites"] = {};
-    for (const [k, x] of Object.entries(now.sites)) sites[k] = x.owner < 0 ? x : F.stepBars(x, { seep: seepInto(now, k), flood: x.type === "floodplain" ? flood : 0 });
+    for (const [k, x] of Object.entries(now.sites)) sites[k] = x.owner < 0 ? x : F.stepBars(x, { seep: seepInto(now, k), flood: x.type === "floodplain" ? flood : 0, habits: habitsOf(now, x.owner) });
     now = { ...now, turn: turn + 1, sites, players: now.players.map((q) => (q.id === p ? { ...q, goods: { ...L.after } } : q)) };
   }
   // Falling behind only counts if it is still so at the end: one bad turn that mends itself isn't a warning.
