@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { CONFIG as C } from "../src/config.ts";
 import { aiTurn } from "../src/ai/ai.ts";
 import { offerOf, ownWork, plan, IDS } from "../src/engine/build.ts";
-import { act, newGame, resolveTurn, whyNot } from "../src/engine/game.ts";
+import { act, newGame, resolveTurn, upgrade, whyNot } from "../src/engine/game.ts";
 import * as F from "../src/engine/formulas.ts";
 import { habitsOf } from "../src/engine/effects.ts";
 import * as R from "../src/engine/rules.ts";
@@ -103,4 +103,10 @@ it.each(["city", "community"] as const)("a seized City takes the army standing i
   const u = resolveTurn(t);
   expect(u.sites[one.key].owner).toBe(-1);
   expect(u.armies).toHaveLength(0);
+});
+it("a saved match picks up a people's new name, and a match without peoples keeps its own", () => {
+  const s = match("jundari", "ashuvari"), old = match();
+  s.players[0].name = "Garrison Lords of Jundar";
+  expect(upgrade(s).players.map((p) => p.name)).toEqual([C.peoples.jundari.name, C.peoples.ashuvari.name]);
+  expect(upgrade(old).players.map((p) => p.name)).toEqual(old.players.map((p) => p.name));
 });

@@ -407,7 +407,9 @@ const OLD: Record<string, BuildingId | Record<string, BuildingId>> = {
 /** Brings a match saved by an older version up to date. */
 export function upgrade(s: GameState): GameState {
   const sites = Object.fromEntries(Object.entries(s.sites).map(([k, x]) => [k, { ...x, buildings: [...new Set((x.buildings as string[]).map((b) => { const to = OLD[b]; return (typeof to === "object" ? to[x.type] : to ?? b) as BuildingId; }).filter((b) => IDS.includes(b)))] }]));
-  return { ...s, sites };
+  // A people renamed since the match was saved goes by its new name.
+  const players = s.players.map((p) => (p.people ? { ...p, name: C.peoples[p.people].name } : p));
+  return { ...s, sites, players };
 }
 
 /** A City leaves its people and rules itself. */
