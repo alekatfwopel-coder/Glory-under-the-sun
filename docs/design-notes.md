@@ -146,7 +146,7 @@ the last two rows, so read each cell as give or take 20 points or more.
 |---|---|---|---|
 | Clans of Qorridim | 86% | 57% | 36% |
 | Merchant Princes of Temesh | 64% | 50% | 57% |
-| Canal Kings of Ashuvar | 50% | 50% | 43% |
+| Land-Breakers of Ashuvar | 50% | 50% | 43% |
 | Conquerors of Jundar | 64% | 43% | 64% |
 | Highland Villages of Kuhraz | 31% | 62% | 42% |
 | Slave-Sultans of Azghar | 46% | 42% | 27% |

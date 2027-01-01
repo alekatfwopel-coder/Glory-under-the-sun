@@ -107,7 +107,7 @@ export const CONFIG = {
   peoples: {
     qorridim: { name: "Clans of Qorridim", short: "Qorridim", effects: [{ on: "unityGrowth", in: ["community"], by: 0.25 }, { on: "unityDrain", in: ["city"], by: -0.5 }], ai: {} },
     temeshti: { name: "Merchant Princes of Temesh", short: "Temeshti", effects: [{ on: "luxuryGrowth", in: ["city"], by: 0.25 }], ai: {} },
-    ashuvari: { name: "Canal Kings of Ashuvar", short: "Ashuvari", effects: [{ on: "extractionGrowth", in: ["settlement"], by: 0.25 }, { on: "output", in: ["settlement"], by: 0.2, grows: true }, { on: "extractionDrain", in: ["community"], by: -0.25 }], ai: {} },
+    ashuvari: { name: "Land-Breakers of Ashuvar", short: "Ashuvari", effects: [{ on: "extractionGrowth", in: ["settlement"], by: 0.25 }, { on: "output", in: ["settlement"], by: 0.2, grows: true }, { on: "extractionDrain", in: ["community"], by: -0.25 }], ai: {} },
     kuhrazi: { name: "Highland Villages of Kuhraz", short: "Kuhrazi", effects: [{ on: "festivals", in: ["community"], by: 6 }, { on: "luxuryGrowth", in: ["city"], by: -0.25 }], ai: { maxCities: 4, settlementShare: 0.4 } },
     azgharid: { name: "Slave-Sultans of Azghar", short: "Azgharid", effects: [{ on: "garrisonDrain", in: ["city"], by: -1 }, { on: "cityPay", in: ["city"], by: 0.5 }], ai: {},
       bought: { gold: 60, health: 1, unity: 60 }, // an army raised in a City
