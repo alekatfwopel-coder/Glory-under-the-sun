@@ -113,6 +113,11 @@ export const CONFIG = {
       writtenlaw: { name: "Written Law", bar: "luxury", born: ["canal", "clay"], want: [1, 1, 1], effects: [{ on: "secession", in: ["city"], by: -0.5 }] },
       script: { name: "Trading Script", bar: "luxury", born: ["oasis", "crossing"], want: [4, 4, 4], effects: [{ on: "sellPrice", by: 0.25 }] },
       siegecraft: { name: "Siege Craft", bar: "luxury", born: ["mine", "besieged"], want: [0, 5, 2], effects: [{ on: "hungrier", by: 0.3 }] },
+      // Taught by the two powers to whoever bids highest, and never thought of here
+      castles: { name: "Stone Castles", bar: "unity", power: 0, want: [4, 2, 4], effects: [{ on: "defence", in: ["community", "city"], by: 0.4 }] },
+      banking: { name: "Banking", bar: "luxury", power: 0, want: [5, 4, 5], effects: [{ on: "bill", in: ["city"], by: -0.12 }] },
+      post: { name: "The Mounted Post", bar: "extraction", power: 1, want: [1, 5, 3], effects: [{ on: "moves", by: 1 }] },
+      fear: { name: "A Name of Fear", bar: "unity", power: 1, want: [0, 5, 3], effects: [{ on: "dread", by: 0.2 }] },
       // One for each people, which only they can think of
       longride: { name: "The Long Ride", bar: "unity", people: "qorridim", want: [2, 5, 4], effects: [{ on: "raiseHealth", in: ["community", "city"], by: 1 }] },
       bills: { name: "Bills of Exchange", bar: "luxury", people: "temeshti", want: [2, 2, 2], effects: [{ on: "buyPrice", by: -0.25 }] },
@@ -368,6 +373,28 @@ export const CONFIG = {
   /** A canal starts this long and can be dug on from its end. Each further hex of the same canal costs `more` times the last. [prov] */
   digging: { start: 2, gold: 80, materials: 40, more: 1.5 },
   /** Ways out when the gold can't cover the Cities, each once in a match. [prov] */
+  /** Two powers beyond the map, in matches of four or more. All [guess], tuned in rival matches. */
+  powers: {
+    visits: { first: 5, every: 5, last: 50 }, // an envoy every five turns, from the west and the east in turn
+    rep: { start: 40, drift: 0.5, top: 20, good: 8, bottom: -10 },
+    least: 10, //              gold: the smallest bid that counts
+    sell: 0.25, //             west, trade: everything sells for this much more
+    moves: 1, //               east, trade: every army marches this much farther
+    hire: { gold: 120, pay: 15, most: 2, unity: 60 },
+    choose: 2, //              turns the winner has to pick a prize
+    kinds: { // as invaders, and as hired soldiers
+      castle: { siege: 0.3, moves: 2 }, // stronger against places
+      steppe: { open: 0.3, moves: 4 }, //  stronger in the open
+    },
+    dislike: { rep: 0.6, rich: 30, near: 10, far: -15, clear: 10 }, // `clear`: how far ahead of the third to be singled out
+    loan: { gold: 250, owed: 350, rep: -30 },
+    signs: 50, lands: 60, ends: 80,
+    west: { main: 1.3, second: 0.8, band: 0.5, garrison: 0.35, takes: [1, 1], waits: 3, camps: 7, storms: 0.8 },
+    east: { main: 1.2, second: 0.7, band: 0.5, garrison: 0, takes: [2, 1], waits: 0, camps: 0, storms: 0.55 },
+    floor: 14, //              no main army is weaker than this, however weak the half it lands in
+    helpSong: 2, //            Culture for beating an invader who came for somebody else, once the army is home
+  },
+
   crisis: {
     letGo: { off: 0.25, turns: 10 }, //       one City goes free, and the others cost this much less for a while
     strip: { share: 0.5, gold: 8 }, //        one City loses this share of its Luxury, for this much gold a point
@@ -389,6 +416,16 @@ export const CONFIG = {
 
   map: {
     radius: 6, //             [guess] 127 hexes
+    /** Land for 4, 6 or 8 players. */
+    big: {
+      home: 7, //             [guess] hexes across for each home; with eight there are four homes side by side
+      rows: 8, //             [guess] rows north and south of the middle one
+      north: 5, //            [guess] how far from the middle row a home lies
+      openCity: 35, //        [guess] Luxury of the free City in a home nobody took
+      uneven: 0.1, //         how much better the best home may be than the worst,
+      moves: 8, //            how many outlying mines may be moved to get there,
+      tries: 200, //          and how many maps to draw before settling for the evenest so far
+    },
   },
 
   /**
@@ -396,6 +433,8 @@ export const CONFIG = {
    * same rules as the player, through the same actions, with no bonuses. All [guess].
    */
   ai: {
+    /** Gold a rival offers an envoy, as a share of what it has beyond its next five turns of bills. */
+    bids: { builder: 0.1, raider: 0.05, balanced: 0.07, hated: 1.8, wanted: 1.6, most: 400 },
     builder: {
       extractionTarget: 55,     // advance a Settlement at this Extraction
       unityTarget: 75,          // advance a Community at this Unity

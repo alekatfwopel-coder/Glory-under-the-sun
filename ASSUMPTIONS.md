@@ -65,3 +65,14 @@ Everything here is a guess made while building, not a design decision. Every num
 - **Seized Cities** rule themselves, as if they had seceded: their old people can occupy them again but not sack them.
 - **The tutorial and older saves** have peoples with no gift, so every lesson still teaches the plain rules.
 - **Peoples left to chance** follow from the map number, so one number always gives the same match.
+
+## Rounds 7 and 8, chosen by Claude and not yet confirmed
+
+- A people must be 10 points more disliked than the rest to be singled out (the plan said 15, which almost never happened).
+- With one clear target, the main army goes for it and the others in that half are raided.
+- "Living near" counts for up to 10 points, falling with distance, instead of all or nothing.
+- Hired soldiers stay as long as they are paid. Only the right to hire more ends with the next envoy.
+- Two equal highest bids go to whoever that power likes better.
+- Whoever beats a raider in the open gets the goods it carried.
+- The West takes one City with each of its two armies, and waits at least three turns before storming.
+- The powers' four Ideas: Stone Castles (+40% defence in Communities and Cities), Banking (City bills 12% lower), Mounted Post (armies march one hex farther), A Name of Fear (+20% against places).

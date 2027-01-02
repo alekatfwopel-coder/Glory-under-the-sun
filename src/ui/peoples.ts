@@ -3,7 +3,7 @@ import type { Effect, EffectKey } from "../engine/effects.ts";
 import { ownWork, plan } from "../engine/build.ts";
 import type { GameState, PeopleId, Player } from "../engine/types.ts";
 import { buildingText } from "./buildings.ts";
-import { MAP_COLOURS, PANEL_COLOURS } from "./map.ts";
+import { MAP_COLOURS, PANEL_COLOURS } from "./colours.ts";
 import { esc, n0, pct, turns } from "./text.ts";
 
 /** Everything the player sees of the peoples. Numbers are read from config. */

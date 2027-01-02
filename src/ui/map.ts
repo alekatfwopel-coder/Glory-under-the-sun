@@ -5,6 +5,7 @@ import { whyNot } from "../engine/game.ts";
 import { centre, parse } from "../engine/hex.ts";
 import * as R from "../engine/rules.ts";
 import type { GameState, HexKey, Site } from "../engine/types.ts";
+import { MAP_COLOURS, mapColour } from "./colours.ts";
 import { landWords, marks as landMarks } from "./land.ts";
 import { habitsOf } from "../engine/effects.ts";
 import * as F from "../engine/formulas.ts";
@@ -12,11 +13,8 @@ import { siteArt, smoke, unpaidMark, unrest, works } from "./art.ts";
 import { barWord, esc, n1, TIER, TYPE } from "./text.ts";
 
 const S = 42;
-/** Colours by seat. ui/peoples.ts sets them to each people's own when a match is drawn. */
-export const MAP_COLOURS = ["#08827a", "#bd3f14", "#4f3fb8"];
-export const PANEL_COLOURS = ["#1fb5a5", "#e2703a", "#8f86f0"];
 export const BAR_COLOURS = { settlement: "#3b2620", community: "#cf2350", city: "#f7c62f" };
-const xy = (k: HexKey) => { const [x, y] = centre(k); return [x * S, y * S] as const; };
+export const xy = (k: HexKey) => { const [x, y] = centre(k); return [x * S, y * S] as const; };
 const corners = (r: number) => Array.from({ length: 6 }, (_, i) => {
   const a = (Math.PI / 180) * (60 * i - 30);
   return `${(r * Math.cos(a)).toFixed(1)},${(r * Math.sin(a)).toFixed(1)}`;
@@ -75,6 +73,7 @@ export function drawLand(s: GameState): string {
   return `<g>${base}</g><g>${water}</g><g>${detail}</g><g fill="none" stroke-linecap="round" stroke-linejoin="round">${canals}${rivers}</g><g fill="none" stroke="#8a4f2a" stroke-opacity=".22">${grid}</g>`;
 }
 export function viewBox(s: GameState): string {
+  if (s.map.wide) { const w = Math.sqrt(3) * S * (s.map.wide.w + 0.6), h = 1.5 * S * s.map.wide.h + S + 6; return `${-w} ${-h} ${2 * w} ${2 * h}`; }
   const w = Math.sqrt(3) * S * (s.map.radius + 0.6), h = 1.5 * S * s.map.radius + S + 6;
   return `${-w} ${-h} ${2 * w} ${2 * h}`;
 }
@@ -122,13 +121,13 @@ export function drawPieces(s: GameState, v: View): string {
   for (const [k, h] of Object.entries(s.map.hexes)) {
     const x = s.sites[k], a = R.armyAt(s, k);
     if (x) {
-      const c = x.owner < 0 ? "#fff3da" : MAP_COLOURS[x.owner];
+      const c = mapColour(x.owner);
       land += `<polygon points="${INNER}" transform="${at(k)}" fill="${c}" fill-opacity=".34" stroke="${c}" stroke-width="4.5" stroke-linejoin="round"/>`;
       const cut = R.pollutionCut(s, k);
       if (cut > 0.01) stains += `<g transform="${at(k)}" opacity="${(0.25 + cut * 0.7).toFixed(2)}"><ellipse cx="-14" cy="16" rx="19" ry="9" fill="#3b2620"/><ellipse cx="15" cy="-14" rx="16" ry="8" fill="#3b2620"/><ellipse cx="10" cy="21" rx="14" ry="6" fill="#3b2620"/></g>`;
       const hot = R.extractionIn(x) > F.foulsFrom(x, habitsOf(s, x.owner)) && x.type !== "oasis";
       const troubled = x.trouble > 0, broke = x.owner === v.me ? x.lastPay === "forced" || x.lastPay === "unpaid" || x.defunded : false;
-      pieces += `<g transform="${at(k)}">${ring(x)}${hot ? smoke : ""}<g transform="scale(${x.tier === "city" ? 1.12 : x.tier === "community" ? 1 : 0.94})">${siteArt(x, x.owner < 0 ? "#fff3da" : MAP_COLOURS[x.owner])}</g>` +
+      pieces += `<g transform="${at(k)}">${ring(x)}${hot ? smoke : ""}<g transform="scale(${x.tier === "city" ? 1.12 : x.tier === "community" ? 1 : 0.94})">${siteArt(x, mapColour(x.owner))}</g>` +
         `${troubled ? unrest : broke ? unpaidMark : ""}<g transform="translate(0 28)"><rect x="-17" y="-8" width="34" height="16" rx="3" fill="#2c0f2b"/><text y="4.5" class="num">${barWord(x)}</text></g>${landMarks(x)}${siegeMark(s, x)}${v.hints && !v.belief && x.owner === v.me && !troubled && !broke && !x.held && canBuild(s, v.me, x) ? roomMark : ""}</g>`;
       if (v.belief) faith += beliefMark(s, x, at(k));
     } else if (h.spot && !R.hidden(s, v.me, k)) {
@@ -141,11 +140,11 @@ export function drawPieces(s: GameState, v: View): string {
     if (k === v.selected) marks += `<polygon points="${INNER}" transform="${at(k)}" fill="none" stroke="#2c0f2b" stroke-width="4"/><polygon points="${corners(S - 6.5)}" transform="${at(k)}" fill="none" stroke="#fff" stroke-width="2"/>`;
     if (a) {
       const mine = a.owner === v.me, sel = a.id === v.army, pos = x ? "translate(-21 -17)" : "scale(1.5)";
-      const label = `${mine ? "Your" : esc(s.players[a.owner].name)}: army, the ${a.name}, strength ${n1(R.strengthOf(s, a))}`;
-      pieces += `<g transform="${at(k)}"><g transform="${pos}" class="army${mine && a.moves ? " ready" : ""}" data-army="${a.id}" role="button" tabindex="${mine ? 0 : -1}" aria-label="${label}"><circle r="17" fill="transparent"/><path d="M-14 -12H14V2Q13 10 0 14Q-13 10 -14 2z" fill="${MAP_COLOURS[a.owner]}" stroke="${sel ? "#fff" : "#fff3da"}" stroke-width="${sel ? 3.4 : 1.8}"/><text y="4" class="str">${n1(R.strengthOf(s, a))}</text></g></g>`;
+      const label = `${mine ? "Your" : a.power !== undefined ? (a.power ? "The East" : "The West") : esc(s.players[a.owner].name)}: army, the ${a.name}, strength ${n1(R.strengthOf(s, a))}`;
+      pieces += `<g transform="${at(k)}"><g transform="${pos}" class="army${mine && a.moves ? " ready" : ""}" data-army="${a.id}" role="button" tabindex="${mine ? 0 : -1}" aria-label="${label}"><circle r="17" fill="transparent"/><path d="${a.power !== undefined ? "M0 -19L19 0L0 19L-19 0z" : a.hired !== undefined ? "M-14 -12H14V10L0 15L-14 10z" : "M-14 -12H14V2Q13 10 0 14Q-13 10 -14 2z"}" fill="${mapColour(a.owner)}" stroke="${sel ? "#fff" : "#fff3da"}" stroke-width="${sel ? 3.4 : 1.8}"/><text y="4" class="str">${n1(R.strengthOf(s, a))}</text></g></g>`;
     }
     const seen = h.spot && !R.hidden(s, v.me, k);
-    const what = x ? `${x.name}, ${x.owner < 0 ? "free" : s.players[x.owner].name + ","} ${TIER[x.tier]}, ${barWord(x)}${landWords(x) ? `, ${landWords(x)}` : ""}${R.besiegers(s, k).length ? `, besieged, stores at ${n1(100 * (x.stores ?? 1))}%` : ""}${x.held ? `, hold for ${x.held.left} more turns` : ""}` : seen ? `Unclaimed ${TYPE[h.spot!.type]}${landWords(h.spot!) ? `, ${landWords(h.spot!)}` : ""}` : h.terrain;
+    const what = x ? `${x.name}, ${x.owner < 0 ? (R.powerOf(x.owner) === null ? "free" : R.powerOf(x.owner) ? "held by the East," : "held by the West,") : s.players[x.owner].name + ","} ${TIER[x.tier]}, ${barWord(x)}${landWords(x) ? `, ${landWords(x)}` : ""}${R.besiegers(s, k).length ? `, besieged, stores at ${n1(100 * (x.stores ?? 1))}%` : ""}${x.held ? `, hold for ${x.held.left} more turns` : ""}` : seen ? `Unclaimed ${TYPE[h.spot!.type]}${landWords(h.spot!) ? `, ${landWords(h.spot!)}` : ""}` : h.terrain;
     const useful = x || v.digs?.has(k) || seen || reach?.has(k) || strike?.has(k);
     hits += `<polygon points="${HEX}" transform="${at(k)}" data-hex="${k}"${useful ? ` role="button" tabindex="0" aria-label="${esc(what)}"` : ""}/>`;
   }

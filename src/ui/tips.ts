@@ -90,7 +90,7 @@ export function startTips(getGame: () => GameState | null, follow: (key: string)
     const t = e.target as Element, on = t.closest<HTMLElement>("[data-tip]");
     if (on && !on.matches("button")) {
       e.stopPropagation();
-      if (/^(site|army|people|creed):/.test(on.dataset.tip!) && !on.closest(".live")) { const k = on.dataset.tip!; closeTips(); follow(k); } else openTip(on, true);
+      if (/^(site|army|people|creed|power):/.test(on.dataset.tip!) && !on.closest(".live")) { const k = on.dataset.tip!; closeTips(); follow(k); } else openTip(on, true);
       return;
     }
     const d = depth(t);

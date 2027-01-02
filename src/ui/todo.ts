@@ -5,11 +5,13 @@ import { whyNot } from "../engine/game.ts";
 import * as R from "../engine/rules.ts";
 import type { GameState, HexKey, Site } from "../engine/types.ts";
 import { diggable, inCrisis } from "./crisis.ts";
+import * as W from "../engine/powers.ts";
+import { NAME } from "./powers.ts";
 import { idle, thinking } from "./ideas.ts";
 import { esc } from "./text.ts";
 
 /** Reminders: things the player can do right now and might have missed. Each one leads to the places it is about. */
-export interface Reminder { id: string; label: (n: number) => string; why: string; at: HexKey[]; n?: number; panel?: "ideas" | "faith" | "crisis"; urgent?: boolean }
+export interface Reminder { id: string; label: (n: number) => string; why: string; at: HexKey[]; n?: number; panel?: "ideas" | "faith" | "crisis" | "powers"; urgent?: boolean }
 
 /** A place with an empty slot, and something it could start in it today. */
 export const canBuild = (s: GameState, me: number, x: Site): boolean =>
@@ -19,7 +21,13 @@ export function reminders(s: GameState, me: number): Reminder[] {
   if (s.over) return [];
   const mine = R.sitesOf(s, me), where = (f: (x: Site) => boolean) => mine.filter(f).map((x) => x.key), many = (one: string, more: string) => (n: number) => (n === 1 ? one : `${n} ${more}`), known = idle(s, me);
   const dig = inCrisis(s, me) ? [] : [...diggable(s, me)].filter(([to, canal]) => !whyNot(s, me, { type: "dig", canal, to })).map(([to]) => to);
+  const guest = s.powers ? W.envoyOn(s.turn) : null, won = W.waiting(s, me), loan = s.powers?.loans[me];
+  const hire = W.POWERS.flatMap((w) => (mine.some((x) => !W.whyNotHire(s, me, w, x.key)) ? [w] : []));
   const all: Reminder[] = [
+    { id: "prize", label: () => "A prize to choose", why: "You gave an envoy more than anybody else. Choose what you want for it.", at: [], n: won ? 1 : 0, panel: "powers", urgent: true },
+    { id: "envoy", label: () => `An envoy of ${NAME[guest ?? 0]}`, why: `Offer gold before the turn ends. Offer less than ${C.powers.least} and your reputation suffers.`, at: [], n: guest !== null && !s.players[me].bid ? 1 : 0, panel: "powers", urgent: true },
+    { id: "loan", label: () => "A debt abroad", why: `${loan?.owed ?? 0} gold is due before turn ${C.powers.lands}, and you have enough to pay it.`, at: [], n: loan && !whyNot(s, me, { type: "repay" }) ? 1 : 0, panel: "powers" },
+    { id: "hire", label: () => "Soldiers for hire", why: `You may hire soldiers from ${hire.map((w) => NAME[w]).join(" and ")}, and have the gold.`, at: [], n: hire.length, panel: "powers" },
     { id: "crisis", label: () => "Ways out of the crisis", why: "Your gold can't cover your Cities. There are desperate ways to find more, each once in a match.", at: [], n: inCrisis(s, me) ? 1 : 0, panel: "crisis", urgent: true },
     { id: "answer", label: many("A place wants an answer", "places want answers"), why: "Trouble or riches have brought people to your gate. Choose what to tell them.", at: where((x) => !!x.card || !!x.terms), urgent: true },
     { id: "thought", label: many("A great thought", "great thoughts"), why: "A place is ready to think of something nobody has thought of. If you wait, a rival may have it first.", at: thinking(s, me).map((x) => x.key), urgent: true },

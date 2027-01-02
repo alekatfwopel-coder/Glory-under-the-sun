@@ -15,6 +15,8 @@ export const KIND: Record<R.Kind, { name: string; text: string; from: string }> 
   levy: { name: "Field levy", from: "a floodplain", text: `There are a great many of them, so they fight up to ${pct(K.levy)} stronger. But they worry about their fields, and tire ${pct(K.levyTiring)} faster far from home.` },
   barge: { name: "Bargemen", from: "a canal", text: "They were born on boats, so a river costs them nothing when they attack across it." },
   camel: { name: "Camel riders", from: "an oasis", text: `They are at home in the desert, and tire up to ${pct(-K.camel)} less far from home.` },
+  castle: { name: "Castle-breakers", from: "the West", text: `They bring engines and ladders, and fight ${pct(C.powers.kinds.castle.siege)} stronger against walls.` },
+  steppe: { name: "Horse archers", from: "the East", text: `They ride ${C.powers.kinds.steppe.moves} hexes a turn, and fight ${pct(C.powers.kinds.steppe.open)} stronger in the open.` },
   riders: { name: "Horse riders", from: "horse pasture", text: `They move a hex further, and fight up to ${pct(K.riders)} stronger on open sand.` },
 };
 const tip = (text: string, key: string) => `<span data-tip="${key}">${text}</span>`;

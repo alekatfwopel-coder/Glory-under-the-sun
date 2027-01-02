@@ -1,5 +1,6 @@
 import { CONFIG as C } from "../config.ts";
 import { centre, distance, key, neighbours, rotate } from "./hex.ts";
+import { bigMap } from "./bigmap.ts";
 import { int, next, pick, shuffle } from "./rng.ts";
 import type { GameMap, HexKey, SiteType, Spot, Terrain, TraitId } from "./types.ts";
 
@@ -7,7 +8,8 @@ import type { GameMap, HexKey, SiteType, Spot, Terrain, TraitId } from "./types.
  * Builds one player's sector and rotates it, so every player has identical land.
  * River arms run from the centre to the edge between sectors and share one flood.
  */
-export function generateMap(rng: { rng: number }, players: 2 | 3, canals: number = C.digging.start): GameMap {
+export function generateMap(rng: { rng: number }, players: number, canals: number = C.digging.start): GameMap {
+  if (players > 3) return bigMap(rng, players, canals);
   const land = { rng: rng.rng ^ 0x5eed };
   for (let attempt = 0; attempt < 500; attempt++) {
     const m = tryGenerate(rng, players, land, canals);
@@ -16,7 +18,7 @@ export function generateMap(rng: { rng: number }, players: 2 | 3, canals: number
   throw new Error("map generation failed");
 }
 
-function tryGenerate(rng: { rng: number }, players: 2 | 3, land: { rng: number }, canals: number): GameMap | null {
+function tryGenerate(rng: { rng: number }, players: number, land: { rng: number }, canals: number): GameMap | null {
   const R = C.map.radius + (players === 3 ? 1 : 0);
   const steps = 6 / players;
   const all: HexKey[] = [];
@@ -130,8 +132,8 @@ function tryGenerate(rng: { rng: number }, players: 2 | 3, land: { rng: number }
  * and some other sites get a trait, the better ones nearer the middle. Uses its own dice, so the shape of
  * a numbered map doesn't depend on it.
  */
-function nameTheLand(rng: { rng: number }, spots: Map<HexKey, Spot>, starts: HexKey[]) {
-  const T = C.land.traits, ids = Object.keys(T) as TraitId[], from = (k: HexKey) => distance(k, "0,0"), worth = (t: TraitId) => T[t].worth;
+export function nameTheLand(rng: { rng: number }, spots: Map<HexKey, Spot>, starts: HexKey[], from = (k: HexKey) => distance(k, "0,0")) {
+  const T = C.land.traits, ids = Object.keys(T) as TraitId[], worth = (t: TraitId) => T[t].worth;
   const grows = (t: TraitId, type: SiteType) => (T[t].found as readonly SiteType[]).includes(type);
   const give = (k: HexKey, t: TraitId) => { const s = spots.get(k)!; s.traits = [...(s.traits ?? []), t]; };
   const mines = [...spots.keys()].filter((k) => spots.get(k)!.type === "mine").sort((a, b) => from(b) - from(a));

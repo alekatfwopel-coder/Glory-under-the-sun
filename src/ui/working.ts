@@ -3,13 +3,16 @@ import * as F from "../engine/formulas.ts";
 import { cityOutlook, compare, treasury, type Path } from "../engine/forecast.ts";
 import { distance } from "../engine/hex.ts";
 import * as R from "../engine/rules.ts";
-import type { Army, BuildingId, CustomId, GameState, Good, Site, Tier, TraitId } from "../engine/types.ts";
+import type { Army, BuildingId, CustomId, GameState, Good, Power, Site, Tier, TraitId } from "../engine/types.ts";
 import { BUILDINGS, type Count, type Fx } from "../buildings.ts";
 import { installment, plan } from "../engine/build.ts";
 import { biters, causes, extra, GODS, habitsOf, has, mod, wide, wideOf, type Effect, type EffectKey } from "../engine/effects.ts";
 import { because, becauseOf, causeRow, ideaName } from "./ideas.ts";
 import * as H from "../engine/faith.ts";
 import * as I from "../engine/ideas.ts";
+import * as PW from "../engine/powers.ts";
+import { ladder, NAME as POWER } from "./powers.ts";
+import { shortName } from "./peoples.ts";
 import { traitName } from "./land.ts";
 import { BAR, esc, full as n0, full as n1, full as n2, GOOD, fullPct as pct, fullPct as share, signed as sign_, TIER, turns, TYPE } from "./text.ts";
 import type { Tip } from "./glossary.ts";
@@ -121,6 +124,10 @@ function pathTip(s: GameState, key: string, late: boolean, row: string, arg: str
 
 function armyCalc(s: GameState, what: string, a: Army): Tip {
   const home = s.sites[a.home], at = s.sites[a.hex], wear = R.attrition(s, a);
+  if (a.power !== undefined) return { title: `Strength of the ${esc(a.name)}`, body: line("On the day it came", n1((a.force ?? 1) * C.army.baseStrength * F.armyMultiplier(a.unity))) + line(`Health at ${pct(a.health)}`, times(a.health)) + total("Strength", n1(R.strengthOf(s, a))) + p(`When it came, its size was set by what an average people in the ${a.power ? "eastern" : "western"} half could put in the field. It doesn't heal here, so every fight makes it weaker.`) };
+  if (a.hired !== undefined && what === "pay") return { title: "What they ask", body: total("Gold a turn", n1(C.powers.hire.pay)) + p("Hired soldiers want the same wherever they are. Miss one payment and they go home.") };
+  if (a.hired !== undefined && what === "strength") return { title: `Strength of the ${esc(a.name)}`, body: line("Any army", n1(C.army.baseStrength)) + line(`Health at ${pct(a.health)}`, times(a.health)) + line(`Unity at ${n0(a.unity)}%`, num(times(F.armyMultiplier(a.unity)), `calc:umult:${a.unity}`)) + total("Strength", n1(R.strengthOf(s, a))) + p("The land and buildings of your places do nothing for strangers.") };
+  if (a.hired !== undefined && what === "unity") return { title: "Their Unity", body: total("Now", n1(a.unity)) + p(`They came with ${C.powers.hire.unity}%. Fights and conquests use it up, and it comes back in ${home.name}. City life does nothing to them.`) };
   if (what === "strength") return { title: `Strength of the ${esc(a.name)}`, body: line("Any army", n1(C.army.baseStrength)) + line(`Health at ${pct(a.health)}`, times(a.health)) + line(`Unity at ${n0(a.unity)}%`, num(times(F.armyMultiplier(a.unity)), `calc:umult:${a.unity}`)) + because("army", home, []) + total("Strength", n1(R.strengthOf(s, a))) };
   const paid = what === "pay" ? R.ledger(s, a.owner).expenses.find((l) => l.label === a.name && l.hex === a.hex)?.amount : undefined;
   if (what === "pay" && home.tier === "settlement") return { title: "What it eats", body: line("From you", "nothing") + total("Grain a turn", "0") + p(`${home.name} was granted to it, and the land feeds it. That is why ${home.name} pays you nothing.`) };
@@ -306,6 +313,22 @@ export function working(s: GameState, what: string, args: string[]): Tip | null 
     }
     case "upkeep": return x ? { title: "Keeping its buildings up", body: line(`Materials for each ${TIER[x.tier]} building`, String(C.slots.upkeep[x.tier])) + line("Buildings", `× ${x.buildings.length}`) + total("Materials a turn", n1(C.slots.upkeep[x.tier] * x.buildings.length)) + p("If it isn't paid, none of them work until it is. What old buildings left behind never needs paying for.") } : null;
     case "dig": { const n = Number(arg), cost = s.map.canals[n] && R.digCost(s, n), k = s.map.canals[n] ? R.dug(s, n) : 0, m = Math.pow(C.digging.more, k); return cost ? { title: "The price of digging", body: line("The first hex", `${C.digging.gold} gold, ${C.digging.materials} materials`) + (k ? line(`${k} dug already, × ${C.digging.more} for each`, times(m)) : "") + total("This hex", `${n1(cost.gold)} gold, ${n1(cost.materials)} materials`) + p("Each canal has its own price, and it rises because the water has to be led farther from the river.") } : null; }
+    case "envoy": case "rep": {
+      if (!s.powers) return null;
+      const T = C.powers, drifting = (w: Power) => { const r = PW.reputation(s, w, ME); return Math.abs(PW.drift(r) - r) > 0.001 ? line(`Next turn, drifting towards ${T.rep.start}`, n1(PW.drift(r))) : ""; };
+      if (what === "envoy") { const next = PW.nextVisit(s.turn), w = next === null ? null : PW.envoyOn(next)!; return { title: "The two powers", body: PW.POWERS.map((q) => line(`What ${POWER[q]} thinks of you`, num(`${n1(PW.reputation(s, q, ME))} of 100`, `calc:rep:${q}`))).join("") + (w !== null ? line(`Next envoy, from ${POWER[w]}`, next === s.turn ? "here now" : `turn ${next}`) : "") + (s.turn <= T.ends ? line(s.turn < T.lands ? "They land" : "They go home after", `turn ${s.turn < T.lands ? T.lands : T.ends}`) : "") + p(s.turn < T.lands ? "Open this to see whom they dislike, and to make an offer when an envoy is here." : "Open this to see where their armies are and whom they came for.") }; }
+      const w = Number(arg) as Power, past = s.powers.visits.filter((y) => y.power === w);
+      return { title: `What ${POWER[w]} thinks of you`, body: line("Everybody starts at", n1(T.rep.start)) + past.map((y) => line(`Turn ${y.turn}, you offered ${y.bids[ME]} gold and came ${y.rank[ME] ? `in place ${y.rank[ME]}` : "nowhere"}`, signed(y.change[ME]))).join("") + total("Now", n1(PW.reputation(s, w, ME))) + drifting(w) + p(`It lies between 0 and 100, and drifts ${T.rep.drift} a turn back towards ${T.rep.start}, which is why the sum above isn't exact. What the places are worth:`) + ladder(s.players.filter((q) => q.alive).length) };
+    }
+    case "grudge": {
+      if (!s.powers) return null;
+      const w = Number(arg) as Power, D = C.powers.dislike, g = PW.grudges(s, w).find((y) => y.player === Number(b)), q = g && s.players[g.player];
+      if (!g || !q) return null;
+      const lux = PW.splendour(s, q.id), most = Math.max(1, ...s.players.filter((y) => y.alive).map((y) => PW.splendour(s, y.id)));
+      return { title: `Why ${POWER[w]} dislikes ${q.id === ME ? "you" : `the ${esc(q.name)}`}`, body: line(`Reputation of ${n1(PW.reputation(s, w, q.id))}, ${D.rep} for each point below 100`, signed(g.rep)) + line(`Showing off: ${n1(lux)} Luxury, where the richest has ${n1(most)}`, signed(g.rich)) + line(PW.inHalf(s, w, q.id) ? "Living close to them" : "Living in the far half", signed(g.near)) + total("Dislike", n1(g.total)) + p(`Wealth counts for at most ${D.rich}, and closeness for at most ${D.near}. To be singled out, a people must be ${D.clear} points more disliked than the rest.`) };
+    }
+    case "hired": { const T = C.powers.hire; return { title: "Hired soldiers", body: line("Any army", n1(C.army.baseStrength)) + line(`Unity at ${T.unity}%`, num(times(F.armyMultiplier(T.unity)), `calc:umult:${T.unity}`)) + total("Strength", n1(C.army.baseStrength * F.armyMultiplier(T.unity))) + p("They arrive whole, and the road doesn't tire them.") }; }
+    case "race": return { title: "Culture so far", body: [...s.players].sort((m, n) => n.culture - m.culture).map((q, i) => line(`${i + 1}. ${q.id === ME ? "You" : esc(shortName(q))}${q.alive ? "" : ", gone"}`, num(n1(q.culture), `calc:total:${q.id}`))).join("") };
     case "strip": return x?.tier === "city" ? { title: `What the palaces of ${x.name} would fetch`, body: line("Luxury", n1(x.bar)) + line("Lost", `${pct(C.crisis.strip.share)}`) + line("Luxury stripped", n1(x.bar * C.crisis.strip.share)) + line("Gold for each point", times(C.crisis.strip.gold)) + total("Gold", n1(R.stripGold(x))) } : null;
     case "loan": return x?.loan ? { title: "What the moneylenders want back", body: total("Gold a turn", n1(x.loan.each)) + line("Still to go", turns(x.loan.left)) + p(`They paid a whole bill for you. It is repaid ${extra("lender", x) || BUILDINGS.arcade.effects[0].by} times over, in ${C.slots.lender.turns} equal parts.`) } : null;
     case "half": return x?.tier === "city" ? { title: "What the workshops want", body: line("Its bill", num(n1(R.billOf(s, x)), `calc:bill:${x.key}`)) + line("They want half of it again", times(0.5)) + total("Gold", n1(R.billOf(s, x) / 2)) } : null;
@@ -396,7 +419,7 @@ export function working(s: GameState, what: string, args: string[]): Tip | null 
       if (arg !== "grain" && arg !== "materials") return null;
       const n = Number(b), g = R.glut(s, arg), sell = what === "sell", hag = sell ? R.haggling(s, ME) : 0, gold = sell ? R.saleGold(s, arg, n, ME) : R.buyGold(s, arg, n, ME), m = sell ? 1 : R.markup(s, ME), one = C.trade.surplusPerGold / m;
       const end = sell ? g + n : g - n;
-      return { title: `${sell ? "Selling" : "Buying"} ${n0(n)} ${arg}`, body: line("First ones, for 1 gold", n1(one / F.priceLevel(g))) + line("Last ones, for 1 gold", n1(one / F.priceLevel(end))) + (hag ? line(R.realm(s, ME, "sellPrice") > 0 ? "Better markets in your Cities, and what you know" : wideOf("sellPrice", habitsOf(s, ME)), times(1 + hag)) : "") + total(sell ? "Gold you get" : "Gold you pay", n1(gold)) + line("Average, for 1 gold", n1(n / Math.max(0.001, gold))) + p(sell ? "Each one you sell lowers the price of the next, for you and your rivals. Selling a little each turn pays better." : "Each one you buy raises the price of the next, for you and your rivals.") };
+      return { title: `${sell ? "Selling" : "Buying"} ${n0(n)} ${arg}`, body: line("First ones, for 1 gold", n1(one / F.priceLevel(g))) + line("Last ones, for 1 gold", n1(one / F.priceLevel(end))) + (hag ? line([R.realm(s, ME, "sellPrice") > 0 ? "Better markets in your Cities" : "", wideOf("sellPrice", habitsOf(s, ME)), R.dealOf(s, ME, 0)?.kind === "trade" ? "Trade with the West" : ""].filter(Boolean).join(", and "), times(1 + hag)) : "") + total(sell ? "Gold you get" : "Gold you pay", n1(gold)) + line("Average, for 1 gold", n1(n / Math.max(0.001, gold))) + p(sell ? "Each one you sell lowers the price of the next, for you and your rivals. Selling a little each turn pays better." : "Each one you buy raises the price of the next, for you and your rivals.") };
     }
     case "store": {
       if (arg !== "gold" && arg !== "grain") return null;

@@ -5,7 +5,7 @@ import * as F from "../engine/formulas.ts";
 import { whyNot } from "../engine/game.ts";
 import * as R from "../engine/rules.ts";
 import type { Action, Army, GameState, Site } from "../engine/types.ts";
-import { PANEL_COLOURS } from "./map.ts";
+import { PANEL_COLOURS } from "./colours.ts";
 import { esc, n1, nt, pct, signed, turns } from "./text.ts";
 
 /** Everything the player sees of Faith, of old gods and of creeds. */

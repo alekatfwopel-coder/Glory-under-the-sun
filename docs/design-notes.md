@@ -218,3 +218,26 @@ Reasons given by the designer. Keep in-game text consistent with them.
 - **Bills** are Luxury x (Luxury + 30) / 50, 20% lower.
 - **Crisis.** While the gold can't cover the Cities, four ways out are open, each once a match: let a City go, strip the palaces, tax the camps, ask the faithful.
 - Ten matches between three rivals: Culture 407 on average (424 over six matches before), gold in store peaks near 1,820 (2,490 before), and they end with about 4.2 Cities each (2.7 before). Late City turns left unpaid: 3% and 6% in the two halves (5% before). With the old bills, Culture was 360 against 391 over the same five matches. In five matches rivals taxed the camps 10 times, stripped palaces 9 times, let one City go and dug 5 canal hexes. They rarely let a story end badly (once).
+
+## Rounds 7 and 8: the map for eight and the two powers (2027-01-02)
+
+**The map.** Matches of four, six and eight use `engine/bigmap.ts`: a wide land with two rivers, and homes on both banks. Each home gets the same kinds of sites; far mines are then moved until the best home is at most about 10% better than the worst. With six, one home in each half stays empty and has a free City. Matches of two and three use the old map and have no powers.
+
+**The powers.** `engine/powers.ts` holds envoys, bids, prizes, hiring and dislike; `engine/invasion.ts` holds the landing and the campaign. All numbers are in `CONFIG.powers`. An Idea can now be thought of once in each half.
+
+**Rival matches, all numbers average Culture at the end:**
+
+| Players | Matches | West | East | Matches won, West and East |
+| --- | --- | --- | --- | --- |
+| 4 | 72 | 317 | 350 | 28, 44 |
+| 8 | 32 | 361 | 377 | 16, 16 |
+| 6, before the West was softened | 21 | 398 | 408 | 9, 12 |
+
+- The West first took up to two Cities with its main army. With four players that cost its half clearly more than the East's sacking did, since a sacked City stays with its owner. It now takes one.
+- Winning the most envoys rarely wins the match: 14 of 72 with four players, 3 of 32 with eight.
+- Envoys alone cost about 11% of Culture with four players (383 against 429 over 20 matches), a little above the 5 to 10% the plan wanted.
+- A people singled out ends with about as much Culture as the others with four players (334 against 331), and about 11% less with eight (332 against 373).
+- **Raiding rivals win too often in large matches:** 27 of 32 with eight players and 44 of 72 with four, holding about a third of the seats. Nearly all of their lead is conquest and war songs (about 130 Culture a match), because there are more weak neighbours to take. It is so without the powers too. Changing their reach or boldness made no difference, so it is left for a decision on the war rules.
+- The slowest turn with eight players took half a second in the browser.
+
+To repeat: `newGame` with four, six or eight players, and `aiTurn` for each.

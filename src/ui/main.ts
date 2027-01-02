@@ -5,7 +5,9 @@ import * as R from "../engine/rules.ts";
 import { centre } from "../engine/hex.ts";
 import type { Action, GameEvent, GameState, HexKey, PeopleId, Personality, Spot } from "../engine/types.ts";
 import { mountChart } from "./chart.ts";
-import { drawLand, drawPieces, viewBox } from "./map.ts";
+import { drawLand, drawPieces, viewBox, xy } from "./map.ts";
+import { Camera } from "./camera.ts";
+import { powersPanel } from "./powers.ts";
 import * as P from "./panels.ts";
 import { coachCard, lessonList, LESSONS, type Ctx, type Lesson, type View } from "./tutorial.ts";
 import { ideasPanel } from "./ideas.ts";
@@ -26,9 +28,11 @@ interface Saved { v: 1; game: GameState; news: P2[] }
 type P2 = { text: string; hex?: HexKey };
 let game: GameState | null = null, saved: Saved | null = null;
 let news: P2[] = [], sel: HexKey | null = null, army: number | null = null, view: View = "map";
-let choices: P.Choices = { me: PEOPLE_IDS[0], rivals: [{ temper: "balanced", people: "" }], seed: String(1 + Math.floor(Math.random() * 99999)) };
+let choices: P.Choices = { me: PEOPLE_IDS[0], rivals: [{ temper: "balanced", people: "" }], many: 1, seed: String(1 + Math.floor(Math.random() * 99999)) };
 let charts: P.Charts = {};
 let drawn: unknown = null;
+/** Zooms and drags the large maps. Small ones fit the window. */
+let camera: Camera | null = null;
 
 // ---------- tutorial state ----------
 interface Entry { step: number; game: GameState; sel: HexKey | null; army: number | null; view: View }
@@ -78,10 +82,13 @@ function render() {
   paint(game);
   if (!$(".board")) {
     drawn = null;
-    app.innerHTML = `<div class="top"></div><div class="alert" role="status" hidden></div><nav class="todo" aria-label="Things you can do" hidden></nav><div class="field"><div class="board"><svg viewBox="${viewBox(game)}" aria-label="Map"><g class="land"></g><g class="live"></g></svg></div><aside></aside></div>`;
+    app.innerHTML = `<div class="top"></div><div class="alert" role="status" hidden></div><nav class="todo" aria-label="Things you can do" hidden></nav><div class="field"><div class="board"><svg viewBox="${viewBox(game)}" aria-label="Map"><g class="land"></g><g class="live"></g></svg>${game.map.wide ? `<div class="zoom"><button data-do="zoom" data-arg="in" aria-label="Closer">+</button><button data-do="zoom" data-arg="out" aria-label="Farther">−</button><button data-do="zoom" data-arg="all" aria-label="Whole map">All</button><button data-do="zoom" data-arg="home" aria-label="Your land">Home</button></div>` : ""}</div><aside></aside></div>`;
     // On a small screen the map is wider than the window, so start over the player's own land.
     const b = $(".board")!, home = R.sitesOf(game, ME)[0];
-    if (home) { const [x] = centre(home.key), r = game.map.radius; b.scrollLeft = b.scrollWidth * (0.5 + x / (2 * Math.sqrt(3) * (r + 0.6))) - b.clientWidth / 2; }
+    b.classList.toggle("wide", !!game.map.wide);
+    camera = game.map.wide ? new Camera($(".board svg") as unknown as SVGSVGElement, viewBox(game)) : null;
+    if (camera && home) camera.show(...heart(game), 2);
+    if (!camera && home) { const [x] = centre(home.key), r = game.map.radius; b.scrollLeft = b.scrollWidth * (0.5 + x / (2 * Math.sqrt(3) * (r + 0.6))) - b.clientWidth / 2; }
   }
   // Digging a canal is the only thing that changes the land.
   if (drawn !== game.map.canals) { drawn = game.map.canals; $(".land")!.innerHTML = drawLand(game); }
@@ -98,7 +105,7 @@ function render() {
   $(".live")!.innerHTML = drawPieces(s, { selected: sel, army, me: ME, foundMode, belief: view === "faith", hints: !tut, digs: tut || army !== null ? undefined : diggable(s, ME) });
   const side = $("aside")!, cmd = s.armies.find((a) => a.id === army) ?? null;
   const tag = `${view}|${sel}|${army}`, keep = side.dataset.tag === tag ? side.scrollTop : 0;
-  side.innerHTML = view === "ledger" ? P.ledgerPanel(s, ME) : view === "ideas" ? ideasPanel(s, ME) : view === "faith" ? faithPanel(s, ME) : view === "crisis" ? crisisPanel(s, ME) : sel ? P.hexPanel(s, ME, sel, cmd, charts) : P.overview(s, ME, news);
+  side.innerHTML = view === "ledger" ? P.ledgerPanel(s, ME) : view === "ideas" ? ideasPanel(s, ME) : view === "faith" ? faithPanel(s, ME) : view === "crisis" ? crisisPanel(s, ME) : view === "powers" && s.powers ? powersPanel(s, ME) : sel ? P.hexPanel(s, ME, sel, cmd, charts) : P.overview(s, ME, news);
   side.dataset.tag = tag;
   side.scrollTop = keep;
   mount(side);
@@ -203,11 +210,20 @@ function endTurn() {
   let s = game;
   if (!tut) for (const p of s.players) if (!p.human) s = aiTurn(s, p.id);
   s = resolveTurn(s);
-  news = s.events.slice(from).filter((e) => e.players.includes(ME)).map(tell);
+  news = pickNews(s, from).map(tell);
   game = s; army = null; view = "map";
   store(); draw();
   if (s.over) dialog(P.endDialog(s, ME, charts));
-  else { const hit = s.events.slice(from).filter((e) => e.players.includes(ME) && ["sack", "occupy", "secede", "battle", "hunger", "raid", "siege"].includes(e.kind)); if (hit.length) toast(hit.map((e) => tell(e).text).join(" ")); }
+  else { const hit = s.events.slice(from).filter((e) => e.players.includes(ME) && ["sack", "occupy", "secede", "battle", "hunger", "raid", "siege", "power"].includes(e.kind)); if (hit.length) toast(hit.map((e) => tell(e).text).join(" ")); }
+}
+/** The middle of your land. */
+const heart = (s: GameState): [number, number] => { const at = R.sitesOf(s, ME).map((x) => xy(x.key)); return [at.reduce((t, a) => t + a[0], 0) / at.length, at.reduce((t, a) => t + a[1], 0) / at.length]; };
+/** What to tell after a turn. With many players, most of what happens elsewhere stays there. */
+function pickNews(s: GameState, from: number): GameEvent[] {
+  const all = s.events.slice(from).filter((e) => e.players.includes(ME));
+  if (s.players.length < 4) return all;
+  const world = (e: GameEvent) => e.players.length === s.players.length, big = (e: GameEvent) => e.kind !== "idea" || (!!e.hex && s.sites[e.hex]?.owner === ME);
+  return [...all.filter((e) => world(e) && big(e)).slice(-4), ...all.filter((e) => !world(e))];
 }
 let toastTimer = 0;
 function toast(html: string) {
@@ -242,6 +258,7 @@ function pickArmy(id: number) {
 function follow(key: string) {
   if (!game) return;
   const [kind, id] = key.split(":"), a = kind === "army" ? game.armies.find((x) => x.id === Number(id)) : undefined;
+  if (kind === "power") { closeDialog(); if (view !== "powers") turnTo("powers"); return; }
   const k = kind === "site" ? id : kind === "creed" ? game.creeds?.[Number(id)]?.site : kind === "army" ? a?.hex : seat(game, Number(id))?.key;
   if (!k) return;
   closeDialog();
@@ -251,7 +268,8 @@ function follow(key: string) {
 function showHex(k: HexKey) {
   const h = $(`.hits [data-hex="${k}"]`), live = $(".live");
   if (!h || !live) return;
-  if (matchMedia("(max-width:900px)").matches) h.scrollIntoView({ block: "center", inline: "center" });
+  if (camera) { camera.reveal(...xy(k)); if (matchMedia("(max-width:900px)").matches) $(".board")!.scrollIntoView({ block: "nearest" }); }
+  else if (matchMedia("(max-width:900px)").matches) h.scrollIntoView({ block: "center", inline: "center" });
   live.insertAdjacentHTML("beforeend", `<g class="here" transform="${h.getAttribute("transform")}"><circle r="40"/></g>`);
 }
 
@@ -267,12 +285,15 @@ const verbs: Record<string, (arg: string) => void> = {
   ledger: () => turnTo("ledger"),
   ideas: () => turnTo("ideas"),
   faith: () => turnTo("faith"),
+  powers: () => { if ($<HTMLDialogElement>("dialog")?.open && view === "powers") closeDialog(); else turnTo("powers"); },
+  zoom: (how) => { const h = game && R.sitesOf(game, ME)[0]; if (how === "in") camera?.zoom(1.4); else if (how === "out") camera?.zoom(1 / 1.4); else if (how === "home" && h) camera?.show(...heart(game!), 2); else camera?.all(); },
+  bid: () => { const n = Math.floor(Number($<HTMLInputElement>("#bid")?.value)); if (Number.isFinite(n)) perform({ type: "bid", gold: Math.max(0, n) }); },
   crisis: () => { closeDialog(); if (view !== "crisis") turnTo("crisis"); },
   alone: (on) => { const a = game?.armies.find((x) => x.id === army); if (game && a && sel) dialog(P.battleDialog(game, a, sel, on === "1")); },
   select: (k) => { sel = k; army = null; view = "map"; draw(); showHex(k); },
   /** Each press goes to the next place the reminder is about. */
   remind: (id) => { const at = game && reminders(game, ME).find((r) => r.id === id)?.at; if (at?.length) verbs.select(at[(at.indexOf(sel ?? "") + 1) % at.length]); },
-  remindPanel: (to) => { if (view !== to) turnTo(to as "ideas" | "faith" | "crisis"); },
+  remindPanel: (to) => { if (view !== to) turnTo(to as "ideas" | "faith" | "crisis" | "powers"); },
   close: () => { if (view !== "map") view = "map"; else sel = null; army = null; draw(); },
   army: (id) => { if (id) pickArmy(Number(id)); else { army = null; draw(); } },
   menu: () => { if (game) dialog(tut ? P.tutorialMenu(tut.lesson.id) : P.menu(game)); },
@@ -298,11 +319,11 @@ const verbs: Record<string, (arg: string) => void> = {
     if ($("dialog", layer)) closeDialog(); else draw();
   },
   tutNextLesson: () => { if (tut) { finishLesson(); startLesson(LESSONS[LESSONS.indexOf(tut.lesson) + 1].id); } },
-  tutFinish: () => { finishLesson(); choices.rivals = [{ temper: "builder", people: "" }]; verbs.leave(""); },
+  tutFinish: () => { finishLesson(); choices.rivals = [{ temper: "builder", people: "" }]; choices.many = 1; verbs.leave(""); },
   start: () => {
     readChoices(); tut = null;
     const seed = Number(choices.seed) || 1, who = P.seats(choices);
-    game = newGame({ seed, players: [{ human: true, personality: "balanced", people: who[0] }, ...choices.rivals.map((r, i) => ({ human: false, personality: r.temper, people: who[i + 1] }))] });
+    game = newGame({ seed, players: [{ human: true, personality: "balanced", people: who[0] }, ...P.rivalsOf(choices).map((r, i) => ({ human: false, personality: r.temper, people: who[i + 1] }))] });
     news = []; sel = null; army = null; view = "map"; app.innerHTML = "";
     store(); draw(); scrollTo(0, 0);
   },
@@ -316,16 +337,18 @@ function readChoices() {
   const a = $<HTMLSelectElement>("#r1"), b = $<HTMLSelectElement>("#r2"), c = $<HTMLInputElement>("#seed");
   const own = $<HTMLInputElement>('input[name="me"]:checked'), folk = [$<HTMLSelectElement>("#q1"), $<HTMLSelectElement>("#q2")];
   if (!a || !b || !c || !own) return;
+  const many = Number($<HTMLSelectElement>("#size")?.value) || 1;
+  document.querySelectorAll<HTMLElement>(".by-hand").forEach((l) => { l.hidden = many > 2 || (many < 2 && l.classList.contains("r2")); });
   // No people plays twice: whoever asked later gives way to chance.
   const taken = [own.value];
   folk.forEach((q, i) => {
-    const plays = i === 0 || !!b.value;
+    const plays = many < 3 && i < many;
     if (!plays || taken.includes(q!.value)) q!.value = "";
     if (q!.value) taken.push(q!.value);
     q!.disabled = !plays;
   });
   for (const q of folk) for (const o of q!.options) o.disabled = !!o.value && o.value !== q!.value && taken.includes(o.value);
-  choices = { me: own.value as PeopleId, rivals: [a, b].map((r, i) => ({ temper: r.value as Personality, people: folk[i]!.value as PeopleId | "" })).filter((r) => r.temper), seed: c.value.replace(/\D/g, "") };
+  choices = { me: own.value as PeopleId, rivals: [a, b].map((r, i) => ({ temper: r.value as Personality, people: folk[i]!.value as PeopleId | "" })).filter((r) => r.temper), many, seed: c.value.replace(/\D/g, "") };
 }
 document.addEventListener("click", (e) => {
   const t = e.target as Element, b = t.closest<HTMLElement>("[data-do]");
@@ -343,6 +366,7 @@ document.addEventListener("keydown", (e) => {
   else if (e.key.toLowerCase() === "l") verbs.ledger("");
   else if (e.key.toLowerCase() === "i") verbs.ideas("");
   else if (e.key.toLowerCase() === "f" && game.creeds) verbs.faith("");
+  else if (e.key.toLowerCase() === "p" && game.powers) verbs.powers("");
 });
 document.addEventListener("pointermove", (e) => {
   if (!game || e.pointerType !== "mouse" || (e.target as Element).closest?.(".chart")) return;

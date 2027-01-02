@@ -146,3 +146,15 @@ p .link{display:inline;width:auto;min-height:0;color:var(--gold);text-decoration
 dialog:has(.fork:nth-child(3)){width:min(960px,calc(100vw - 24px))}
 
 .stories ul{list-style:none;padding:0;margin:0 0 8px}.stories li{display:grid;grid-template-columns:52px 1fr;column-gap:10px;align-items:center;padding:6px 0}.stories li small{grid-column:2;color:var(--soft)}.stories li.bad small{color:#b3122c;font-weight:600}.stories li.done span{color:var(--soft)}.pips{display:flex;gap:4px;grid-row:1/3}.pips b{width:14px;height:14px;border-radius:50%;border:2px solid #74416b}.pips b.on{background:#cf2350;border-color:#cf2350}.pips b.ok{background:#08827a;border-color:#08827a}.chapter{color:var(--soft);font-size:15px;margin:0}.way.used{opacity:.6}
+
+/* the large map and the two powers */
+.board{position:relative}.board.wide{overflow:hidden}.board.wide svg{touch-action:none;cursor:grab;user-select:none}.board.wide svg:active{cursor:grabbing}
+.zoom{position:absolute;inset-inline-end:12px;top:12px;display:grid;gap:6px}.zoom button{min-width:44px;padding:4px 10px;background:#2c0f2be0;font-weight:700}
+.flag.p0{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}.flag.p1{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
+.calls{background:var(--gold)!important;color:#2c0f2b}.calls.stat u,.calls.stat em{color:#4a1f45}
+.bid{display:flex;gap:8px;margin-top:10px}.bid input{max-width:130px;font-size:20px;font-weight:700}
+.grudges{display:grid;gap:5px;margin:4px 0 10px}.grudges .racer b{width:40px}
+@media(max-width:900px){.zoom{display:flex;inset-inline-end:8px;top:8px}.board.wide{height:62vh;max-height:none}.board.wide svg{width:100%;height:100%}}
+@media(min-width:901px){.top:has(.envoys){gap:10px}.top:has(.envoys) .race{flex:none;width:210px;min-width:0}.top:has(.envoys) .racer span{width:112px}.top:has(.envoys) .racer b{width:44px}.top:has(.envoys) .stats{min-width:0}}
+@media(min-width:901px) and (max-width:1680px){.top:has(.envoys) .stat em{display:none}.top:has(.envoys) .stat{padding:4px 6px}}
+@media(max-width:900px){.top:has(.envoys) .race{width:100%;grid-template-columns:1fr 1fr;gap:4px 12px}.top:has(.envoys) .racer span{width:auto;flex:1}.top:has(.envoys) .racer .track{display:none}.top:has(.envoys) .racer b{width:auto}}
