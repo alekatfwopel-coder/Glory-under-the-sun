@@ -1,7 +1,7 @@
 import { CONFIG as C } from "../config.ts";
 import type { Count, Gives } from "../buildings.ts";
 import { again, giftsAt, installment, plan, upkeepRate } from "./build.ts";
-import { causes, extra, habitsOf, has, mod, steps, type Cause, type Effect, type EffectKey, type Habits } from "./effects.ts";
+import { causes, extra, GODS, habitsOf, has, keepsGod, mod, steps, wide, type Cause, type Effect, type EffectKey, type Habits } from "./effects.ts";
 import * as F from "./formulas.ts";
 import { chance } from "./hash.ts";
 import { distance, neighbours } from "./hex.ts";
@@ -39,7 +39,7 @@ export function pollutionSources(s: GameState, k: HexKey): PollutionSource[] {
     }
     const dirt = extractionIn(src);
     if (dirt < 40 && src.type !== "oasis") continue; // nothing fouls this early, whatever its vein or buildings
-    const over = dirt - F.foulsFrom(src);
+    const over = dirt - F.foulsFrom(src, habitsOf(s, src.owner));
     if (src.type === "oasis" ? s.sites[k]?.tier !== "city" : over <= 0) continue;
     // A people's own customs can soften what its sites do to each other.
     const soft = src.owner >= 0 && s.sites[k]?.owner === src.owner ? easing(s, src) : 1;
@@ -154,7 +154,7 @@ export const strengthOf = (s: GameState, a: Army) =>
 export const watchers = (s: GameState, x: Site) => (x.owner < 0 ? [] : sitesOf(s, x.owner).filter((y) => y.key !== x.key && y.buildings.length > 0 && distance(y.key, x.key) <= C.slots.guardRange && extra("guards", y) > 0));
 /** What makes a site's walls stronger or weaker, as shares that add up. */
 export function ramparts(s: GameState, x: Site): { parts: { label: string; by: number }[]; full: number; by: number } {
-  const parts = causes("defence", x, []).filter((c) => Math.abs(c.by * c.at) > 0.004).map((c) => ({ label: c.label, by: c.by * c.at }));
+  const parts = causes("defence", x, habitsOf(s, x.owner)).filter((c) => Math.abs(c.by * c.at) > 0.004).map((c) => ({ label: c.label, by: c.by * c.at }));
   for (const y of watchers(s, x)) parts.push({ label: `Signal Fires in ${y.name}`, by: extra("guards", y) });
   const full = parts.reduce((t, p) => t + p.by, 0);
   return { parts, full, by: Math.max(C.war.wallsLeast, Math.min(C.war.wallsMost, full)) };
@@ -174,7 +174,20 @@ export const kindOf = (s: GameState, a: Army): Kind => {
 export const movesOf = (s: GameState, a: Army) => Math.max(1, C.army.moves + (kindOf(s, a) === "riders" ? 1 : 0) + steps("moves", s.sites[a.home])
   - (Object.values(s.sites).some((x) => x.buildings.length > 0 && x.owner >= 0 && x.owner !== a.owner && distance(x.key, a.hex) <= C.slots.guardRange && has("slowsFoes", x)) ? 1 : 0));
 /** What it has left of its Unity when it comes against a place. */
-export const unityAgainst = (s: GameState, a: Army, to: HexKey) => (a.siege === to || !s.sites[to] ? a.unity : Math.max(0, a.unity - extra("awe", s.sites[to])));
+export const unityAgainst = (s: GameState, a: Army, to: HexKey) => (a.siege === to || !s.sites[to] ? a.unity : Math.max(0, a.unity - extra("awe", s.sites[to]) - kinship(s, a, to)));
+/** The Unity it costs an army to march on people of its own creed. */
+export const kinship = (s: GameState, a: Army, to: HexKey) => { const c = s.sites[a.home]?.creed, x = s.sites[to]; return c !== undefined && x?.creed === c && x.owner !== a.owner ? C.faith.creed.kin : 0; };
+/** How much of its creed a place still lives by: all of it in a Community, less in a City the richer it grows. */
+export const zealOf = (x: Site) => (x.creed === undefined ? 0 : x.tier === "community" ? x.bar / 100 : x.tier === "city" ? Math.max(0, 1 - x.bar / C.faith.creed.emptyAt) : 0);
+/** What a creed is worth to an army from there: nothing once its home has grown rich. */
+export const fervour = (x: Site) => (x.creed === undefined || x.tier === "settlement" ? 0 : x.tier === "community" ? 1 : zealOf(x));
+/** What armies side by side have of a shared creed: nothing unless all of them follow the same one. */
+export const shared = (s: GameState, by: Army[]) => { const h = by.map((a) => s.sites[a.home]); return by.length > 1 && h.every((x) => x.creed !== undefined && x.creed === h[0].creed) ? Math.min(...h.map(fervour)) : 0; };
+/** Strength a host keeps, or gains if its armies believe the same. */
+export const hostOrder = (s: GameState, by: Army[]) => C.war.hostOrder + (C.faith.creed.order - C.war.hostOrder) * shared(s, by);
+/** Unity each army of a host loses in a fight, and each turn in camp. */
+export const quarrelOf = (s: GameState, by: Army[]) => C.war.hostQuarrel * (by.length - 1) * (1 - shared(s, by));
+export const campToll = (s: GameState, by: Army[]) => C.war.siegeUnity + C.war.siegeQuarrel * Math.max(0, by.length - 1) * (1 - shared(s, by));
 export interface Factor { label: string; times: number }
 /** Everything that makes an army stronger or weaker in one particular fight. */
 export function fightFactors(s: GameState, a: Army, to: HexKey, attacking: boolean): Factor[] {
@@ -182,6 +195,7 @@ export function fightFactors(s: GameState, a: Army, to: HexKey, attacking: boole
   const add = (label: string, by: number) => { if (Math.abs(by) > 0.004) out.push({ label, times: 1 + by }); };
   if (k === "levy") add("Field levy, many hands", W.kinds.levy * u);
   if (k === "riders" && t === "sand" && !s.sites[to]) add("Horse riders on open sand", W.kinds.riders * u);
+  if (s.sites[a.home]?.tier === "community" && keepsGod(s.sites[a.home]) && distance(to, a.home) <= C.faith.patron.within) add(`Under the eyes of ${GODS[s.sites[a.home].type].replace(/^The/, "the")}`, C.faith.patron.home);
   if (!attacking && a.siege) add("Behind the ditch of their camp", W.camp);
   if (!attacking) return out;
   if (t === "river" && s.map.hexes[a.hex].terrain !== "river" && k !== "barge" && !s.sites[to]?.traits?.includes("ford")) add("Crossing the river", W.river);
@@ -200,10 +214,10 @@ export const besiegers = (s: GameState, k: HexKey) => s.armies.filter((a) => a.s
 /** Armies of the same owner standing beside the fight that will join it. */
 export const helpers = (s: GameState, p: number, to: HexKey, lead: Army | undefined, attacking: boolean) =>
   s.armies.filter((a) => a.owner === p && a.id !== lead?.id && !a.spent && a.hex !== to && distance(a.hex, to) === 1 && (!attacking || a.moves > 0));
-export const together = (xs: number[]) => xs.reduce((a, b) => a + b, 0) * (xs.length > 1 ? C.war.hostOrder : 1);
+export const together = (xs: number[], order: number) => xs.reduce((a, b) => a + b, 0) * (xs.length > 1 ? order : 1);
 export function attackOf(s: GameState, lead: Army, to: HexKey, alone = false): { strength: number; armies: Army[] } {
   const armies = [lead, ...(alone || lead.spent ? [] : helpers(s, lead.owner, to, lead, true))];
-  return { armies, strength: together(armies.map((a) => fightStrength(s, a, to, true))) };
+  return { armies, strength: together(armies.map((a) => fightStrength(s, a, to, true)), hostOrder(s, armies)) };
 }
 export function defenders(s: GameState, k: HexKey): Army[] {
   const a = armyAt(s, k), x = s.sites[k], p = x?.owner ?? a?.owner ?? -1;
@@ -211,27 +225,29 @@ export function defenders(s: GameState, k: HexKey): Army[] {
 }
 export function defenceAt(s: GameState, k: HexKey, raid = false): number {
   const x = s.sites[k], hill = s.map.hexes[k].terrain === "hills" ? 1 + C.war.hill : 1;
-  return (together(defenders(s, k).map((a) => fightStrength(s, a, k, false))) * (x ? walls(x) : 1) + (x ? siteDefence(s, x) * walls(x) * (raid ? C.war.raidDefence : 1) : 0)) * hill;
+  return (together(defenders(s, k).map((a) => fightStrength(s, a, k, false)), hostOrder(s, defenders(s, k))) * (x ? walls(x) : 1) + (x ? siteDefence(s, x) * walls(x) * (raid ? C.war.raidDefence : 1) : 0)) * hill;
 }
 /** Share of its stores a place would lose in a turn of siege. */
 export function storesEaten(s: GameState, x: Site, by: Army[]): number {
   const W = C.war, base = x.tier === "city" ? W.storesCity + W.storesPerLuxury * x.bar : W.storesCommunity + W.storesPerUnity * x.bar;
   const sap = Math.max(0, ...by.map((a) => (kindOf(s, a) === "sappers" ? W.kinds.sappers * a.unity / 100 : 0)));
-  return ((base + (armyAt(s, x.key) ? W.storesGarrison : 0)) * (1 + sap)) / (1 + extra("stores", x));
+  return ((base + (armyAt(s, x.key) ? W.storesGarrison : 0)) * (1 + sap) * (1 + starver(s, by))) / (1 + extra("stores", x));
 }
+/** How much faster stores run out for besiegers who know how. */
+export const starver = (s: GameState, by: Army[]) => Math.max(0, ...by.map((a) => wide("hungrier", habitsOf(s, a.owner))));
 /** What a place defends itself with, if its garrison and stores were these. */
 const standing = (s: GameState, x: Site, inside: Army[]) =>
-  (together(inside.map((a) => fightStrength(s, a, x.key, false))) + siteDefence(s, x)) * walls(x) * (s.map.hexes[x.key].terrain === "hills" ? 1 + C.war.hill : 1);
+  (together(inside.map((a) => fightStrength(s, a, x.key, false)), hostOrder(s, inside)) + siteDefence(s, x)) * walls(x) * (s.map.hexes[x.key].terrain === "hills" ? 1 + C.war.hill : 1);
 /** The chance to take a place by storm after 0, 1, 2... more turns of siege, if nobody comes to help. */
 export const siegeForecast = (s: GameState, by: Army[], x: Site, turns = 15): number[] => siegeSteps(s, by, x, turns).map((y) => y.chance);
 /** One turn of a siege as it would be if nobody interferes. */
 export interface SiegeStep { chance: number; attack: number; defence: number; stores: number; unity: number }
 export function siegeSteps(s: GameState, by: Army[], x: Site, turns = 15): SiegeStep[] {
-  const out: SiegeStep[] = [], eat = storesEaten(s, x, by), q = C.war.siegeUnity + C.war.siegeQuarrel * (by.length - 1);
+  const out: SiegeStep[] = [], eat = storesEaten(s, x, by), q = campToll(s, by), order = hostOrder(s, by);
   const mine = by.map((a) => ({ ...a, unity: unityAgainst(s, a, x.key), siege: x.key })), g = [armyAt(s, x.key)].filter((a) => a && a.owner === x.owner).map((a) => ({ ...a! }));
   for (let t = 0; t <= turns; t++) {
     const y = { ...x, stores: Math.max(0, (x.stores ?? 1) - eat * t) };
-    const attack = together(mine.map((a) => fightStrength(s, a, x.key, true))), defence = standing(s, y, t ? g.filter((a) => a.health > 0.02) : defenders(s, x.key));
+    const attack = together(mine.map((a) => fightStrength(s, a, x.key, true)), order), defence = standing(s, y, t ? g.filter((a) => a.health > 0.02) : defenders(s, x.key));
     out.push({ attack, defence, chance: winChance(attack, defence), stores: y.stores, unity: Math.min(...mine.map((a) => a.unity)) });
     for (const a of mine) { a.health -= attrition(s, a); a.unity = Math.max(0, a.unity - q); }
     for (const a of g) { if (y.tier === "city") a.unity = cityLife(y, a.unity, habitsOf(s, a.owner)); if (y.stores - eat <= 0) a.health -= C.army.unfedDamage; }
@@ -240,16 +256,16 @@ export function siegeSteps(s: GameState, by: Army[], x: Site, turns = 15): Siege
   return out;
 }
 export const tributeOf = (s: GameState, x: Site) => Math.min(s.players[x.owner]?.goods.gold ?? 0, C.war.tributeBills * (x.tier === "city" ? F.bill(x, habitsOf(s, x.owner)) : 10));
-export const loot = (s: GameState, x: Site): { good: Good; amount: number } => {
-  const good: Good = x.tier === "city" ? "gold" : C.siteTypes[x.type].good, want = x.tier === "city" ? x.bar * C.war.raidCityGold : siteOutputNow(s, x) * C.war.raidOutputTurns;
+export const loot = (s: GameState, x: Site, p = -1): { good: Good; amount: number } => {
+  const good: Good = x.tier === "city" ? "gold" : C.siteTypes[x.type].good, want = (x.tier === "city" ? x.bar * C.war.raidCityGold : siteOutputNow(s, x) * C.war.raidOutputTurns) * (1 + wide("raids", habitsOf(s, p)));
   return { good, amount: x.owner < 0 ? want : Math.min(want, s.players[x.owner].goods[good]) };
 };
 export const atPeace = (s: GameState, p: number, k: HexKey) => s.sites[k]?.truce?.with === p && s.sites[k].owner !== p;
 /** How much faster or slower its kind tires. */
 export const stamina = (s: GameState, a: Army) => (kindOf(s, a) === "camel" ? 1 + (C.war.kinds.camel * a.unity) / 100 : kindOf(s, a) === "levy" ? 1 + C.war.kinds.levyTiring : 1);
 export function attrition(s: GameState, a: Army): number {
-  if (s.sites[a.hex]?.owner === a.owner) return 0;
-  return distance(a.hex, a.home) * C.army.attritionPerHex * Math.max(0, 1 - a.unity / C.army.tirelessUnity) * stamina(s, a) * mod("tiring", s.sites[a.home], habitsOf(s, a.owner));
+  if (s.sites[a.hex]?.owner === a.owner || a.blessed) return 0;
+  return distance(a.hex, a.home) * C.army.attritionPerHex * Math.max(0, 1 - a.unity / C.army.tirelessUnity) * stamina(s, a) * mod("tiring", s.sites[a.home], habitsOf(s, a.owner)) * (1 + C.faith.creed.tiring * fervour(s.sites[a.home]));
 }
 /** What a turn in a City leaves of a garrison's Unity. */
 export const cityLife = (at: Site, unity: number, habits: Habits) => Math.max(0, unity - F.flush(unity) * mod("garrisonDrain", at, habits));
@@ -258,7 +274,7 @@ export function armyPay(s: GameState, a: Army): { good: Good; amount: number } {
   const home = s.sites[a.home];
   return home.tier === "city"
     ? { good: "gold", amount: cityPay(s, home) }
-    : { good: "grain", amount: home.tier === "settlement" ? 0 : C.army.grainUpkeep * mod("armyUpkeep", home) }; // granted land feeds its own army
+    : { good: "grain", amount: home.tier === "settlement" ? 0 : C.army.grainUpkeep * mod("armyUpkeep", home, habitsOf(s, a.owner)) }; // granted land feeds its own army
 }
 /** Health an army gets back in a turn at home. */
 export const healing = (s: GameState, a: Army) => C.army.healPerTurn * mod("heal", s.sites[a.home]) * (1 + realm(s, a.owner, "healAll"));
@@ -275,7 +291,7 @@ export const grantsLand = (s: GameState, p: number) => own(s, p).grants;
 /** The next obelisk here: what it takes and what it gives. Null for a people who raise none. */
 export function obelisk(s: GameState, x: Site): { from: number; bar: number; materials: number; culture: number } | null {
   const o = own(s, x.owner).obelisk;
-  return o ? { from: o.from, bar: o.bar * mod("hauling", x), materials: o.materials, culture: o.culture - o.less * (x.obelisks ?? 0) } : null;
+  return o ? { from: o.from, bar: o.bar * mod("hauling", x), materials: o.materials * mod("obeliskCost", x, habitsOf(s, x.owner)), culture: o.culture - o.less * (x.obelisks ?? 0) } : null;
 }
 /** Materials to found something on a spot. */
 export const priceOf = (s: GameState, p: number, a: { site?: HexKey; as?: "community" }) => Math.round(foundingCost(s, p, a.site) * (a.as ? plants(s, p) : 1));
@@ -294,10 +310,11 @@ export const seizes = (s: GameState, p: number) => !!own(s, p).seizes;
 /** What a new army costs here and what it is like on its first day. */
 export function recruits(s: GameState, x: Site): { good: "gold" | "grain"; cost: number; health: number; unity: number; bought: boolean } {
   const b = x.tier === "city" ? own(s, x.owner).bought : undefined;
-  return b ? { good: "gold", cost: b.gold, health: b.health, unity: Math.min(100, Math.max(x.debt, b.unity + extra("drill", x))), bought: true }
-    : { good: x.tier === "city" ? "gold" : "grain", cost: C.army.raiseCost, health: startHealth(x), unity: x.tier === "city" ? x.debt : x.bar, bought: false };
+  const habits = habitsOf(s, x.owner), less = mod("raiseCost", x, habits), school = x.tier === "city" ? wide("cityDrill", habits) : 0;
+  return b ? { good: "gold", cost: b.gold * less, health: b.health, unity: Math.min(100, Math.max(x.debt, b.unity + extra("drill", x) + school)), bought: true }
+    : { good: x.tier === "city" ? "gold" : "grain", cost: C.army.raiseCost * less, health: startHealth(s, x), unity: x.tier === "city" ? Math.min(100, x.debt + school) : x.bar, bought: false };
 }
-export const startHealth = (x: Site) => Math.min(1, C.army.startHealth * mod("raiseHealth", x));
+export const startHealth = (s: GameState, x: Site) => Math.min(1, C.army.startHealth * mod("raiseHealth", x, habitsOf(s, x.owner)));
 
 const hostile = (s: GameState, p: number, k: HexKey) => {
   const a = armyAt(s, k), x = s.sites[k];
@@ -345,6 +362,8 @@ export function winChance(atk: number, def: number): number {
   return wins / (n * n);
 }
 
+/** How much more of their men attackers lose at a place. */
+export const toll = (s: GameState, x: Site | null | undefined) => (x ? mod("attackerLoss", x, habitsOf(s, x.owner)) : 1);
 export interface Outcome { culture: number; armyUnity: number; luxuryAfter: number }
 export interface BattlePreview {
   from: HexKey; attack: number; defence: number; chance: number; healthAfter: number;
@@ -373,11 +392,11 @@ export function sackBan(site: Site, p: number): string | null {
 export function previewBattle(s: GameState, a: Army, to: HexKey, { alone = false, raid = false } = {}): BattlePreview | null {
   const from = targets(s, a).get(to);
   if (!from) return null;
-  const by = attackOf(s, { ...a, hex: from }, to, alone), unity = Math.max(0, unityAgainst(s, a, to) - C.war.hostQuarrel * (by.armies.length - 1));
+  const by = attackOf(s, { ...a, hex: from }, to, alone), unity = Math.max(0, unityAgainst(s, a, to) - quarrelOf(s, by.armies));
   const attack = by.strength, defence = defenceAt(s, to, raid), site = s.sites[to] ?? null;
   const ban = site ? sackBan(site, a.owner) : "There is no City here.";
   return {
-    from, attack, defence, chance: winChance(attack, defence), healthAfter: a.health * (1 - battleLoss(defence, attack, site ? mod("attackerLoss", site) : 1)),
+    from, attack, defence, chance: winChance(attack, defence), healthAfter: a.health * (1 - battleLoss(defence, attack, toll(s, site))),
     site, canOccupy: !!site, canSack: !!site && !ban, sackBan: ban, armies: by.armies.map((y) => y.id), unity,
     occupy: site ? outcome(site, unity, "occupy", a.owner, keepsUnity(s, a.owner)) : null,
     sack: site && !ban ? outcome(site, unity, "sack", a.owner) : null,
@@ -389,7 +408,7 @@ export interface Line { good: Good; amount: number; label: string; hex?: HexKey;
 export interface Ledger {
   income: Line[]; expenses: Line[];
   net: Goods; after: Goods;
-  culture: number; ideas: number;
+  culture: number; ideas: number; faith: number;
   /** Culture that isn't made by Cities themselves, already counted above. */
   kin: number; works: number;
   cityPay: Record<HexKey, "full" | "lent" | "defunded" | "forced" | "unpaid">;
@@ -397,6 +416,8 @@ export interface Ledger {
   unpaidTrouble: HexKey[]; paidRepairs: HexKey[];
   /** Sites whose buildings can't be kept up, work that is paid for, work that waits, and debts repaid. */
   idle: HexKey[]; building: Record<HexKey, BuildingId[]>; waiting: { hex: HexKey; id: BuildingId }[]; repaid: HexKey[];
+  /** Cities whose temple is paid for. */
+  temples: HexKey[];
   /** Sites whose people go without, grain eaten by sites and armies, and grain lost to rot. */
   hungry: HexKey[]; eaten: number; spoiled: number;
 }
@@ -405,7 +426,7 @@ export interface Ledger {
 export function ledger(s: GameState, p: number): Ledger {
   const have: Goods = { ...s.players[p].goods };
   const L: Ledger = {
-    income: [], expenses: [], net: { grain: 0, materials: 0, gold: 0 }, after: have, culture: 0, ideas: 0, kin: 0, works: 0, idle: [], building: {}, waiting: [], repaid: [],
+    income: [], expenses: [], net: { grain: 0, materials: 0, gold: 0 }, after: have, culture: 0, ideas: 0, faith: 0, temples: [], kin: 0, works: 0, idle: [], building: {}, waiting: [], repaid: [],
     cityPay: {}, unpaidArmies: [], unfedArmies: [], unpaidTrouble: [], paidRepairs: [], hungry: [], eaten: 0, spoiled: 0,
   };
   const shut = new Set(s.armies.map((a) => a.siege).filter(Boolean) as HexKey[]);
@@ -419,6 +440,7 @@ export function ledger(s: GameState, p: number): Ledger {
     const out = siteOutputNow(s, x);
     earn({ good: C.siteTypes[x.type].good, amount: out, label: x.name, hex: x.key });
     for (const y of landYield(s, x, out)) earn({ good: y.good, amount: y.amount, label: y.label, key: y.key, hex: x.key });
+    L.faith += F.faith(x);
     gives(s, x).forEach((g, i) => { if (g.amount > 0 && g.good !== "culture" && g.good !== "ideas") earn({ good: g.good as Good, amount: g.amount, label: `${x.name} ${low(g.cause.label)}`, hex: x.key, key: `calc:give:${x.key}:${i}` }); });
     L.kin += F.kinCulture(x, habits);
   }
@@ -470,7 +492,7 @@ export function ledger(s: GameState, p: number): Ledger {
       if (afford(line)) pay(line); else L.unpaidTrouble.push(x.key);
     }
     if (x.wreck > 0) {
-      const line: Line = { good: "materials", amount: repairCost(x), label: `${x.name} rebuilding`, hex: x.key };
+      const line: Line = { good: "materials", amount: repairCost(s, x), label: `${x.name} rebuilding`, hex: x.key };
       if (afford(line)) { pay(line); L.paidRepairs.push(x.key); }
     }
   }
@@ -480,6 +502,9 @@ export function ledger(s: GameState, p: number): Ledger {
     if (need.length && (["grain", "materials", "gold"] as const).some((g) => by[g] > have[g] + 1e-9)) L.idle.push(x.key); else need.forEach(pay);
     const fine = x.tier !== "city" || L.cityPay[x.key] === "full" || L.cityPay[x.key] === "lent";
     if (fine) for (const g of gives(s, x)) if (g.good === "culture") L.works += g.amount;
+    if (fine) L.works += fameOf(s, x);
+    const T = C.faith.patron.temple, rite: Line = { good: "gold", amount: T.gold, label: `${x.name} temple`, hex: x.key, key: `calc:temple:${x.key}` };
+    if (x.temple && fine && !x.wreck && x.tier === "city" && keepsGod(x) && afford(rite)) { pay(rite); L.temples.push(x.key); L.works += T.culture; }
   }
   for (const x of mine) for (const w of x.works ?? []) {
     const line: Line = { good: plan(w.id).good, amount: installment(w), label: `${x.name}, building ${low(plan(w.id).name)}`, hex: x.key, key: `calc:work:${x.key}:${w.id}` };
@@ -495,13 +520,15 @@ export function ledger(s: GameState, p: number): Ledger {
 export type Traded = "grain" | "materials";
 export const glut = (s: GameState, g: Traded) => s.market?.[g] ?? 0;
 /** What better markets at home add to every sale, as a share. */
-export const haggling = (s: GameState, p: number) => Math.min(0.5, realm(s, p, "sellPrice"));
+export const haggling = (s: GameState, p: number) => Math.min(0.5, realm(s, p, "sellPrice")) + wide("sellPrice", habitsOf(s, p));
+/** How many times the selling price a people pays. */
+export const markup = (s: GameState, p: number) => C.trade.buyMarkup * (1 + wide("buyPrice", habitsOf(s, p)));
 export const saleGold = (s: GameState, g: Traded, n: number, p = 0) => F.saleGold(glut(s, g), n) * (1 + haggling(s, p));
-export const buyGold = (s: GameState, g: Traded, n: number) => F.buyGold(glut(s, g), n);
+export const buyGold = (s: GameState, g: Traded, n: number, p = 0) => F.buyGold(glut(s, g), n, markup(s, p));
 /** The most of a good that `gold` will buy. */
-export function affordable(s: GameState, g: Traded, gold: number): number {
+export function affordable(s: GameState, g: Traded, gold: number, p = 0): number {
   let lo = 0, hi = 5000;
-  while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (buyGold(s, g, mid) <= gold) lo = mid; else hi = mid; }
+  while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (buyGold(s, g, mid, p) <= gold) lo = mid; else hi = mid; }
   return lo;
 }
 export const siteOutputNow = (s: GameState, x: Site) => F.siteOutput(x, x.tier === "city" ? 0 : pollutionCut(s, x.key), habitsOf(s, x.owner));
@@ -533,7 +560,7 @@ export interface Side { good: Good; amount: number; label: string; key: string; 
 export function landYield(s: GameState, x: Site, out: number): Side[] {
   const got: Side[] = [];
   if (x.fief) return got; // all of it goes to the army that holds the land
-  for (const [good, on] of [["gold", "sideGold"], ["materials", "sideMaterials"], ["grain", "sideGrain"]] as const) causes(on, x, []).forEach((c, i) =>
+  for (const [good, on] of [["gold", "sideGold"], ["materials", "sideMaterials"], ["grain", "sideGrain"]] as const) causes(on, x, habitsOf(s, x.owner)).forEach((c, i) =>
     got.push({ good, amount: out * c.by * c.at * (c.kind === "land" && good === "gold" ? mod("vein", x) : 1), label: `${x.name} ${low(c.label)}`, key: `calc:vein:${x.key}:${good}:${i}`, cause: c }));
   if (x.traits?.includes("crossing")) { const c = causes("crossing", x, [])[0]; if (c) got.push({ good: "gold", amount: crossingGold(s, x), label: `${x.name} caravans`, key: `calc:crossing:${x.key}`, cause: c }); }
   return got;
@@ -542,16 +569,21 @@ export function landYield(s: GameState, x: Site, out: number): Side[] {
 // ---------- costs ----------
 /** Materials to found here, or on ordinary ground if no place is given. */
 export const foundingCost = (s: GameState, p: number, k?: HexKey) =>
-  (C.founding.baseCost + C.founding.costPerOwnedSite * sitesOf(s, p).length) * (k && s.map.hexes[k].spot?.poor ? C.hardGround.costMult : 1) * (k ? 1 + (track(s, p, k)?.by ?? 0) : 1);
+  (C.founding.baseCost + C.founding.costPerOwnedSite * sitesOf(s, p).length) * (k && s.map.hexes[k].spot?.poor ? C.hardGround.costMult : 1) * (k ? 1 + (track(s, p, k)?.by ?? 0) : 1) * (1 + wide("foundPrice", habitsOf(s, p)));
 /** The best road for supplies to a new site, if one runs near. */
 export const track = (s: GameState, p: number, k: HexKey) => sitesOf(s, p).filter((x) => (x.buildings.length || x.legacies) && distance(x.key, k) <= C.slots.supplyRange).map((x) => ({ from: x, by: extra("foundCost", x) })).filter((t) => t.by < 0).sort((a, b) => a.by - b.by)[0] as { from: Site; by: number } | undefined;
 /** How much dearer a repeated great monument is. */
 export const repeated = (x: Site, b: BuildingId) => (again(x, b) ? 1 + C.slots.monumentAgain * (1 + (x.monuments ?? 0)) : 1);
-export const buildCost = (x: Site, b: BuildingId) => plan(b).cost * mod("buildCost", x) * (b === "monument" ? mod("monumentCost", x) * repeated(x, b) : 1);
-export const repairCost = (x: Site) => C.conquest.repairCost * mod("repairCost", x);
+export const buildCost = (s: GameState, x: Site, b: BuildingId) => plan(b).cost * mod("buildCost", x, habitsOf(s, x.owner)) * (b === "monument" ? mod("monumentCost", x, habitsOf(s, x.owner)) * repeated(x, b) : 1);
+export const repairCost = (s: GameState, x: Site) => C.conquest.repairCost * mod("repairCost", x, habitsOf(s, x.owner));
+/** Hexes from its own sites at which a people can found another. */
+export const foundReach = (s: GameState, p: number) => C.founding.range + wide("foundReach", habitsOf(s, p));
+/** Culture a turn for being where an Idea was first thought of, once other peoples have taken it up. */
+export const fameOf = (s: GameState, x: Site) => { const n = birthOf(s, x)?.takers.length ?? 0; return n && !x.wreck && x.owner >= 0 ? C.customs.fame.first + C.customs.fame.more * (n - 1) : 0; };
+/** The Idea first thought of here. */
+export const birthOf = (s: GameState, x: Site) => s.invented?.find((v) => v.site === x.key);
 /** Hard ground goes unseen until a player has no ordinary place left in reach. */
 export const hidden = (s: GameState, p: number, k: HexKey) =>
   !!s.map.hexes[k].spot?.poor && !s.sites[k] && (!inFoundingRange(s, p, k) ||
   Object.keys(s.map.hexes).some((o) => { const t = s.map.hexes[o].spot; return t && !t.poor && !s.sites[o] && inFoundingRange(s, p, o); }));
-export const inFoundingRange = (s: GameState, p: number, k: HexKey) =>
-  sitesOf(s, p).some((x) => distance(x.key, k) <= C.founding.range);
+export const inFoundingRange = (s: GameState, p: number, k: HexKey) => { const far = foundReach(s, p); return sitesOf(s, p).some((x) => distance(x.key, k) <= far); };

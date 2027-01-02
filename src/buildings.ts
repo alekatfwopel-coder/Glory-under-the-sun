@@ -180,6 +180,7 @@ export const BUILDINGS = {
   musterground: set("people", "Muster Ground", 26, [1, 3, 1], "A ploughed field on most days, and a thousand lances on the others.", [fx("army", 0.3, { grows: true })], gift("The Old Muster", "of the Muster", fx("raiseHealth", 0.4, { in: CY })), { people: "toghrani" }),
   causeway: set("people", "Causeway", 26, [3, 1, 1], "Wide enough for forty men abreast, pulling one stone.", [fx("hauling", -0.25)], gift("The Kings’ Road", "of the Kings’ Road", give("culture", 0.4, { in: Y })), { people: "nebhari" }),
   assemblyhall: com("people", "Assembly Hall", 42, [3, 2, 3], "Everyone may speak. The language is not theirs, but everyone may speak.", [fx("lift", 0.5, { per: { of: "cities", within: 4 }, cap: 1 })], undefined, { people: "antheriad" }),
+  housewisdom: cty("people", "House of Wisdom", 80, [4, 2, 4], "They argue until the lamps go out, and then they argue about the lamps.", [fx("thought", 1)], { people: "zahrenid" }),
 } satisfies Record<string, Building>;
 
 // ---------------- Troubles with choices ----------------
@@ -200,9 +201,9 @@ export const CARD_LEGACIES = {
 /** `quiet` holds trouble off, `slack` halves output, `strike` stops Culture and `fine` adds a quarter to the bill, each for so many turns. */
 export interface Answer {
   label: string; did: string; pay?: readonly ["grain" | "materials" | "gold", number]; halfBill?: boolean; bar?: number; downstream?: number;
-  quiet?: number; slack?: number; strike?: number; fine?: number; leaves?: keyof typeof CARD_LEGACIES;
+  quiet?: number; slack?: number; strike?: number; fine?: number; leaves?: keyof typeof CARD_LEGACIES; /** Gives up its creed. */ leavesCreed?: boolean;
 }
-export interface Card { title: string; text: string; luxury?: number; answers: readonly [Answer, Answer] }
+export interface Card { title: string; text: string; luxury?: number; /** Only where a creed is followed, and every time it grows this rich. */ creed?: boolean; answers: readonly [Answer, Answer] }
 export const CARDS = {
   mine: { title: "A gallery has slumped", text: "There are men inside, and they are knocking.", answers: [
     { label: "Dig them out", did: "dug the men out", pay: ["materials", 20], bar: -15 }, { label: "Seal it and go on", did: "sealed the gallery and went on digging", quiet: 4, leaves: "sealedshift" }] },
@@ -220,6 +221,8 @@ export const CARDS = {
     { label: "Pay them", did: "paid the workshops", halfBill: true }, { label: "Refuse", did: "turned the workshops away", strike: 2 }] },
   garden: { title: "The rich want the common well", text: "It would look very well in a garden.", luxury: 50, answers: [
     { label: "Say no", did: "kept the common well", bar: -5 }, { label: "Say yes", did: "gave the common well away", bar: 5, leaves: "lostwell" }] },
+  reformers: { title: "The faithful won’t come in", text: "They are praying outside the walls, where the ground is honest.", luxury: 50, creed: true, answers: [
+    { label: "Give the gold away", did: "gave gold away at the gates", bar: -10 }, { label: "Silence them", did: "silenced the faithful, and the creed went with them", leavesCreed: true }] },
   preacher: { title: "A preacher calls the City rotten", text: "The crowd is bigger than yesterday's, and quieter.", luxury: 70, answers: [
     { label: "Listen", did: "listened to the preacher", bar: -10, leaves: "penitents" }, { label: "Throw the preacher out", did: "threw the preacher out", fine: 2 }] },
 } satisfies Record<string, Card>;

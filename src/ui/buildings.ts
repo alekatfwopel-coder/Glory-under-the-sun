@@ -5,7 +5,7 @@ import { has, LEGACY, type EffectKey } from "../engine/effects.ts";
 import { whyNot } from "../engine/game.ts";
 import * as R from "../engine/rules.ts";
 import type { BuildingId, GameState, LegacyId, Site, Tier } from "../engine/types.ts";
-import { BAR, esc, n0, n1, pct, TIER, turns } from "./text.ts";
+import { BAR, esc, n1, nt as n0, pct, TIER, turns } from "./text.ts";
 
 /** Everything the player sees of buildings, of what they leave behind, and of troubles that want an answer. */
 
@@ -14,7 +14,7 @@ const P = (v: number) => pct(Math.abs(v));
 const q = (v: number) => String(Math.round(Math.abs(v) * 100) / 100);
 const hi = (v: number, up = "higher", down = "lower") => `${P(v)} ${v > 0 ? up : down}`;
 const plus = (v: number) => (v > 0 ? "+" : "−") + q(v);
-const GOODS: Record<string, string> = { grain: "grain", materials: "materials", gold: "gold", culture: "Culture", ideas: "Ideas" };
+const GOODS: Record<string, string> = { grain: "grain", materials: "materials", gold: "gold", culture: "Culture", ideas: "Learning" };
 const COUNTED: Record<Count["of"], string> = { cities: "other City of yours",
   sites: "of your other sites", communities: "of your other Communities", kinds: "kind of land you hold", gifts: "gift it remembers", sacked: "City you have sacked",
   downstream: "canal site downstream, whoever holds it", rivalArmies: "rival army", chronicle: "line in its chronicle",
@@ -26,7 +26,7 @@ const WORDS: Record<EffectKey, Say> = {
   culture: (v, _, __, u) => `Culture is ${u}${hi(v)}`,
   bill: (v, _, __, u) => `Its gold bill is ${u}${hi(v)}`,
   appetite: (v) => `Its people eat ${hi(v, "more", "less")} grain`,
-  ideas: (v, _, __, u) => `It makes ${u}${hi(v, "more", "fewer")} Ideas`,
+  ideas: (v, _, __, u) => `It makes ${u}${hi(v, "more", "less")} Learning`,
   defundShare: (v) => `When defunded it needs ${hi(v, "more", "less")} gold`,
   extractionGrowth: (v) => `Extraction grows ${hi(v, "faster", "slower")}`,
   unityGrowth: (v, _, __, u) => `Unity grows ${u}${hi(v, "faster", "slower")}`,
@@ -72,7 +72,7 @@ const WORDS: Record<EffectKey, Say> = {
   sideGrain: (v, _, __, u) => `It makes ${u}${P(v)} of its output again as grain`,
   crossing: (v) => `${plus(v)} gold a turn for each of your other sites nearby`,
   pilgrims: (v) => `Each point of old Unity that drains away gives ${q(v)} Culture`,
-  ideasFromUnity: (v) => `Each point of old Unity that drains away gives ${q(v)} Ideas`,
+  ideasFromUnity: (v) => `Each point of old Unity that drains away gives ${q(v)} Learning`,
   give: (v, e, _, u) => (v < 0 ? `It needs ${q(v)} ${GOODS[e.good!]} a turn` : `${u ? "Up to " : ""}${plus(v)} ${GOODS[e.good!]} a turn${per(e)}`),
   now: (v, e, t) => (e.good === "bar" ? `${BAR[t]} ${v > 0 ? "jumps" : "falls"} ${q(v)} when it is finished` : `${v < 0 ? "Costs you " : ""}${q(v)} ${GOODS[e.good!]}${per(e)}, once, when it is finished`),
   onFlood: (v, e) => `Every flood brings ${q(v)} ${e.good === "bar" ? "Unity" : GOODS[e.good!]}`,
@@ -102,6 +102,18 @@ const WORDS: Record<EffectKey, Say> = {
   hauling: (v) => `An obelisk here uses up ${hi(v, "more", "less")} Extraction`,
   festivals: (v) => `Festivals make ${hi(v, "more", "less")} Culture`,
   drill: (v) => `An army bought here arrives with ${q(v)} more Unity`,
+  raiseCost: (v) => `Raising an army costs ${hi(v, "more", "less")}`,
+  grace: (v) => `Trouble waits ${turns(v)} at 100%`,
+  cityDrill: (v) => `Armies raised here start with ${q(v)} more Unity`,
+  obeliskCost: (v) => `Obelisks cost ${hi(v, "more", "less")} materials`,
+  thought: () => "Your people can have one more great thought, for any bar",
+  foundReach: (v) => `You can found ${q(v)} hex farther away`,
+  foundPrice: (v) => `New places cost ${hi(v, "more", "less")} to found`,
+  foundStart: (v) => `New Settlements start at ${q(v)} Extraction`,
+  buyPrice: (v) => `Buying at the market costs ${hi(v, "more", "less")}`,
+  raids: (v) => `Raids carry off ${hi(v, "more", "less")}`,
+  hungrier: (v) => `Places you besiege run out of stores ${hi(v, "faster", "slower")}`,
+  freeCopies: () => "Teaching an Idea to another place is free",
   slowsFoes: (v) => `Rival armies within ${C.slots.guardRange} hexes move ${q(v)} hex less`,
 };
 /** One effect in words. `at` is how strongly it counts, for memories. */
@@ -153,7 +165,7 @@ export function slotCard(s: GameState, me: number, x: Site): string {
     return `<div class="opt"><div><b>${b.name}</b><i class="track"><i style="width:${(100 * w.paid) / w.cost}%"></i></i><p>${stuck ? `<span class="bad">Waiting for ${b.good}.</span> ` : ""}${turns(left)} to go, at ${tip(`${n1(installment(w))} ${b.good}`, `calc:work:${x.key}:${w.id}`)} a turn.</p></div>${actOn(s, me, "Abandon", { type: "abandon", site: x.key, building: w.id }, "quiet")}</div>`;
   }).join("");
   const opts = offerOf(s, x).filter((id) => !started(x, id) || again(x, id)).map((id) => {
-    const b = plan(id), price = R.buildCost(x, id), change = price / b.cost - 1;
+    const b = plan(id), price = R.buildCost(s, x, id), change = price / b.cost - 1;
     const less = Math.abs(change) > 0.02 ? ` ${tip(change < 0 ? "Cheaper here" : "Dearer now", `calc:build:${x.key}:${id}`)}, by ${pct(Math.abs(change))}.` : "";
     return `<div class="opt"><div><b>${b.name}</b><p>${buildingText(id)}${boon(s, x, id)}${less}</p>${leavesLine(id)}</div>${actOn(s, me, `${n0(price)} ${b.good}<small>over ${turns(b.turns)}</small>`, { type: "build", site: x.key, building: id })}</div>`;
   }).join("");
@@ -188,6 +200,7 @@ export function chronicleList(s: GameState, x: Site): string {
 function answerText(s: GameState, x: Site, o: Answer): string[] {
   const out: string[] = [], bar = BAR[x.tier];
   if (o.pay) out.push(`Costs ${o.pay[1]} ${o.pay[0]}`);
+  if (o.leavesCreed) out.push("Its people give up their creed, and go back to their old god");
   if (o.halfBill) out.push(`Costs half its bill again, ${tip(`${n1(R.billOf(s, x) / 2)} gold`, `calc:half:${x.key}`)}`);
   if (o.bar) out.push(`${bar} ${o.bar > 0 ? "rises" : "falls"} by ${Math.abs(o.bar)}`);
   if (o.quiet) out.push(`No trouble for ${turns(o.quiet)}, with ${bar} still at 100%`);

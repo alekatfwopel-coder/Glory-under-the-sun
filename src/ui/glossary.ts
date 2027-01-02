@@ -2,14 +2,16 @@ import { CONFIG as C } from "../config.ts";
 import * as F from "../engine/formulas.ts";
 import * as R from "../engine/rules.ts";
 import type { Army, GameState, Site } from "../engine/types.ts";
-import { BAR, barWord, esc, n0, n1, pct, PERSONALITY, TIER, turns, TYPE, TYPE_RULE } from "./text.ts";
+import { BAR, esc, full as n0, full as n1, fullPct as pct, PERSONALITY, TIER, turns, TYPE, TYPE_RULE } from "./text.ts";
 import { num, troubleKey, working } from "./working.ts";
-import { CUSTOMS, barOf, held } from "../engine/customs.ts";
+import { IDEAS, held } from "../engine/ideas.ts";
 import { buildingTip, LEGACIES, legacyName, legacyTip } from "./buildings.ts";
 import { fullName, IDS, plan } from "../engine/build.ts";
 import { ROUGH, TRAITS, landWords, traitName, traitTip } from "./land.ts";
 import { peopleText, shortName } from "./peoples.ts";
-import { CUSTOM, customName } from "./customs.ts";
+import { ideaName, ideaTip } from "./ideas.ts";
+import { CREED_TEXT, GOD_TEXT, lower, upper } from "./faith.ts";
+import { GODS, keepsGod } from "../engine/effects.ts";
 import { KIND, kindLine } from "./war.ts";
 
 /**
@@ -20,6 +22,7 @@ export interface Tip { title: string; body: string }
 
 interface Term { words: string; title: string; body: () => string }
 const W = C.war, T = C.threshold, last = C.flood.strengths.length - 1;
+let now: GameState | null = null;
 export const TERMS: Record<string, Term> = {
   settlement: { words: "[Ss]ettlements?", title: "Settlement", body: () => "The first tier, where nearly every City starts. It makes goods, more and more as Extraction climbs. Advance it and it becomes a Community." },
   community: { words: "Communit(?:y|ies)", title: "Community", body: () => `The second tier. It makes a flat ${C.unity.communityOutput} goods a turn, eats ${C.food.community} grain and can field one army. Its bar is Unity. Advance it and it becomes a City.` },
@@ -28,8 +31,18 @@ export const TERMS: Record<string, Term> = {
   unity: { words: "Unity", title: "Unity", body: () => `A Community's bar: how strongly its people hold together, and how wary they are of outsiders. It grows ${C.unity.growth} a turn when there is no debt. At ${C.unity.armyUnlock}% an army can form. More Unity means more strength, and an army that can stay out longer. An army has Unity of its own, which it regains only at home.` },
   luxury: { words: "Luxury", title: "Luxury", body: () => `A City's bar: what its people have come to expect. It rises about ${C.luxury.growth} a turn and has no ceiling. Culture rises in step with it, but the gold bill rises faster. Only losing the City in war brings it down.` },
   culture: { words: "Culture", title: "Culture", body: () => `What wins the match: the most after ${C.match.turns} turns. Cities make it, ${n1(F.culturePerTurn(10))} a turn for every 10 Luxury. Taking somebody else's City pays a lump of it. Proud Communities, songs, monuments and some gifts add a little.` },
-  ideas: { words: "Ideas", title: "Ideas", body: () => `What people think of when a City leaves them time to. Each City makes 1 for every ${n0(1 / C.luxury.ideasPerLuxury)} Luxury each turn. They buy customs.` },
-  custom: { words: "[Cc]ustoms?", title: "Customs", body: () => `Lasting habits of a whole people, at every site they hold. You can keep three, one for each bar. They cost ${C.customs.costs.join(", then ")} Ideas, and ${C.customs.swapCost} to change one for another.` },
+  ideas: { words: "Ideas?", title: "Ideas", body: () => `Lasting habits of a whole people, at every site they hold. A people can know many, but lives by one for each bar. An Idea is thought of once in the world, in one place, and travels from there. Only Ideas people live by travel: to Communities and Cities of other peoples within ${C.customs.reach} hexes, or ${C.customs.water} along the river and its canals. A City reaches a hex farther for every ${C.customs.luxuryPerHex} Luxury, and a caravan crossing ${C.customs.crossing} farther.` },
+  learning: { words: "Learning", title: "Learning", body: () => `What people gather when a City leaves them time to. Each City makes 1 for every ${n0(1 / C.luxury.ideasPerLuxury)} Luxury each turn. It costs ${C.customs.swapCost} to change one Idea your people live by for another, and ${C.customs.copyCost} to teach an Idea to a second place.` },
+  thought: { words: "[Gg]reat thoughts?", title: "Great thoughts", body: () => `A place whose bar runs high can have one in its life: a Settlement at ${C.customs.thinkAt.extraction}% Extraction, a Community at ${C.customs.thinkAt.unity}% Unity or a City at ${C.customs.thinkAt.luxury} Luxury. It is about something that suits its land. A people has one for each bar, and one more that only they can have.` },
+  birthplace: { words: "[Bb]irthplaces?", title: "Birthplace", body: () => `The place where an Idea was first thought of. Once another people lives by it, the birthplace makes ${C.customs.fame.first} Culture a turn for the rest of the match, and ${C.customs.fame.more} more for each further people. That belongs to whoever holds the place.` },
+  openness: { words: "open to strangers|[Oo]penness", title: "Openness", body: () => "How readily a place learns from other peoples. At no Unity it is wholly open, and at 100 it hears nothing. In a City, old Unity counts instead." },
+  faith: { words: "Faith", title: "Faith", body: () => `What a united people believes, and will act on. A Community with at least ${C.faith.from}% Unity makes 1 a turn for every ${n0(1 / C.faith.perUnity)} Unity. It cleanses land, blesses armies, calls pilgrimages, sends preachers and founds creeds.` },
+  oldgod: { words: "[Oo]ld gods?", title: "Old gods", body: () => `Every Community prays to the god of its land until it takes up a creed. ${GOD_TEXT}` },
+  creed: { words: "[Cc]reeds?", title: "Creeds", body: () => `${CREED_TEXT} It spreads by itself from believing places to their neighbours, as far as Ideas travel: ${C.faith.creed.perTurn} a turn of the 100 it needs, less if the nearest believers are less united, half as fast into another people's place, and half as fast where another creed is followed.` },
+  pilgrimage: { words: "[Pp]ilgrimages?", title: "Pilgrimage", body: () => `${C.faith.pilgrimage.culture} Culture at once, for ${C.faith.pilgrimage.cost} Faith. Each one you call makes the next ${C.faith.pilgrimage.more} dearer.` },
+  preacher: { words: "[Pp]reachers?", title: "Preachers", body: () => `For ${C.faith.preach.cost} Faith, your own creed reaches one place ${C.faith.preach.times} times as fast for ${C.faith.preach.turns} turns.` },
+  temple: { words: "[Tt]emples?", title: "Temples", body: () => `A City that keeps its old god can spend ${C.faith.patron.temple.gold} gold a turn on its temple, for ${C.faith.patron.temple.culture} Culture. If you run short, it goes without.` },
+  bless: { words: "[Bb]lessed|[Bb]lessing", title: "A blessed army", body: () => `For ${C.faith.bless.cost} Faith an army doesn't tire for ${C.faith.bless.turns} turns, however far from home.` },
   grain: { words: "[Gg]rain", title: "Grain", body: () => `Comes from floodplains and canals. Everybody eats it: ${C.food.community} a turn for a Community, ${C.army.grainUpkeep} for its army, and ${C.food.cityBase} or more for a City, rising with its Luxury. Above ${C.food.storeLimit} in store, ${pct(C.food.spoilage)} of the excess spoils each turn. It can be traded at the market.` },
   materials: { words: "[Mm]aterials", title: "Materials", body: () => `Come from mines. They found Settlements, put up buildings and repair damage. They can be traded at the market.` },
   gold: { words: "[Gg]old", title: "Gold", body: () => "Comes from oases, and poorly from selling grain and materials at the market. It pays for Cities and their armies." },
@@ -51,7 +64,7 @@ export const TERMS: Record<string, Term> = {
   floodplain: { words: "[Ff]loodplains?", title: "Floodplain", body: () => `Makes grain. ${TYPE_RULE.floodplain}` },
   canal: { words: "[Cc]anals?", title: "Canal", body: () => `Makes grain. ${TYPE_RULE.canal}` },
   oasis: { words: "[Oo]as[ie]s", title: "Oasis", body: () => `Makes gold. ${TYPE_RULE.oasis}` },
-  defund: { words: "[Dd]efund(?:s|ed|ing)?", title: "Defunding a City", body: () => `Pay ${pct(C.defund.payShare)} of its bill and get no Culture or Ideas. Luxury keeps growing, so the bill you return to is bigger. You can choose it, and then can't change it for ${C.defund.cooldown} turns. It also happens by itself when gold runs short.` },
+  defund: { words: "[Dd]efund(?:s|ed|ing)?", title: "Defunding a City", body: () => `Pay ${pct(C.defund.payShare)} of its bill and get no Culture or Learning. Luxury keeps growing, so the bill you return to is bigger. You can choose it, and then can't change it for ${C.defund.cooldown} turns. It also happens by itself when gold runs short.` },
   secede: { words: "[Ss]ecede[sd]?|[Ss]ecession|[Ff]ree Cit(?:y|ies)", title: "Secession", body: () => `If you can't pay even ${pct(C.defund.payShare)} of a City's bill, it has a ${pct(C.defund.secessionChance)} chance each turn to break away and become a free City. Anyone may take it. You may retake it, but not sack it.` },
   occupy: { words: "[Oo]ccup(?:y|ies|ied|ying)", title: "Occupy", body: () => `Take the site and keep it. The army spends all its Unity: it has won what it came for and now wants to go home. In a City, Luxury falls ${pct(C.conquest.occupyLuxuryLoss)} and you gain a little Culture. An army must stay inside for ${W.holdTurns} turns, or the place goes back to whoever had it.` },
   sack: { words: "[Ss]ack(?:s|ed|ing)?", title: "Sack", body: () => `Only for Cities. You gain ${n0(C.conquest.culturePerLuxury * C.conquest.sackPayout)} Culture for each point of its Luxury, and it lies in ruins. You don't hold it. Your army loses only ${pct(C.conquest.sackUnityLoss)} of its Unity and can go on.` },
@@ -77,7 +90,8 @@ Object.assign(TERMS, {
   ...Object.fromEntries((Object.keys(KIND) as (keyof typeof KIND)[]).map((k) => [`kind-${k}`, { words: `[${KIND[k].name[0]}${KIND[k].name[0].toLowerCase()}]${KIND[k].name.slice(1)}`, title: KIND[k].name, body: () => `The people of ${KIND[k].from}. ${KIND[k].text}` }])),
 } satisfies Record<string, Term>);
 
-for (const id of CUSTOMS) TERMS[`custom-${id}`] = { words: customName(id).replace(/^The /, "(?:[Tt]he )?"), title: customName(id), body: () => `${CUSTOM[id].text} ${CUSTOM[id].why}</p><p>A custom for ${barOf(id)[0].toUpperCase() + barOf(id).slice(1)}.` };
+for (const id of IDEAS) TERMS[`idea-${id}`] = { words: ideaName(id).replace(/^The /, "(?:[Tt]he )?"), title: ideaName(id), body: () => ideaTip(id, now) };
+for (const t of ["mine", "floodplain", "canal", "oasis"] as const) TERMS[`god-${t}`] = { words: GODS[t].replace(/^The /, "(?:[Tt]he )?"), title: GODS[t], body: () => `The old god of every ${t}. ${GOD_TEXT}` };
 
 for (const t of TRAITS) TERMS[`land-${t}`] = { words: `[${traitName(t)[0]}${traitName(t)[0].toLowerCase()}]${traitName(t).slice(1)}`, title: traitName(t), body: () => traitTip(t) };
 TERMS.rough = { words: "[Hh]ard ground|[Dd]ry wells?", title: "Hard ground", body: () => `A poor place, for when the good land is gone. ${ROUGH} You only see it once you have no ordinary place left in reach.` };
@@ -97,7 +111,7 @@ function siteTip(s: GameState, x: Site): Tip {
   const makes = x.wreck ? "It lies in ruins." : x.tier === "city" ? `Makes ${num(n1(R.cultureOf(s, x)), `calc:culture:${x.key}`)} Culture a turn for ${num(n1(R.billOf(s, x)), `calc:bill:${x.key}`)} gold.` : `Makes ${num(n1(R.siteOutputNow(s, x)), `calc:output:${x.key}`)} ${g} a turn.`;
   return {
     title: fullName(x),
-    body: `<p>${whose(s, x.owner)} ${TYPE[x.type]} ${TIER[x.tier]}. ${makes}</p>${landWords(x) ? line("The land", landWords(x)) : ""}${line(BAR[x.tier], barWord(x))}${x.debt > 0 ? line("Inherited debt", n0(x.debt)) : ""}${x.resent ? line("Resentment", num(n0(x.resent), `calc:resent:${x.resent}`)) : ""}${x.trouble ? line("Trouble at 100%", num(turns(x.trouble), troubleKey(s, x))) : ""}${line("Defence", num(n1(R.defenceAt(s, x.key)), `calc:defence:${x.key}`))}${R.besiegers(s, x.key).length ? line("Besieged, stores at", num(pct(x.stores ?? 1), `calc:stores:${x.key}`)) : ""}${a ? `<p>Garrisoned by the ${esc(a.name)}.</p>` : "<p>No garrison.</p>"}`,
+    body: `<p>${whose(s, x.owner)} ${TYPE[x.type]} ${TIER[x.tier]}. ${makes}</p>${landWords(x) ? line("The land", landWords(x)) : ""}${line(BAR[x.tier], `${n0(x.bar)}${x.tier === "city" ? "" : "%"}`)}${x.debt > 0 ? line("Inherited debt", n0(x.debt)) : ""}${x.resent ? line("Resentment", num(n0(x.resent), `calc:resent:${x.resent}`)) : ""}${x.trouble ? line("Trouble at 100%", num(turns(x.trouble), troubleKey(s, x))) : ""}${line("Defence", num(n1(R.defenceAt(s, x.key)), `calc:defence:${x.key}`))}${R.besiegers(s, x.key).length ? line("Besieged, stores at", num(pct(x.stores ?? 1), `calc:stores:${x.key}`)) : ""}${x.knows?.length ? `<p>Its people know ${x.knows.map(ideaName).join(", ")}.</p>` : ""}${s.creeds && x.creed !== undefined ? `<p>It follows ${esc(s.creeds[x.creed].name)}.</p>` : keepsGod(x) ? `<p>It prays to ${lower(GODS[x.type])}.</p>` : ""}${a ? `<p>Garrisoned by the ${esc(a.name)}.</p>` : "<p>No garrison.</p>"}`,
   };
 }
 function armyTip(s: GameState, a: Army): Tip {
@@ -110,6 +124,7 @@ function armyTip(s: GameState, a: Army): Tip {
 
 export function lookUp(s: GameState | null, key: string): Tip | null {
   const [kind, a, ...rest] = key.split(":");
+  now = s;
   if (kind === "term") return TERMS[a] ? { title: TERMS[a].title, body: `<p>${TERMS[a].body()}</p>` } : null;
   if (kind === "why") return { title: "Not yet", body: `<p>${esc(key.slice(4))}</p>` };
   if (!s) return null;
@@ -118,8 +133,9 @@ export function lookUp(s: GameState | null, key: string): Tip | null {
   if (kind === "spot") { const p = s.map.hexes[a]?.spot; return p && !R.hidden(s, ME, a) ? { title: p.poor ? "Dry well" : `Unclaimed ${TYPE[p.type]}`, body: `<p>${p.poor ? `Hard ground. ${ROUGH}` : TYPE_RULE[p.type]}</p>${(p.traits ?? []).map((t) => `<p><b>${traitName(t)}.</b> ${traitTip(t)}</p>`).join("")}${line("To found here", num(`${R.foundingCost(s, ME, a)} materials`, `calc:found:${a}`))}` } : null; }
   if (kind === "people") {
     const p = s.players[Number(a)], mine = R.sitesOf(s, p.id), n = (t: Site["tier"]) => mine.filter((y) => y.tier === t).length, top = seat(s, p.id);
-    return { title: esc(p.name), body: `<p>${p.id === ME ? "Your people." : `A rival. ${PERSONALITY[p.personality].name}: ${PERSONALITY[p.personality].text}`}${top ? ` Their greatest site is ${top.name}.` : " They hold no land."}</p>${p.people ? peopleText(p.people) : ""}${line("Culture", num(n0(p.culture), `calc:total:${p.id}`))}${line("Settlements", String(n("settlement")))}${line("Communities", String(n("community")))}${line("Cities", String(n("city")))}${line("Armies", String(R.armiesOf(s, p.id).length))}${held(s, p.id).length ? `<p>They keep ${held(s, p.id).map(customName).join(", ")}.</p>` : ""}` };
+    return { title: esc(p.name), body: `<p>${p.id === ME ? "Your people." : `A rival. ${PERSONALITY[p.personality].name}: ${PERSONALITY[p.personality].text}`}${top ? ` Their greatest site is ${top.name}.` : " They hold no land."}</p>${p.people ? peopleText(p.people) : ""}${line("Culture", num(n0(p.culture), `calc:total:${p.id}`))}${line("Settlements", String(n("settlement")))}${line("Communities", String(n("community")))}${line("Cities", String(n("city")))}${line("Armies", String(R.armiesOf(s, p.id).length))}${held(s, p.id).length ? `<p>They live by ${held(s, p.id).map(ideaName).join(", ")}.</p>` : ""}${s.creeds?.some((c) => c.by === p.id) ? `<p>They founded ${esc(s.creeds.find((c) => c.by === p.id)!.name)}.</p>` : ""}` };
   }
+  if (kind === "creed") { const c = s.creeds?.[Number(a)]; return c ? { title: esc(upper(c.name)), body: `<p>A creed the ${esc(s.players[c.by].name)} founded in ${s.sites[c.site].name} on turn ${c.turn}.</p>${line("Places that follow it", String(Object.values(s.sites).filter((x) => x.creed === Number(a)).length))}${line("Won from other peoples", String(c.won.length))}<p>${CREED_TEXT}</p>` } : null; }
   if (kind === "calc") return working(s, a, rest);
   return null;
 }
@@ -129,6 +145,7 @@ export function names(s: GameState): Map<string, string> {
   const m = new Map<string, string>();
   for (const p of s.players) if (p.alive) { m.set(p.name, `people:${p.id}`); if (p.people) m.set(shortName(p), `people:${p.id}`); }
   for (const x of Object.values(s.sites)) m.set(x.name, `site:${x.key}`);
+  s.creeds?.forEach((c, i) => { m.set(c.name, `creed:${i}`); m.set(upper(c.name), `creed:${i}`); });
   for (const a of s.armies) m.set(a.name, `army:${a.id}`);
   return m;
 }

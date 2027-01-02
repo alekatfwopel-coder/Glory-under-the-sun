@@ -9,6 +9,7 @@ import { esc, n0, pct, turns } from "./text.ts";
 /** Everything the player sees of the peoples. Numbers are read from config. */
 const by = (id: PeopleId, on: EffectKey) => pct(Math.abs((C.peoples[id].effects as readonly Effect[]).find((e) => e.on === on)!.by));
 const kin = (C.peoples.kuhrazi.effects as readonly Effect[]).find((e) => e.on === "festivals")!.by + 1, buy = C.peoples.azgharid.bought, held = C.peoples.jundari, spreads = C.peoples.farhavid.spreads, capital = C.peoples.vasilarii.capital, grants = C.peoples.toghrani.grants, ob = C.peoples.nebhari.obelisk, plant = C.peoples.antheriad.plants;
+const learns = C.peoples.zahrenid.learns, ways = (n: number) => (n === 2 ? "twice" : `${n} times`);
 interface Words { /** Who they are, in a few words. */ who: string; gift: string; price: string; why: string; map: string; panel: string }
 export const PEOPLE: Record<PeopleId, Words> = {
   qorridim: {
@@ -76,6 +77,12 @@ export const PEOPLE: Record<PeopleId, Words> = {
     gift: `They can found a Community outright on empty land. It starts at ${plant.unity}% Unity, with no spoiled ground to hold it back.`,
     price: `That costs ${pct(plant.cost - 1)} more than a Settlement, and Unity grows ${by("antheriad", "unityGrowth")} slower in all their Communities. Such a place has no gifts from a past, and can't become a City for ${plant.settle} turns.`,
     why: "The streets are straight, the theatre is finished, and nobody here knows their neighbour.", map: "#4a4f9c", panel: "#a7adf5",
+  },
+  zahrenid: {
+    who: "Everyone’s ideas, and no one’s kin",
+    gift: `Ideas reach them ${ways(learns.hears)} as fast, and they can live by ${learns.lives} at once, two of them on the same bar.`,
+    price: `Their own Ideas leave them ${ways(learns.tells)} as fast too, and Unity grows ${by("zahrenid", "unityGrowth")} slower in Communities.`,
+    why: "The prince writes verses, his vezier corrects them, and both are quoted abroad by spring.", map: "#0a6f96", panel: "#67d3f5",
   },
 };
 export const PEOPLE_IDS = Object.keys(PEOPLE) as PeopleId[];

@@ -1,10 +1,20 @@
 import { CONFIG as C } from "../config.ts";
 import type { Good, Personality, Site, SiteType, Tier } from "../engine/types.ts";
 
-export const n0 = (x: number) => Math.round(x).toLocaleString("en-US");
-export const n1 = (x: number) => (Math.abs(x) >= 100 ? n0(x) : String(Math.round(x * 10) / 10));
-export const signed = (x: number, f = n0) => (x > 0 ? `+${f(x)}` : x < 0 ? `−${f(-x)}` : "0");
-export const pct = (x: number) => `${Math.round(x * 100)}%`;
+const show = (x: number, least: number, most: number) => (Math.abs(x) < 0.5 / 10 ** most ? 0 : x).toLocaleString("en-US", { minimumFractionDigits: least, maximumFractionDigits: most });
+/** Things that are counted whole, such as turns and sites. */
+export const n0 = (x: number) => show(x, 0, 0);
+/** Anything that can have a decimal shows exactly one. */
+export const n1 = (x: number) => show(x, 1, 1);
+/** Small gains, where one decimal would say nothing. */
+export const few = (x: number) => (Math.abs(x) < 1 ? show(x, 1, 2) : n1(x));
+/** Prices and rules, which are mostly whole: one decimal only if there is something in it. */
+export const nt = (x: number) => show(x, 0, 1);
+/** In tooltips: up to three decimals, and no empty ones. */
+export const full = (x: number) => show(x, 0, 3);
+export const signed = (x: number, f = n1) => (x > 0 ? `+${f(x)}` : x < 0 ? `−${f(-x)}` : "0");
+export const pct = (x: number) => `${nt(x * 100)}%`;
+export const fullPct = (x: number) => `${full(x * 100)}%`;
 export const turns = (n: number) => `${n} turn${n === 1 ? "" : "s"}`;
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -24,4 +34,4 @@ export const PERSONALITY: Record<Personality, { name: string; text: string }> = 
   raider: { name: "Raider", text: "Keeps proud Communities and lives by sacking yours." },
   balanced: { name: "Balanced", text: "A few Cities, good garrisons, strikes when it's easy." },
 };
-export const barWord = (x: Site) => (x.tier === "city" ? n1(x.bar) : `${Math.round(x.bar)}%`);
+export const barWord = (x: Site) => (x.tier === "city" ? n1(x.bar) : `${n1(x.bar)}%`);

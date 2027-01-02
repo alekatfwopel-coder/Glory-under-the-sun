@@ -1,6 +1,6 @@
 import { BUILDINGS, CARD_LEGACIES, type Fx, type Legacy } from "../buildings.ts";
 import { CONFIG as C } from "../config.ts";
-import type { BuildingId, CustomId, GameState, LegacyId, PeopleId, Site, Tier, TraitId } from "./types.ts";
+import type { BuildingId, CustomId, GameState, LegacyId, PeopleId, Site, SiteType, Tier, TraitId } from "./types.ts";
 
 /**
  * Lasting changes to the rules of a site, written as data in config. The formulas ask "what changes
@@ -12,7 +12,7 @@ export type EffectKey =
   | "output" | "culture" | "bill" | "appetite" | "ideas" | "defundShare"
   | "extractionGrowth" | "unityGrowth" | "luxuryGrowth" | "extractionDrain" | "unityDrain"
   | "trouble" | "foul" | "foulsFrom" | "fouledBy" | "draws" | "floodLoss" | "inherits"
-  | "tiring" | "defence" | "attackerLoss" | "army" | "armyUpkeep" | "cityPay" | "garrisonDrain" | "heal" | "homeUnity" | "raiseHealth" | "songs"
+  | "tiring" | "defence" | "attackerLoss" | "army" | "armyUpkeep" | "cityPay" | "garrisonDrain" | "heal" | "homeUnity" | "raiseHealth" | "songs" | "raiseCost" | "grace" /** turns at 100% before trouble */ | "cityDrill" /** Unity added to an army raised in a City */ | "obeliskCost"
   | "buildCost" | "repairCost" | "monumentCost" | "monumentCulture" | "foundCost" | "secession" | "prize"
   | "vein" /** what the land's vein gives in gold */
   | "sellPrice" | "healAll" | "cleanAll" | "hated" /** felt by the whole people, or by whoever attacks them */
@@ -23,15 +23,19 @@ export type EffectKey =
   | "crossing" | "pilgrims" /** Culture for each old Unity let go */ | "ideasFromUnity" | "give" /** of `good`, each turn */ | "now" /** once, when finished */ | "onFlood"
   | "unityStart" | "troubleFrom" | "extractionCap" | "canalReach" | "moves" | "slotBar" | "windfall" /** 0 to this much gold */ | "matchmaking" /** Unity for the nearest other Community */ | "lift" /** Unity a turn here */
   | "luxuryUse" /** Luxury above this makes no Culture */ | "oldGood" | "lender"
+  // Felt by a whole people wherever they are, as shares or amounts
+  | "foundReach" | "foundPrice" | "foundStart" | "buyPrice" | "raids" | "hungrier" /** stores of places they besiege */ | "freeCopies"
   // Switches
   | "loseTrait" | "fellsAt" | "unityHold" | "noRestraint" | "monumentAgain" | "foresight" | "remember"
   // War round
   | "stores" | "sortie" | "awe" | "slowsFoes"
   // Peoples
-  | "festivals" | "drill" /** Unity added to an army bought here */ | "clears" /** debt in your Communities nearby */ | "hauling" /** Extraction an obelisk uses */;
+  | "festivals" | "drill" /** Unity added to an army bought here */ | "clears" /** debt in your Communities nearby */ | "hauling" /** Extraction an obelisk uses */ | "thought" /** one more great thought for a whole people */;
 export interface Effect extends Omit<Fx, "in"> {
   /** Tiers it works in. */
   in: readonly Tier[];
+  /** Kinds of land it works on, if not all. */
+  types?: readonly SiteType[];
   // `by`: share added to the figure (0.2 is a fifth more, -0.4 is two fifths less), or an amount.
   // `grows`: grows with the site's own bar, in full at 100, or at Luxury 50 in a City. `fades`: the other way round.
   // `from`: nothing until this much on the bar, then grows evenly to full at 100. `cap`: the most it can come to, where it counts things.
@@ -39,7 +43,7 @@ export interface Effect extends Omit<Fx, "in"> {
   wears?: boolean;
 }
 /** One reason a figure is not what it would be elsewhere. `at` is how much of it is at work, 0 to 1 (an Archive can double it). */
-export interface Cause { id: CustomId | PeopleId | TraitId | BuildingId | LegacyId; kind: "land" | "people" | "custom" | "building" | "legacy"; label: string; by: number; at: number; times: number; e: Effect }
+export interface Cause { id: CustomId | PeopleId | TraitId | BuildingId | LegacyId | "patron" | "creed"; kind: "land" | "people" | "custom" | "building" | "legacy" | "faith"; label: string; by: number; at: number; times: number; e: Effect }
 /** What a whole people brings to every site: who they are, then the customs they keep. */
 export type Habits = readonly (CustomId | PeopleId)[];
 
@@ -67,18 +71,24 @@ const CUSTOM = index(Object.entries(C.customs.list).map(([id, t]) => [id, t.name
 const PEOPLE = index(Object.entries(C.peoples).map(([id, t]) => [id, t.name, t.effects as readonly Effect[], ALL]));
 const BUILT = index(Object.entries(BUILDINGS).map(([id, b]) => [id, b.name, b.effects, [b.tier]]));
 const LEFT = index(Object.entries(LEGACY).map(([id, l]) => [id, l.name, l.effects, ALL]));
+const FAITH = index([["patron", "", C.faith.patron.effects as readonly Effect[], ALL], ["creed", C.faith.creed.name, C.faith.creed.effects as readonly Effect[], ALL]]);
+/** The god each kind of place keeps. */
+export const GODS: Record<SiteType, string> = { mine: "The Smith Below", floodplain: "The River Mother", canal: "The Keeper of Measures", oasis: "The Lady of the Well" };
+/** Whether its old god is still the one it prays to. */
+export const keepsGod = (x: Site) => !!x.god && x.tier !== "settlement" && x.creed === undefined;
 const NO_CAUSE: Cause[] = [];
 
 export function causes(on: EffectKey, x: Site, habits: Habits, at?: number): Cause[] {
   const land = x.traits?.length ? LAND[on] : undefined, custom = habits.length ? CUSTOM[on] : undefined, folk = habits.length ? PEOPLE[on] : undefined;
   const built = x.buildings.length && !x.idle ? BUILT[on] : undefined, left = x.legacies?.length ? LEFT[on] : undefined;
-  if (!land && !custom && !folk && !built && !left) return NO_CAUSE;
+  const holy = x.tier !== "settlement" && (x.god || x.creed !== undefined) ? FAITH[on] : undefined;
+  if (!land && !custom && !folk && !built && !left && !holy) return NO_CAUSE;
   const out: Cause[] = [];
   const add = (from: Index[EffectKey], id: Cause["id"], kind: Cause["kind"], scale: number) => {
     const hit = from![id];
-    if (hit) for (const e of hit.list) if (e.in.includes(x.tier)) {
+    if (hit) for (const e of hit.list) if (e.in.includes(x.tier) && (!e.types || e.types.includes(x.type))) {
       const g = (kind === "custom" && e.grows && at !== undefined ? at : strength(e, x)) * scale;
-      out.push({ id, kind, label: hit.label, by: e.by, at: g, times: Math.max(0, 1 + e.by * g), e });
+      out.push({ id, kind, label: hit.label || GODS[x.type], by: e.by, at: g, times: Math.max(0, 1 + e.by * g), e });
     }
   };
   if (land) for (const id of x.traits!) add(land, id, "land", 1);
@@ -86,8 +96,12 @@ export function causes(on: EffectKey, x: Site, habits: Habits, at?: number): Cau
   if (left) for (const l of x.legacies!) add(left, l.id, "legacy", l.at);
   if (folk) for (const id of habits) add(folk, id, "people", 1);
   if (custom) for (const id of habits) add(custom, id, "custom", 1);
+  if (holy) add(holy, x.creed !== undefined ? "creed" : "patron", "faith", 1);
   return out;
 }
+/** What their Ideas change for a whole people, wherever they are, as an amount. */
+export const wide = (on: EffectKey, habits: Habits) => { let t = 0; const d = CUSTOM[on]; if (d) for (const id of habits) for (const e of d[id]?.list ?? []) t += e.by; return t; };
+export const wideOf = (on: EffectKey, habits: Habits) => habits.filter((id) => CUSTOM[on]?.[id]).map((id) => CUSTOM[on]![id]!.label).join(" and ");
 /** What the figure is multiplied by, all told. */
 export const mod = (on: EffectKey, x: Site, habits: Habits = NONE, at?: number) => { let m = 1; for (const c of causes(on, x, habits, at)) m *= c.times; return m; };
 /** For effects that are an amount in themselves, such as a share of output paid again in gold. */

@@ -190,7 +190,7 @@ it("only the Colonists found a Community outright, at a price and with no debt",
   const t = act(s, 0, a), x = t.sites[k];
   expect(x).toMatchObject({ tier: "community", debt: 0, bar: C.peoples.antheriad.plants.unity });
   expect(500 - t.players[0].goods.materials).toBe(Math.round(R.foundingCost(s, 0, k) * C.peoples.antheriad.plants.cost));
-  expect(F.growthOf(x, habitsOf(t, 0))).toBeCloseTo(C.unity.growth * 0.75);
+  expect(F.growthOf(x, habitsOf(t, 0))).toBeCloseTo(C.unity.growth * 0.75 * 1.1);
   // Not a City bought in one turn
   const up = { type: "advance", site: k } as const, settle = C.peoples.antheriad.plants.settle;
   expect(whyNot(t, 0, up)).toContain("just arrived"); expect(compare(t, k)!.now.advanceIn).toBe(settle);

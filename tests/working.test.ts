@@ -4,7 +4,8 @@ import * as R from "../src/engine/rules.ts";
 import type { GameState } from "../src/engine/types.ts";
 import { aiTurn } from "../src/ai/ai.ts";
 import { lookUp } from "../src/ui/glossary.ts";
-import { customsPanel } from "../src/ui/customs.ts";
+import { ideasPanel } from "../src/ui/ideas.ts";
+import { faithPanel } from "../src/ui/faith.ts";
 import * as P from "../src/ui/panels.ts";
 import { LESSONS, AT } from "../src/ui/tutorial.ts";
 
@@ -25,15 +26,15 @@ function check(s: GameState, html: string) {
     seen.set(what, (seen.get(what) ?? 0) + 1);
     if (want === undefined) continue;
     const got = nums(t!.body);
-    if (!got.some((g) => Math.abs(g - want) <= 0.51 || Math.abs(Math.abs(g - 1) * 100 - want) <= 0.51)) wrong.set(what, `turn ${s.turn}, ${m[1]} shows "${m[2]}" but its working says ${plain(t!.body).replace(/\s+/g, " ")}`);
+    if (!got.some((g) => Math.abs(g - want) <= 0.06 || Math.abs(Math.abs(g - 1) * 100 - want) <= 0.11)) wrong.set(what, `turn ${s.turn}, ${m[1]} shows "${m[2]}" but its working says ${plain(t!.body).replace(/\s+/g, " ")}`);
     for (const n of t!.body.matchAll(/data-tip="([^"]+)"/g)) expect(lookUp(s, n[1]), `${m[1]} > ${n[1]}`).not.toBeNull();
   }
 }
-it.each([[4242, "raider"], [77, "builder"], [9, "balanced"]] as const)("map %i: every figure shows working that adds up to it", (seed, me) => {
-  let s = newGame({ seed, players: ([me, "raider", "builder"] as const).map((personality, i) => ({ human: i === 0, personality, people: (["azgharid", "jundari", "kuhrazi", "temeshti", "qorridim", "ashuvari"] as const)[i + (seed % 2 ? 3 : 0)] })) });
+it.each([[4242, "raider"], [77, "builder"], [9, "balanced"], [12, "balanced"]] as const)("map %i: every figure shows working that adds up to it", (seed, me) => {
+  let s = newGame({ seed, players: ([me, "raider", "builder"] as const).map((personality, i) => ({ human: i === 0, personality, people: seed === 12 ? (["zahrenid", "toghrani", "farhavid"] as const)[i] : (["azgharid", "jundari", "kuhrazi", "temeshti", "qorridim", "ashuvari"] as const)[i + (seed % 2 ? 3 : 0)] })) });
   for (let t = 0; t < 99 && !s.over; t++) {
     if (t % 6 === 0) {
-      check(s, P.topBar(s, 0) + P.overview(s, 0, []) + P.ledgerPanel(s, 0) + customsPanel(s, 0));
+      check(s, P.topBar(s, 0) + P.overview(s, 0, []) + P.ledgerPanel(s, 0) + ideasPanel(s, 0) + faithPanel(s, 0));
       for (const [k, h] of Object.entries(s.map.hexes)) if (h.spot || R.armyAt(s, k)) check(s, P.hexPanel(s, 0, k, null, {}));
     }
     for (const a of R.armiesOf(s, 0)) for (const to of R.targets(s, a).keys()) check(s, P.battleDialog(s, a, to) + P.battleDialog(s, a, to, true));
@@ -58,5 +59,5 @@ it("every figure of a siege, a relief and an offer shows its working", () => {
 });
 it("covers the figures of the fork between occupying and sacking", () => {
   expect([...wrong.values()]).toEqual([]);
-  for (const w of ["take", "spend", "cultureafter", "billafter", "fall", "ruin", "chance", "keep", "won", "path", "gap", "ideas"]) expect(seen.get(w), w).toBeGreaterThan(0);
+  for (const w of ["take", "spend", "cultureafter", "billafter", "fall", "ruin", "chance", "keep", "won", "path", "gap", "ideas", "faith", "faithat", "hear", "belief", "fame", "creedprice"]) expect(seen.get(w), w).toBeGreaterThan(0);
 });

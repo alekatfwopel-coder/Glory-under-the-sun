@@ -1,5 +1,5 @@
 import { CONFIG as C } from "../config.ts";
-import { causes, extra, has, mod, type Habits } from "./effects.ts";
+import { causes, extra, has, mod, wide, type Habits } from "./effects.ts";
 import type { Site } from "./types.ts";
 
 const NONE: Habits = [];
@@ -22,7 +22,7 @@ export const luxuryBill = (l: number) => (l * (l + C.luxury.costOffset)) / C.lux
 export const priceLevel = (glut: number) => Math.pow(2, -glut / C.trade.halving);
 /** Gold for selling n. Each unit sells at the price the last one left behind. */
 export const saleGold = (glut: number, n: number) => ((priceLevel(glut) - priceLevel(glut + n)) * C.trade.halving) / Math.LN2 / C.trade.surplusPerGold;
-export const buyGold = (glut: number, n: number) => saleGold(glut - n, n) * C.trade.buyMarkup;
+export const buyGold = (glut: number, n: number, markup: number = C.trade.buyMarkup) => saleGold(glut - n, n) * markup;
 
 /** A City's gold bill, with what its people's customs do to it. */
 export const bill = (x: Site, habits: Habits) => luxuryBill(x.bar) * mod("bill", x, habits) * (x.fine ? 1 + C.cards.fine : 1);
@@ -76,6 +76,8 @@ export function stepBars(site: Site, { seep, flood: water, hungry, habits = NONE
     s.debt = site.debt - loosened(site, habits);
   }
   s.trouble = s.tier !== "city" && !s.quiet && s.bar >= troubleFrom(site) ? s.trouble + 1 : 0;
+  const grace = s.trouble === 1 && s.tier === "community" ? wide("grace", habits) : 0;
+  if (grace > (s.eased ?? 0)) { s.eased = (s.eased ?? 0) + 1; s.trouble = 0; } else if (s.eased && s.bar < troubleFrom(site)) delete s.eased;
   if (!s.trouble) s.unpaid = false;
   for (const k of ["quiet", "slack", "strike", "fine"] as const) if (s[k]) { s[k]!--; if (!s[k]) delete s[k]; }
   return s;
@@ -98,8 +100,10 @@ export function cityCulture(site: Site, cut: number, habits: Habits): number {
 export const usefulLuxury = (x: Site) => (has("luxuryUse", x) ? Math.min(x.bar, extra("luxuryUse", x)) : x.bar);
 export const ideas = (x: Site, habits: Habits) => x.bar * C.luxury.ideasPerLuxury * mod("ideas", x, habits) + extra("ideasFromUnity", x) * loosened(x, habits);
 /** Culture from the festivals of a close-knit Community. */
-export const kinCulture = (x: Site, habits: Habits) => (x.tier === "community" ? (C.scoring.kinMost * Math.max(0, x.bar - C.scoring.kinFrom)) / (100 - C.scoring.kinFrom) * mod("festivals", x, habits) : 0);
+export const kinCulture = (x: Site, habits: Habits) => (x.tier === "community" ? (C.scoring.kinMost * Math.max(0, x.bar - C.scoring.kinFrom)) / (100 - C.scoring.kinFrom) * (1 + extra("festivals", x, habits)) : 0);
 /** Culture from a holy hill as the old loyalties loosen. */
 export const pilgrims = (x: Site, habits: Habits) => (x.tier === "city" ? extra("pilgrims", x) * loosened(x, habits) : 0);
 /** The Extraction above which a site fouls its neighbours. */
-export const foulsFrom = (x: Site) => C.pollution.threshold * mod("foulsFrom", x, NONE);
+export const foulsFrom = (x: Site, habits: Habits) => C.pollution.threshold * mod("foulsFrom", x, habits);
+/** Faith a Community makes in a turn. */
+export const faith = (x: Site) => (x.tier === "community" && !x.wreck && x.owner >= 0 && x.bar >= C.faith.from ? x.bar * C.faith.perUnity : 0);

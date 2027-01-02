@@ -5,13 +5,20 @@ export type Tier = "settlement" | "community" | "city";
 export type SiteType = "mine" | "floodplain" | "canal" | "oasis";
 export type Terrain = "sand" | "hills" | "river" | "mountain";
 export type Personality = "builder" | "raider" | "balanced";
-export type PeopleId = "qorridim" | "temeshti" | "ashuvari" | "kuhrazi" | "azgharid" | "jundari" | "farhavid" | "vasilarii" | "toghrani" | "nebhari" | "antheriad";
+export type PeopleId = "qorridim" | "temeshti" | "ashuvari" | "kuhrazi" | "azgharid" | "jundari" | "farhavid" | "vasilarii" | "toghrani" | "nebhari" | "antheriad" | "zahrenid";
 export type BuildingId = keyof typeof BUILDINGS;
 export type CardId = keyof typeof CARDS;
 /** A gift or scar is known by the building that left it, or by its own name if a trouble did. */
 export type LegacyId = BuildingId | keyof typeof CARD_LEGACIES;
 export type CustomBar = "extraction" | "unity" | "luxury";
-export type CustomId = "fallow" | "wells" | "digging" | "guestright" | "bloodprice" | "sworn" | "granaries" | "simpletable" | "patronage";
+/** An Idea. The first nine were the customs of earlier versions, and saves still call them that. The last twelve belong to one people each. */
+export type CustomId = "fallow" | "wells" | "digging" | "guestright" | "bloodprice" | "sworn" | "granaries" | "simpletable" | "patronage"
+  | "furnace" | "calendar" | "starroads" | "hillwatch" | "harvest" | "ancestors" | "writtenlaw" | "script" | "siegecraft"
+  | "longride" | "bills" | "furrow" | "oath" | "barracks" | "shareout" | "ledgers" | "fire" | "muster" | "cord" | "charter" | "paper";
+/** An Idea somebody has thought of: who, where and when, and the other peoples who have taken it up since. */
+export interface Invention { id: CustomId; by: number; site: HexKey; turn: number; takers: number[]; /** Nobody knows it any more. */ lost?: boolean }
+/** A shared creed: who founded it, where, and the places of other peoples it has won so far. */
+export interface Creed { name: string; by: number; site: HexKey; turn: number; won: HexKey[] }
 export type TraitId =
   | "highrock" | "ruins" | "holyhill"
   | "copper" | "salt" | "marble" | "pitch" | "pigment" | "turquoise"
@@ -66,6 +73,24 @@ export interface Site {
   rooted?: number;
   /** Obelisks raised from its Extraction. */
   obelisks?: number;
+  /** Has a patron god from its first day as a Community. The tutorial's places have none. */
+  god?: boolean;
+  /** The creed it follows, by its place in the list. Without one it keeps its patron god. */
+  creed?: number;
+  /** How far each creed has got here, 0 to 100. */
+  belief?: Record<number, number>;
+  /** Turns left of holding to the old gods, and of a preacher's visit. */
+  steadfast?: number; preached?: { creed: number; left: number };
+  /** The temple of its god is being paid for. */
+  temple?: boolean;
+  /** Ideas its people know, and how far others have got in reaching it, 0 to 100. */
+  knows?: CustomId[]; hears?: Partial<Record<CustomId, number>>;
+  /** It has had the one great thought of its life. */
+  thought?: boolean;
+  /** Was ever besieged as a City. */
+  besieged?: boolean;
+  /** Turns at 100% that an Idea has held trouble off. */
+  eased?: number;
   /** Consecutive turns spent at 100%. */
   trouble: number;
   /** Repairs or feud costs went unpaid last turn. */
@@ -129,6 +154,8 @@ export interface Army {
   siege?: HexKey | null;
   /** Beaten, or fresh from a host: it must go home before it joins another host or attacks. */
   spent?: "host" | "beaten" | null;
+  /** Turns left of a blessing: it doesn't tire. */
+  blessed?: number;
 }
 
 export interface Player {
@@ -141,8 +168,11 @@ export interface Player {
   cultureFromConquest: number;
   /** Where the rest came from, conquest aside. What is missing was made by Cities. Older saves lack it. */
   small?: { songs: number; kin: number; works: number };
+  /** Learning in store. Called Ideas before those became things of their own. */
   ideas: number;
-  /** Lasting habits bought with Ideas, one for each bar at most. Older saves lack it. */
+  /** Faith in store, and pilgrimages called so far. Older saves lack them. */
+  faith?: number; pilgrimages?: number;
+  /** The Ideas they live by, one for each bar. Older saves lack it. */
   customs?: CustomId[];
   /** Who they are, and so what they are good at. The tutorial and older saves have none. */
   people?: PeopleId;
@@ -151,7 +181,7 @@ export interface Player {
 
 export type EventKind =
   | "advance" | "found" | "trouble" | "flood" | "battle" | "occupy" | "sack"
-  | "defund" | "secede" | "army" | "build" | "repair" | "hunger" | "custom" | "card" | "song" | "siege" | "raid" | "end";
+  | "defund" | "secede" | "army" | "build" | "repair" | "hunger" | "custom" | "card" | "song" | "siege" | "raid" | "end" | "idea" | "faith";
 export interface GameEvent { turn: number; kind: EventKind; players: number[]; hex?: HexKey; text: string;
   /** Figures in the text that can show their working: the words, and the tooltip behind them. */
   marks?: [string, string][] }
@@ -185,6 +215,8 @@ export interface GameState {
   stats: Stats;
   /** How flooded the market is: units sold and not yet absorbed. Below zero, units bought. Saves from before the market lack it. */
   market?: { grain: number; materials: number };
+  /** Every Idea thought of so far, and every creed founded. Older saves lack them. */
+  invented?: Invention[]; creeds?: Creed[];
   over: boolean;
   winner: number | null;
 }
@@ -201,7 +233,12 @@ export type Action =
   | { type: "defund"; site: HexKey }
   | { type: "sell"; good: "grain" | "materials"; amount: number }
   | { type: "buy"; good: "grain" | "materials"; amount: number }
+  | { type: "think"; site: HexKey; id: CustomId }
   | { type: "custom"; id: CustomId }
+  | { type: "copy"; site: HexKey; id: CustomId }
+  | { type: "cleanse" | "preach" | "steadfast" | "creed" | "temple"; site: HexKey }
+  | { type: "bless"; army: number }
+  | { type: "pilgrimage" }
   | { type: "raise"; site: HexKey }
   | { type: "disband"; army: number }
   | { type: "move"; army: number; to: HexKey }

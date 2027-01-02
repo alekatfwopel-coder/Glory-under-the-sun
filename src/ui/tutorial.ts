@@ -8,17 +8,18 @@ import * as R from "../engine/rules.ts";
 import type { Action, GameState, HexKey, Site } from "../engine/types.ts";
 import { good } from "./art.ts";
 import { warnings } from "./panels.ts";
-import { n0, n1, pct, turns } from "./text.ts";
+import { n1, nt as n0, pct, turns } from "./text.ts";
 import { traitName } from "./land.ts";
-import { customName } from "./customs.ts";
+import { ideaName } from "./ideas.ts";
 import { num } from "./working.ts";
 
 /**
  * The tutorial runs on the real engine and the real screens. Each lesson sets up its own position,
  * then walks through steps. A step with `done` waits for the player to do the thing; the rest have a Next button.
  */
+export type View = "map" | "ledger" | "ideas" | "faith";
 export interface Ctx {
-  g: GameState; sel: HexKey | null; army: number | null; view: "map" | "ledger" | "customs"; dialog: boolean;
+  g: GameState; sel: HexKey | null; army: number | null; view: View; dialog: boolean;
   /** A tooltip is open. */
   tip: boolean;
   /** The match as it was when this step began. */
@@ -47,9 +48,10 @@ export const AT = { mine: "4,1", mine2: "3,2", canal: "3,-3", canal2: "3,-2", ca
 // ---------- setting up positions ----------
 /** Plain land, so the lessons can teach one thing at a time. The lesson on land puts a trait back. */
 const base = () => {
-  const g = newGame({ seed: 4242, players: [{ human: true, personality: "balanced" }, { human: false, personality: "builder" }] });
+  const g = newGame({ seed: 4242, players: [{ human: true, personality: "balanced" }, { human: false, personality: "builder" }], plain: true });
   for (const h of Object.values(g.map.hexes)) { if (h.spot?.poor) delete h.spot; else if (h.spot) delete h.spot.traits; }
-  for (const x of Object.values(g.sites)) delete x.traits;
+  // Thoughts wait for the lesson that explains them.
+  for (const x of Object.values(g.sites)) { delete x.traits; x.thought = true; }
   return g;
 };
 function change(g: GameState, f: (g: GameState) => void): GameState {
@@ -60,7 +62,7 @@ function change(g: GameState, f: (g: GameState) => void): GameState {
 function put(g: GameState, key: HexKey, name: string, o: Partial<Site>) {
   g.sites[key] = {
     key, name, type: g.map.hexes[key].spot!.type, tier: "settlement", owner: ME, bar: 0, debt: 0, trouble: 0, unpaid: false,
-    buildings: [], defunded: false, cooldown: 0, lastPay: null, wreck: 0, secededFrom: null, ...o,
+    buildings: [], defunded: false, cooldown: 0, lastPay: null, wreck: 0, secededFrom: null, thought: true, ...o,
   };
 }
 const goods = (g: GameState, grain: number, materials: number, gold: number) => { g.players[ME].goods = { grain, materials, gold }; };
@@ -268,10 +270,12 @@ export const LESSONS: Lesson[] = [
       { title: "Borrowed time", at: inSite(AT.mine, "aside .facts"), say: () => `<p>Luxury keeps growing while it is defunded, so you come back to a bigger bill than the one you ran from.</p><p>If you can't pay even the ${pct(C.defund.payShare)}, the City gets nothing and has a <b>${pct(C.defund.secessionChance)} chance each turn to secede</b> and become a free City. You may retake it, but you can't sack it.</p>` },
       { title: "Shape its appetite", at: inSite(AT.mine, "aside .slots"), say: () => `<p>A City's buildings pull in opposite directions. Restraint holds it back: a <b>House of Austere Law</b> halves how fast Luxury grows, for a little less Culture. Splendour feeds it: a <b>Festival Ground</b> doubles it, for when you have gold but few turns left. A <b>Monument</b> simply buys ${BUILDINGS.monument.effects[0].by} Culture for ${BUILDINGS.monument.cost} gold.</p><p>Each City knows one building of each kind, and each needs ${C.slots.upkeep.city} materials a turn.</p>` },
       {
-        title: "What Ideas are for", say: (c) => `<p>Cities make <b>Ideas</b> as well as Culture. You have ${num(n0(c.was.players[ME].ideas), "calc:ideas:")}.</p><p>Ideas buy <b>customs</b>: lasting habits of your whole people, at every site. You can keep one for each bar. The first costs ${C.customs.costs[0]}, the second ${C.customs.costs[1]} and the third ${C.customs.costs[2]}. Changing your mind costs ${C.customs.swapCost}.</p>`,
-        at: (c) => (c.view === "customs" ? 'aside [data-arg*="custom"]:not(:disabled)' : '.top [data-do="customs"]'), allow: (a) => a.type === "custom", done: (c) => !!c.g.players[ME].customs?.length, cue: "Open your Ideas at the top and take up any custom.",
+        title: "A great thought", enter: (g) => change(g, (n) => { delete n.sites[AT.mine].thought; }),
+        say: () => `<p>A place whose bar runs high can have one <b>great thought</b> in its life: a Settlement at ${C.customs.thinkAt.extraction}% Extraction, a Community at ${C.customs.thinkAt.unity}% Unity, a City at ${C.customs.thinkAt.luxury} Luxury. What it thinks of depends on its land.</p><p>That is how your people come by <b>Ideas</b>: lasting habits at every site you hold. Each can be thought of only once in the world, so a rival may get there first.</p>`,
+        at: inSite(AT.mine, actBtn("think")), allow: (a) => a.type === "think", done: (c) => !!c.g.players[ME].customs?.length, cue: "Select the City and choose its thought.",
       },
-      { title: "Fit the custom to your plan", at: () => "aside .opt.kept", say: (c) => `<p>Your people now keep ${customName(c.g.players[ME].customs![0])}. Point at any figure it touches and you will find it in the working.</p><p>Choose what suits your sites. Deep Digging is for those who wait. Guest-Right is for those who crown close-knit Communities. Your rivals choose too, and the news tells you what they took up.</p>` },
+      { title: "Ideas travel", at: (c) => (c.view === "ideas" ? "aside .opt.kept" : '.top [data-do="ideas"]'), say: (c) => `<p>Your people now live by ${ideaName(c.g.players[ME].customs![0])}. Point at any figure it touches and you will find it in the working.</p><p>You live by one Idea for each bar. Neighbours learn the Ideas you live by, and you learn theirs: fast where people are open to strangers, slowly where Unity or old Unity is high. If others take up your Idea, its birthplace makes a little Culture for good.</p><p>Cities also make <b>Learning</b>. It pays for changing an Idea, and for teaching one to a second place. If the only place that knows an Idea is taken or sacked, you lose it.</p>` },
+      { title: "And Faith", say: () => `<p>One thing these lessons leave out. In a real match your Communities also make <b>Faith</b>, more the more united they are.</p><p>It can cleanse spoiled land, bless an army so that it doesn't tire, or found a <b>creed</b> that spreads to your neighbours by itself. Armies that share a creed fight side by side without quarrelling. But Luxury wears a creed away, so a rich City soon believes in nothing.</p><p>Tap Faith at the top when you get there.</p>` },
     ],
   },
   {

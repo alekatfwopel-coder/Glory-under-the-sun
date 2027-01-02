@@ -8,7 +8,7 @@ import * as R from "../src/engine/rules.ts";
 import type { GameState, Site } from "../src/engine/types.ts";
 
 const start = (seed = 7, n = 2) =>
-  newGame({ seed, players: Array.from({ length: n }, () => ({ human: false, personality: "balanced" as const })) });
+  newGame({ seed, players: Array.from({ length: n }, () => ({ human: false, personality: "balanced" as const })), plain: true });
 const edit = (s: GameState, f: (s: GameState) => void) => { const c = structuredClone(s); f(c); return c; };
 const first = (s: GameState, p = 0) => R.sitesOf(s, p)[0];
 const make = (x: Site, o: Partial<Site>) => Object.assign(x, o);
@@ -263,17 +263,19 @@ describe("food", () => {
   });
 });
 
-describe("customs", () => {
+describe("Ideas people live by", () => {
   const site = (tier: Site["tier"]): Site => ({ ...first(start()), tier, bar: 0, traits: [] });
   const rich = (ideas: number) => { const s = newGame({ seed: 4242, players: [{ human: true, personality: "balanced" }, { human: false, personality: "builder" }] }); s.players[0].ideas = ideas; return s; };
-  it("cost 5, 15 and 30, one for each bar, and 10 to swap", () => {
-    let s = rich(60);
-    s = act(s, 0, { type: "custom", id: "digging" }); expect(s.players[0].ideas).toBe(55);
-    s = act(s, 0, { type: "custom", id: "wells" }); expect(s.players[0].ideas).toBe(45); expect(s.players[0].customs).toEqual(["wells"]);
-    s = act(s, 0, { type: "custom", id: "sworn" }); expect(s.players[0].ideas).toBe(30);
-    s = act(s, 0, { type: "custom", id: "patronage" }); expect(s.players[0].ideas).toBe(0);
-    expect(whyNot(s, 0, { type: "custom", id: "granaries" })).toBe("Costs 10 Ideas.");
+  it("are lived by one for each bar, free at first, and 10 to change", () => {
+    let s = rich(20);
+    first(s).knows = ["digging", "wells", "sworn", "patronage", "granaries"];
+    for (const id of ["digging", "sworn", "patronage"] as const) s = act(s, 0, { type: "custom", id });
+    expect(s.players[0].ideas).toBe(20);
+    s = act(s, 0, { type: "custom", id: "wells" }); expect(s.players[0].ideas).toBe(10); expect(s.players[0].customs).toEqual(["sworn", "patronage", "wells"]);
+    s = act(s, 0, { type: "custom", id: "granaries" }); expect(s.players[0].ideas).toBe(0);
+    expect(whyNot(s, 0, { type: "custom", id: "patronage" })).toBe("Costs 10 Learning.");
     expect(whyNot(s, 0, { type: "custom", id: "sworn" })).toMatch(/already/);
+    expect(whyNot(s, 0, { type: "custom", id: "script" })).toMatch(/Nobody/);
   });
   it("change only their own people's sites, and grow with the bar", () => {
     const city = { ...site("city"), bar: 25 }, full = { ...city, bar: 50 };
@@ -285,7 +287,8 @@ describe("customs", () => {
     expect(F.stepBars({ ...site("community"), debt: 100 }, { seep: 0, flood: 0, habits: ["digging"] }).debt).toBeCloseTo(97);
     expect(F.stepBars({ ...site("city"), debt: 100 }, { seep: 0, flood: 0, habits: ["guestright"] }).debt).toBeCloseTo(94.8);
     expect(F.growthOf(city, ["simpletable"])).toBeCloseTo(0.75);
-    const s = rich(5), t = act(s, 0, { type: "custom", id: "fallow" });
+    const s = rich(5); first(s).knows = ["fallow"];
+    const t = act(s, 0, { type: "custom", id: "fallow" });
     for (const k of Object.keys(t.sites)) t.sites[k].trouble = 3;
     const cost = (p: number) => R.ledger(t, p).expenses.filter((l) => l.label.endsWith("repairs"))[0].amount;
     expect([cost(0), cost(1)]).toEqual([4, 8]);
@@ -295,6 +298,7 @@ describe("customs", () => {
     for (const k of Object.keys(s.sites)) s.sites[k].bar = 0;
     s.sites["4,1"].bar = 100; s.sites["3,2"] = { ...s.sites["4,1"], key: "3,2", bar: 0 };
     expect(foul(s)).toBeCloseTo(0.4);
+    s.sites["4,1"].knows = ["wells"];
     const t = act(s, 0, { type: "custom", id: "wells" });
     expect(foul(t)).toBeCloseTo(0.24);
     t.sites["3,2"].owner = 1;
@@ -322,8 +326,8 @@ describe("the land", () => {
     expect(R.siteDefence(start(), on("mine", "city", 50, "highrock"))).toBe(40);
     expect(R.siteDefence(start(), on("mine", "city", 25, "highrock"))).toBe(30);
     expect(F.cityCulture(on("mine", "city", 50, "turquoise"), 0, [])).toBeCloseTo(6.5);
-    expect(F.foulsFrom(on("mine", "settlement", 70, "pigment"))).toBe(60);
-    expect(R.buildCost(on("mine", "city", 50, "marble"), "monument")).toBeCloseTo(120);
+    expect(F.foulsFrom(on("mine", "settlement", 70, "pigment"), [])).toBe(60);
+    expect(R.buildCost(start(), on("mine", "city", 50, "marble"), "monument")).toBeCloseTo(120);
     expect(R.boons(start(), on("mine", "city", 50, "ruins"), "monument")[0].amount).toBeCloseTo(18);
     const hill = { ...on("mine", "city", 0, "holyhill"), debt: 100 }, after = F.stepBars(hill, { seep: 0, flood: 0 });
     expect(after.debt).toBeCloseTo(96.8); expect(F.cityCulture(hill, 0, [])).toBeCloseTo(0.32);
