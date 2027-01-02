@@ -24,7 +24,7 @@ export type EffectKey =
   | "unityStart" | "troubleFrom" | "extractionCap" | "canalReach" | "moves" | "slotBar" | "windfall" /** 0 to this much gold */ | "matchmaking" /** Unity for the nearest other Community */ | "lift" /** Unity a turn here */
   | "luxuryUse" /** Luxury above this makes no Culture */ | "oldGood" | "lender"
   // Felt by a whole people wherever they are, as shares or amounts
-  | "foundReach" | "foundPrice" | "foundStart" | "buyPrice" | "raids" | "hungrier" /** stores of places they besiege */ | "freeCopies"
+  | "foundReach" | "foundPrice" | "foundStart" | "buyPrice" | "raids" | "dread" /** armies coming against a place */ | "hungrier" /** stores of places they besiege */ | "freeCopies"
   // Switches
   | "loseTrait" | "fellsAt" | "unityHold" | "noRestraint" | "monumentAgain" | "foresight" | "remember"
   // War round

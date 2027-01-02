@@ -2,7 +2,7 @@ import { pick } from "./rng.ts";
 
 /** Invented names only: no real peoples, places or rulers. */
 /** Peoples with no gift of their own: the tutorial's, and any match that names none. */
-export const PEOPLES = ["Tribes of Ilmar", "Tribes of Ossun", "Tribes of Yahal"];
+export const PEOPLES = ["Tribes of Ilmar", "Tribes of Ossun", "Tribes of Yahal", "Tribes of Sefrin", "Tribes of Dorrah", "Tribes of Ankhem", "Tribes of Lissar", "Tribes of Mehwar"];
 const START = ["Ash", "Bel", "Dor", "Hal", "Ish", "Kar", "Lem", "Mar", "Nim", "Or", "Qar", "Sab", "Tam", "Ur", "Yam", "Zan"];
 const MID = ["a", "e", "i", "o", "u", "ara", "eme", "ido"];
 const END = ["beth", "dun", "gar", "hesh", "kesh", "lat", "mun", "neth", "pesh", "rim", "shem", "tesh", "vath", "zur"];

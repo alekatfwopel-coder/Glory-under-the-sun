@@ -3,12 +3,14 @@ import { habitsOf, keepsGod, mod } from "../engine/effects.ts";
 import * as F from "../engine/formulas.ts";
 import type { StoryId } from "../stories.ts";
 import { chapterOf, offerOf, plan, slotsOpen, slotsUsed } from "../engine/build.ts";
-import { act, resolveTurn, whyNot } from "../engine/game.ts";
+import { carryOut, draft, resolveTurn, whyNot } from "../engine/game.ts";
 import { distance, neighbours } from "../engine/hex.ts";
 import * as H from "../engine/faith.ts";
+import * as W from "../engine/powers.ts";
+import { chance } from "../engine/hash.ts";
 import * as I from "../engine/ideas.ts";
 import * as R from "../engine/rules.ts";
-import type { Action, Army, CustomId, GameState, Good, HexKey, Site } from "../engine/types.ts";
+import type { Action, Army, CustomId, GameState, Good, HexKey, Power, Prize, Site } from "../engine/types.ts";
 
 /** `truce` stops an AI from starting fights; used to test the "if left alone" leg of the triangle. */
 export interface AiOptions { truce?: boolean }
@@ -18,16 +20,21 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
   let s = start;
   const who = s.players[p].people, P = { ...C.ai[s.players[p].personality], ...(who ? C.peoples[who].ai : {}) };
   if (!s.players[p].alive || s.over) return s;
+  s = draft(start); // one copy for the whole turn, rather than one for every move
+  /** Its ledger, worked out again only after it has done something. */
+  let known: R.Ledger | null = null;
+  const books = () => (known ??= R.ledger(s, p));
   const tryAct = (a: Action) => {
     if (whyNot(s, p, a)) return false;
-    s = act(s, p, a);
+    carryOut(s, p, a);
+    known = null;
     return true;
   };
   const left = () => C.match.turns - s.turn + 1;
 
   /** Would the gold hold out for the next while with one more City (or a captured one at `luxury`)? */
   const canFund = (extraLuxury = 0) => {
-    const L = R.ledger(s, p), span = Math.min(P.lookahead, left());
+    const L = books(), span = Math.min(P.lookahead, left());
     const income = L.income.filter((l) => l.good === "gold").reduce((t, l) => t + l.amount, 0);
     const spare = (["grain", "materials"] as const).reduce((t, g) => t + Math.max(0, L.net[g]) * 0.5, 0) / C.trade.surplusPerGold;
     const cities = R.sitesOf(s, p).filter((x) => x.tier === "city"), habits = habitsOf(s, p), rise = C.luxury.growth * mod("luxuryGrowth", { tier: "city", bar: 0, buildings: [] as Site["buildings"] } as Site, habits);
@@ -41,7 +48,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
 
   /** Grain gained a turn once today's Cities have grown a while, leaving aside what rots in a full store. */
   const grainTrend = () => {
-    const L = R.ledger(s, p), cities = R.sitesOf(s, p).filter((x) => x.tier === "city");
+    const L = books(), cities = R.sitesOf(s, p).filter((x) => x.tier === "city");
     return L.net.grain + L.spoiled - cities.reduce((t, x) => t + F.appetite({ ...x, bar: x.bar + Math.min(left(), C.ai.foodAhead) }, habitsOf(s, p)) - R.mealOf(s, x), 0);
   };
 
@@ -50,6 +57,23 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
   for (const { key } of R.sitesOf(s, p)) { const top = I.thoughts(s, s.sites[key]).sort((a, b) => likes(b) - likes(a))[0]; if (top) tryAct({ type: "think", site: key, id: top }); }
   for (const id of I.known(s, p).sort((a, b) => likes(b) - likes(a))) { const old = I.replaces(s, p, id); if (!old || likes(id) >= likes(old) + 2) tryAct({ type: "custom", id }); }
   for (const id of I.held(s, p)) if (s.players[p].ideas >= 2 * I.copyCost(s, p) && I.knownAt(s, p, id).length === 1) { const x = R.sitesOf(s, p).filter((y) => !y.knows?.includes(id) && !y.wreck).sort((a, b) => b.bar - a.bar)[0]; if (x) tryAct({ type: "copy", site: x.key, id }); }
+
+  // ---- The two powers: take the prize, pay debts, and hire while it is allowed ----
+  const temper = s.players[p].personality, gold = () => s.players[p].goods.gold;
+  /** Gold it could do without, leaving enough for its next few turns. */
+  const loose = () => Math.max(0, gold() + Math.min(0, books().net.gold) * 5 - 40);
+  const marks = s.powers ? W.POWERS.filter((w) => { const g = W.grudges(s, w).slice(0, 2).some((x) => x.player === p); return g; }) : [];
+  const liking = (w: Power, z: Prize) => z === "trade" ? (temper === "builder" ? 2.5 : 2) - (w ? (temper === "raider" ? -1 : 1) : 0) : z === "soldiers" ? (temper === "raider" ? 3.5 : 1) + (s.turn > 35 && marks.length ? 2 : 0) : likes(z);
+  const favourite = (w: Power) => W.prizes(s, w, p).sort((a, b) => liking(w, b) - liking(w, a))[0];
+  if (s.powers) {
+    const won = W.waiting(s, p), owed = s.powers.loans[p];
+    if (won) tryAct({ type: "prize", power: won.power, prize: favourite(won.power) });
+    if (owed && (gold() > owed.owed * 1.6 || s.turn >= C.powers.lands - 3)) tryAct({ type: "repay" });
+    for (const w of W.POWERS) if (R.dealOf(s, p, w)?.kind === "soldiers" && loose() > C.powers.hire.gold * 2.5) {
+      const at = R.sitesOf(s, p).filter((x) => !W.whyNotHire(s, p, w, x.key)).sort((a, b) => ["settlement", "community", "city"].indexOf(b.tier) - ["settlement", "community", "city"].indexOf(a.tier) || b.bar - a.bar)[0];
+      if (at) tryAct({ type: "hire", power: w, site: at.key });
+    }
+  }
 
   // ---- War first, while the board is known ----
   type Pick = "occupy" | "sack" | "raid";
@@ -202,9 +226,10 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
   // ---- Raise armies ----
   const seats = R.sitesOf(s, p).filter((x) => x.tier !== "settlement");
   for (const x of seats.sort((a, b) => b.bar - a.bar)) {
-    if (R.armiesOf(s, p).length >= Math.ceil(seats.length * P.armyShare) + R.sitesOf(s, p).filter((x) => x.fief).length) break;
+    const fear = marks.length > 0 && s.turn >= C.powers.signs - 2 && s.turn < C.powers.ends - 5;
+    if (R.armiesOf(s, p).filter((a) => a.hired === undefined).length >= Math.ceil(seats.length * (fear ? 1 : P.armyShare)) + R.sitesOf(s, p).filter((x) => x.fief).length) break;
     if (x.tier === "city" && !canFund()) continue;
-    if (x.tier === "community" && R.ledger(s, p).net.grain < C.army.grainUpkeep && s.players[p].goods.grain < 60) continue;
+    if (x.tier === "community" && books().net.grain < C.army.grainUpkeep && s.players[p].goods.grain < 60) continue;
     tryAct({ type: "raise", site: x.key });
   }
 
@@ -242,7 +267,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     const whole = R.plants(s, p) && R.priceOf(s, p, { site: spot.k, as: "community" }), all = R.sitesOf(s, p).length + 1;
     if (whole && mine.length >= Math.max(4, P.settlementShare * all) && left() > 20) {
       if (tryAct({ type: "found", site: spot.k, as: "community" })) continue;
-      if (s.players[p].goods.materials + 4 * R.ledger(s, p).net.materials >= whole) break;
+      if (s.players[p].goods.materials + 4 * books().net.materials >= whole) break;
     }
     if (!tryAct({ type: "found", site: spot.k })) break;
   }
@@ -256,7 +281,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     const grow = Math.max(0.1, F.growthOf(x, habitsOf(s, p))), due = x.tier === "city" ? Infinity : x.tier === "community" && P.maxCities < 2 ? 40 : staying(x) ? 30 : Math.max(0, aimOf(x) - x.bar) / grow;
     const fit = offerOf(s, x).filter((b) => plan(b).want[mood] >= C.ai.wantAtLeast && (b !== "musterground" || x.fief) && (b !== "housewisdom" || !R.sitesOf(s, p).some((y) => y.buildings.includes(b) || y.works?.some((w) => w.id === b))) && (b !== "causeway" || staying(x)) && !whyNot(s, p, { type: "build", site: k, building: b })).sort((a, b) => plan(b).want[mood] - plan(a).want[mood]);
     for (const b of fit) {
-      const d = plan(b), cost = R.buildCost(s, x, b), net = R.ledger(s, p).net;
+      const d = plan(b), cost = R.buildCost(s, x, b), net = books().net;
       // Worth starting only if there is time to enjoy it, and if the stores can carry it beside new sites.
       if (d.turns + (d.effects.every((e) => e.on === "now") ? 1 : C.ai.payback[x.tier]) > Math.min(due, left())) continue;
       if (d.good === "gold" ? !canFund() || s.players[p].goods.gold + net.gold * d.turns < cost + 60 : s.players[p].goods.materials + Math.min(net.materials, 15) * d.turns * 0.7 < cost + aside) continue;
@@ -288,12 +313,12 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     }
     while (spare(H.pilgrimPrice(s, p)) && tryAct({ type: "pilgrimage" }));
     // A temple turns gold nobody needs into Culture.
-    for (const x of seats()) if (x.tier === "city") { const g = R.ledger(s, p).net.gold, rich = canFund() && s.players[p].goods.gold > 150; if (x.temple ? g < 0 && s.players[p].goods.gold < 80 : rich && g > C.faith.patron.temple.gold) tryAct({ type: "temple", site: x.key }); }
+    for (const x of seats()) if (x.tier === "city") { const g = books().net.gold, rich = canFund() && s.players[p].goods.gold > 150; if (x.temple ? g < 0 && s.players[p].goods.gold < 80 : rich && g > C.faith.patron.temple.gold) tryAct({ type: "temple", site: x.key }); }
   }
 
   // ---- Sell what is left over ----
   for (const good of ["grain", "materials"] as const) {
-    const net = good === "grain" ? grainTrend() : R.ledger(s, p).net.materials;
+    const net = good === "grain" ? grainTrend() : books().net.materials;
     const keep = C.ai.reserve[good] + (good === "materials" && left() > 15 ? R.foundingCost(s, p, rough.find((k) => !s.sites[k])) * Math.max(1, R.plants(s, p)) : 30) + Math.max(0, -net) * Math.min(left(), 10);
     // A flooded market pays badly, so it holds some back unless it needs the gold or the match is ending.
     const room = canFund() && left() > 10 ? Math.max(0, -C.trade.halving * Math.log2(C.ai.dumpLimit) - R.glut(s, good)) : Infinity;
@@ -302,7 +327,7 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
   }
 
   // ---- Buy grain rather than let anyone go hungry ----
-  const L = R.ledger(s, p);
+  const L = books();
   if (L.hungry.length || L.unfedArmies.length) {
     const eat = (x: Site) => R.mealOf(s, x), need = R.sitesOf(s, p).reduce((t, x) => t + eat(x), 0) + R.armiesOf(s, p).reduce((t, a) => { const w = R.armyPay(s, a); return t + (w.good === "grain" ? w.amount : 0); }, 0);
     const grown = L.income.filter((l) => l.good === "grain").reduce((t, l) => t + l.amount, 0);
@@ -315,12 +340,21 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     const cities = () => R.sitesOf(s, p).filter((x) => x.tier === "city").sort((a, b) => b.bar - a.bar);
     if (s.players[p].goods.materials > 60) tryAct({ type: "sell", good: "materials", amount: Math.floor(s.players[p].goods.materials - 30) });
     tryAct({ type: "crisis", way: "faithful" });
+    if (short() && s.turn < C.powers.signs - 5) tryAct({ type: "crisis", way: "borrow" });
     if (short()) tryAct({ type: "crisis", way: "levy" });
     if (short() && cities().length > 1) tryAct({ type: "crisis", way: "strip", site: cities()[0].key });
     if (short() && cities().length > 3 && left() > C.ai.letGoBefore) tryAct({ type: "crisis", way: "letGo", site: cities()[cities().length - 1].key });
   }
+  // ---- An envoy is here: what is left decides the bid, and nobody sees it until all are in ----
+  const guest = s.powers ? W.envoyOn(s.turn) : null;
+  if (guest !== null) {
+    const B = C.ai.bids, fond = liking(guest, favourite(guest)) >= 4 ? B.wanted : 1, hated = marks.includes(guest) ? B.hated : 1;
+    const bid = Math.min(B.most, Math.round(loose() * B[temper] * fond * hated * (0.75 + 0.5 * chance(s.seed, "bid", s.turn, p))));
+    const floor = C.powers.least + Math.floor(6 * chance(s.seed, "least", s.turn, p));
+    if (loose() >= floor) tryAct({ type: "bid", gold: Math.max(floor, bid) });
+  }
   // An army that would take its City if it went unpaid is sent home in good time
-  if (R.seizes(s, p)) for (const id of R.ledger(s, p).unpaidArmies) tryAct({ type: "disband", army: id });
+  if (R.seizes(s, p)) for (const id of books().unpaidArmies) tryAct({ type: "disband", army: id });
   return s;
 }
 

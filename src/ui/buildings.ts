@@ -113,6 +113,7 @@ const WORDS: Record<EffectKey, Say> = {
   foundStart: (v) => `New Settlements start at ${q(v)} Extraction`,
   buyPrice: (v) => `Buying at the market costs ${hi(v, "more", "less")}`,
   raids: (v) => `Raids carry off ${hi(v, "more", "less")}`,
+  dread: (v) => `Your armies fight ${hi(v, "stronger", "weaker")} against places`,
   hungrier: (v) => `Places you besiege run out of stores ${hi(v, "faster", "slower")}`,
   freeCopies: () => "Teaching an Idea to another place is free",
   slowsFoes: (v) => `Rival armies within ${C.slots.guardRange} hexes move ${q(v)} hex less`,

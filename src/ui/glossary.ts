@@ -13,6 +13,8 @@ import { ideaName, ideaTip } from "./ideas.ts";
 import { CREED_TEXT, GOD_TEXT, lower, upper } from "./faith.ts";
 import { GODS, keepsGod } from "../engine/effects.ts";
 import { KIND, kindLine } from "./war.ts";
+import { invaderLine } from "./powers.ts";
+import * as PW from "../engine/powers.ts";
 
 /**
  * Every tooltip in the game. A tooltip's own words are linked in turn, which is what makes them nest.
@@ -70,6 +72,13 @@ export const TERMS: Record<string, Term> = {
   sack: { words: "[Ss]ack(?:s|ed|ing)?", title: "Sack", body: () => `Only for Cities. You gain ${n0(C.conquest.culturePerLuxury * C.conquest.sackPayout)} Culture for each point of its Luxury, and it lies in ruins. You don't hold it. Your army loses only ${pct(C.conquest.sackUnityLoss)} of its Unity and can go on.` },
   ruins: { words: "[Rr]uins", title: "Ruins", body: () => `A sacked City makes nothing until its owner has paid ${C.conquest.repairTurns} turns of repairs at ${C.conquest.repairCost} materials. Its Luxury then starts again from zero.` },
 };
+Object.assign(TERMS, {
+  powers: { words: "[Tt]wo powers|[Pp]owers", title: "The two powers", body: () => `The West and the East lie beyond a large map. They send envoys until turn ${C.powers.visits.last}, and invade from turn ${C.powers.lands} to ${C.powers.ends}.` },
+  envoy: { words: "[Ee]nvoys?", title: "Envoys", body: () => `One comes every ${C.powers.visits.every} turns, from the West and the East in turn, until turn ${C.powers.visits.last}. Everybody offers gold in secret. The best offer wins a prize, good offers win reputation, and the worst cost some.` },
+  reputation: { words: "[Rr]eputation", title: "Reputation", body: () => `What a power thinks of a people, from 0 to 100. It starts at ${C.powers.rep.start}, changes with every envoy, and drifts back by ${C.powers.rep.drift} a turn. Each power keeps its own, and pleasing one doesn't anger the other.` },
+  dislike: { words: "[Dd]islikes?|[Hh]ated|[Hh]ates", title: "Dislike", body: () => `Adds up a poor reputation (at most ${C.powers.dislike.rep * 100}), a show of Luxury (at most ${C.powers.dislike.rich}) and living near (at most ${C.powers.dislike.near}, or ${-C.powers.dislike.far} less in the far half). A people at least ${C.powers.dislike.clear} ahead of the rest is singled out when the power lands.` },
+  hired: { words: "[Hh]ired|[Hh]ire", title: "Hired soldiers", body: () => `Armies of a power that fight for gold: ${C.powers.hire.gold} to hire and ${C.powers.hire.pay} a turn. Only the winner of an envoy's favour may hire them.` },
+} satisfies Record<string, Term>);
 const named = (n: string) => n.startsWith("The ") ? `(?:[Tt]he )?${n.slice(4)}` : n;
 for (const id of IDS) TERMS[id] = { words: id === "monument" ? "(?:[Gg]reat )?[Mm]onuments?" : named(plan(id).name), title: plan(id).name, body: () => buildingTip(id) };
 for (const id of LEGACIES) TERMS[`left-${id}`] = { words: named(legacyName(id)), title: legacyName(id), body: () => legacyTip(id) };
@@ -99,7 +108,7 @@ TERMS.rough = { words: "[Hh]ard ground|[Dd]ry wells?", title: "Hard ground", bod
 
 const ME = 0;
 const line = (a: string, b: string) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
-const whose = (s: GameState, o: number) => (o < 0 ? "Free" : o === ME ? "Your" : esc(shortName(s.players[o])));
+const whose = (s: GameState, o: number) => (o < -1 ? (o === -2 ? "The West’s" : "The East’s") : o < 0 ? "Free" : o === ME ? "Your" : esc(shortName(s.players[o])));
 
 /** The site a people's name leads to: its grandest. */
 export const seat = (s: GameState, p: number): Site | undefined => {
@@ -117,9 +126,10 @@ function siteTip(s: GameState, x: Site): Tip {
 }
 function armyTip(s: GameState, a: Army): Tip {
   const at = s.sites[a.hex], home = s.sites[a.home];
+  if (a.power !== undefined) return { title: `The ${esc(a.name)}`, body: `${kindLine(s, a)}${invaderLine(s, ME, a)}${line("Strength", num(n1(R.strengthOf(s, a)), `calc:strength:${a.id}`))}${line("Health", pct(a.health))}` };
   return {
     title: `The ${esc(a.name)}`,
-    body: `<p>${whose(s, a.owner)} army, from ${home.name}. ${a.hex === a.home ? "It is at home." : at ? `It is standing in ${at.name}.` : a.siege ? `It is besieging ${s.sites[a.siege].name}.` : "It is out in the open."}</p>${kindLine(s, a)}${line("Strength", num(n1(R.strengthOf(s, a)), `calc:strength:${a.id}`))}${line("Health", num(pct(a.health), `calc:health:${a.id}`))}${line("Unity", num(`${n0(a.unity)}%`, `calc:unity:${a.id}`))}`,
+    body: `<p>${whose(s, a.owner)} army, ${a.hired !== undefined ? `hired from ${a.hired ? "the East" : "the West"}` : `from ${home.name}`}. ${a.hex === a.home ? "It is at home." : at ? `It is standing in ${at.name}.` : a.siege ? `It is besieging ${s.sites[a.siege].name}.` : "It is out in the open."}</p>${kindLine(s, a)}${line("Strength", num(n1(R.strengthOf(s, a)), `calc:strength:${a.id}`))}${line("Health", num(pct(a.health), `calc:health:${a.id}`))}${line("Unity", num(`${n0(a.unity)}%`, `calc:unity:${a.id}`))}`,
   };
 }
 
@@ -136,6 +146,10 @@ export function lookUp(s: GameState | null, key: string): Tip | null {
     const p = s.players[Number(a)], mine = R.sitesOf(s, p.id), n = (t: Site["tier"]) => mine.filter((y) => y.tier === t).length, top = seat(s, p.id);
     return { title: esc(p.name), body: `<p>${p.id === ME ? "Your people." : `A rival. ${PERSONALITY[p.personality].name}: ${PERSONALITY[p.personality].text}`}${top ? ` Their greatest site is ${top.name}.` : " They hold no land."}</p>${p.people ? peopleText(p.people) : ""}${line("Culture", num(n0(p.culture), `calc:total:${p.id}`))}${line("Settlements", String(n("settlement")))}${line("Communities", String(n("community")))}${line("Cities", String(n("city")))}${line("Armies", String(R.armiesOf(s, p.id).length))}${held(s, p.id).length ? `<p>They live by ${held(s, p.id).map(ideaName).join(", ")}.</p>` : ""}${s.creeds?.some((c) => c.by === p.id) ? `<p>They founded ${esc(s.creeds.find((c) => c.by === p.id)!.name)}.</p>` : ""}` };
   }
+  if (kind === "power") {
+    const w = Number(a) as 0 | 1, next = PW.nextVisit(s.turn, w);
+    return s.powers ? { title: w ? "The East" : "The West", body: `<p>${w ? "Horse people from beyond the last well. They come fast, sack what they find and ride on." : "Castle-builders from across the sea. They come slowly, take Cities by siege and stay."}</p>${line("What they think of you", num(`${n1(PW.reputation(s, w, ME))} of 100`, `calc:rep:${w}`))}${next !== null ? line("Next envoy", next === s.turn ? "here now" : `turn ${next}`) : ""}${line("They land", `turn ${C.powers.lands}`)}` } : null;
+  }
   if (kind === "creed") { const c = s.creeds?.[Number(a)]; return c ? { title: esc(upper(c.name)), body: `<p>A creed the ${esc(s.players[c.by].name)} founded in ${s.sites[c.site].name} on turn ${c.turn}.</p>${line("Places that follow it", String(Object.values(s.sites).filter((x) => x.creed === Number(a)).length))}${line("Won from other peoples", String(c.won.length))}<p>${CREED_TEXT}</p>` } : null; }
   if (kind === "calc") return working(s, a, rest);
   return null;
@@ -145,6 +159,7 @@ export function lookUp(s: GameState | null, key: string): Tip | null {
 export function names(s: GameState): Map<string, string> {
   const m = new Map<string, string>();
   for (const p of s.players) if (p.alive) { m.set(p.name, `people:${p.id}`); if (p.people) m.set(shortName(p), `people:${p.id}`); }
+  if (s.powers) for (const [t, w] of [["the West", 0], ["The West", 0], ["the East", 1], ["The East", 1]] as const) m.set(t, `power:${w}`);
   for (const x of Object.values(s.sites)) m.set(x.name, `site:${x.key}`);
   s.creeds?.forEach((c, i) => { m.set(c.name, `creed:${i}`); m.set(upper(c.name), `creed:${i}`); });
   for (const a of s.armies) m.set(a.name, `army:${a.id}`);

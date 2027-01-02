@@ -29,6 +29,10 @@ export const IDEA: Record<CustomId, { text: string; why: string }> = {
   writtenlaw: { text: `A City left unpaid is ${by("writtenlaw", "secession")} less likely to secede.`, why: "People will put up with a great deal if they can read where it says so." },
   script: { text: `All you sell at the market fetches ${by("script", "sellPrice")} more gold.`, why: "A price that is written down is harder to talk away." },
   siegecraft: { text: `When you besiege a place, its stores run out ${by("siegecraft", "hungrier")} faster.`, why: "It is learned from the inside first, by people eating their donkeys." },
+  castles: { text: `Walls of your Communities and Cities are ${by("castles", "defence")} stronger.`, why: "They brought a man who had built nine of them, and had been thrown out of eight." },
+  banking: { text: `Cities cost ${by("banking", "bill")} less gold.`, why: "The gold is in one town, the promise is in another, and somehow both can be spent." },
+  post: { text: `All your armies march ${amount("post", "moves")} hex farther each turn.`, why: "A fresh horse every thirty miles, and no questions asked of the rider." },
+  fear: { text: `Your armies fight ${by("fear", "dread")} stronger against places.`, why: "Half the work is done by the people who got away." },
   longride: { text: "New armies start at full health.", why: "They were born in the saddle, so there is nobody to train." },
   bills: { text: `Buying at the market costs ${nt(C.trade.buyMarkup * 0.75)} times the selling price, not ${C.trade.buyMarkup}.`, why: "The gold stays in the chest. Only the paper travels." },
   furrow: { text: `Your sites foul their neighbours from ${nt(C.pollution.threshold * 1.125)} Extraction, not ${C.pollution.threshold}.`, why: "Plough it longer and shallower, and the poison stays where it was." },
@@ -46,10 +50,10 @@ const BAR_NAME: Record<CustomBar, string> = { extraction: "Extraction", unity: "
 export const ideaName = (id: CustomId) => C.customs.list[id].name;
 /** Where it comes to people, or whose alone it is. */
 const BORN: Record<string, string> = { mine: "mines", floodplain: "floodplains", canal: "canals", oasis: "oases", crossing: "caravan crossings", pasture: "horse pasture", highrock: "high rock", holyhill: "holy hills", ruins: "old ruins", clay: "clay banks", besieged: "any City that has been besieged" };
-export const bornOf = (id: CustomId) => { const d = I.idea(id); return d.people ? `Only the ${C.peoples[d.people].name} can think of it.` : `It comes to people on ${(d.born ?? []).map((b) => BORN[b]).join(" and ")}.`; };
+export const bornOf = (id: CustomId) => { const d = I.idea(id); return d.power !== undefined ? `${d.power ? "The East" : "The West"} teaches it, to one people only.` : d.people ? `Only the ${C.peoples[d.people].name} can think of it.` : `It comes to people on ${(d.born ?? []).map((b) => BORN[b]).join(" and ")}.`; };
 export const ideaTip = (id: CustomId, s: GameState | null) => {
-  const v = s && I.invention(s, id), x = v && s.sites[v.site];
-  return `${IDEA[id].text}</p><p>${IDEA[id].why}</p><p>An Idea for ${BAR_NAME[I.barOf(id)]}. ${bornOf(id)}${v && x ? ` ${v.lost ? "It is lost: nobody alive remembers it." : `The ${esc(s.players[v.by].name)} thought of it in ${x.name} on turn ${v.turn}.`}` : ""}`;
+  const v = s && I.invention(s, id, 0), x = v && s.sites[v.site];
+  return `${IDEA[id].text}</p><p>${IDEA[id].why}</p><p>An Idea for ${BAR_NAME[I.barOf(id)]}. ${bornOf(id)}${v && x ? ` ${v.lost ? "It is lost: nobody alive remembers it." : `${v.from !== undefined ? `${v.from ? "The East" : "The West"} taught it to the ${esc(s.players[v.by].name)} in ${x.name}` : `The ${esc(s.players[v.by].name)} thought of it in ${x.name}`} on turn ${v.turn}.`}` : ""}`;
 };
 
 const tip = (text: string, key: string) => `<span data-tip="${key}">${text}</span>`;
@@ -81,10 +85,10 @@ export function ideasPanel(s: GameState, me: number): string {
   }).join("");
   const coming = R.sitesOf(s, me).flatMap((x) => { const now = I.hearings(s, x); return (Object.entries(x.hears ?? {}) as [CustomId, number][]).map(([id, v]) => ({ x, id, v, rate: now.find((h) => h.id === id)?.rate ?? 0 })); }).sort((a, b) => b.v - a.v);
   const all = s.invented ?? [], world = all.map((v) => {
-    const x = s.sites[v.site], fame = R.fameOf(s, x), lives = s.players.filter((q) => I.held(s, q.id).includes(v.id));
-    return `<li><b>${ideaName(v.id)}</b>, first thought of in ${x.name} on turn ${v.turn}. ${v.lost ? `<span class="bad">It is lost.</span>` : lives.length ? `${list(lives.map((q) => (q.id === me ? "You" : `The ${esc(q.name)}`)))} ${lives.length > 1 || lives[0].id === me ? "live" : "lives"} by it.` : "Nobody lives by it."}${fame ? ` ${x.name} makes ${tip(`${full(fame)} Culture`, `calc:fame:${x.key}`)} a turn for its fame.` : ""}</li>`;
+    const x = s.sites[v.site], fame = R.fameOf(s, x), lives = s.players.filter((q) => I.held(s, q.id).includes(v.id) && I.invention(s, v.id, q.id) === v);
+    return `<li><b>${ideaName(v.id)}</b>, ${v.from !== undefined ? `taught by ${v.from ? "the East" : "the West"}` : "first thought of"} in ${x.name} on turn ${v.turn}. ${v.lost ? `<span class="bad">It is lost.</span>` : lives.length ? `${list(lives.map((q) => (q.id === me ? "You" : `The ${esc(q.name)}`)))} ${lives.length > 1 || lives[0].id === me ? "live" : "lives"} by it.` : "Nobody lives by it."}${fame ? ` ${x.name} makes ${tip(`${full(fame)} Culture`, `calc:fame:${x.key}`)} a turn for its fame.` : ""}</li>`;
   }).join("");
-  const unborn = I.IDEAS.filter((id) => !I.invention(s, id) && (!I.idea(id).people || s.players.some((q) => q.people === I.idea(id).people)));
+  const unborn = I.IDEAS.filter((id) => !I.taken(s, id, me) && (s.powers || I.idea(id).power === undefined) && (!I.idea(id).people || s.players.some((q) => q.people === I.idea(id).people)));
   return `<header><div><h1>Ideas</h1><p>What your people know, and what they live by</p></div><button class="quiet" data-do="close">Close</button></header>
     <section>${ready.length ? `<p class="cue">A great thought is waiting in ${list(ready.map((x) => x.name))}. Select the place to hear it.</p>` : ""}<p>Your people can live by <b>${room} Ideas at once</b>, one for each bar${room > 3 ? " and one more on any bar" : ""}. The first on a bar is free, and changing it costs ${C.customs.swapCost} Learning. Only the Ideas you live by travel to your neighbours.</p>
     ${row("Learning", tip(n1(s.players[me].ideas), "calc:ideas:"))}${row("Next turn", tip(signed(L.ideas), "calc:ideas:"))}</section>${sect}
@@ -94,7 +98,7 @@ export function ideasPanel(s: GameState, me: number): string {
 
 /** What one place thinks, knows and hears. */
 export function ideaCard(s: GameState, me: number, x: Site): string {
-  const own = x.owner === me, now = I.thoughts(s, x), born = (s.invented ?? []).find((v) => v.site === x.key), knows = x.knows ?? [], hears = I.hearings(s, x), at = I.thinksAt(x);
+  const own = x.owner === me, now = I.thoughts(s, x), born = R.birthOf(s, x), knows = x.knows ?? [], hears = I.hearings(s, x), at = I.thinksAt(x);
   let out = "";
   if (own && now.length) out += `<section class="decide card"><h2>A great thought</h2><p>Somebody in ${x.name} has been staring at the same thing for a year, and now sees it differently. A place has one such thought in its life. What is it about?</p>${now.map((id) => `<div class="opt"><div><b>${ideaName(id)}</b><p>${IDEA[id].text}</p>${I.idea(id).people ? `<p class="fine">Only your people could think of this. It doesn't use up your one thought for ${BAR_NAME[I.barOf(id)]}.</p>` : ""}</div>${go(s, me, "This", { type: "think", site: x.key, id }, "go")}</div>`).join("")}<p class="fine">Nobody else can then be the first to think of it. There is no hurry, but a rival may get there before you.</p></section>`;
   const bits: string[] = [], bar = I.BAR_OF[x.tier];

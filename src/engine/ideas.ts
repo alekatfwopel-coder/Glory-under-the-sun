@@ -2,15 +2,20 @@ import { CONFIG as C } from "../config.ts";
 import { extra, habitsOf, wide } from "./effects.ts";
 import { heardBy } from "./links.ts";
 import { sitesOf } from "./rules.ts";
-import type { CustomBar, CustomId, GameState, HexKey, PeopleId, Site, Tier } from "./types.ts";
+import type { CustomBar, CustomId, GameState, HexKey, PeopleId, Power, Site, Tier } from "./types.ts";
 
 /** Ideas: who can think of them, who knows them, who lives by them, and how they travel. */
-export interface Idea { name: string; bar: CustomBar; born?: readonly string[]; people?: PeopleId; want: readonly [number, number, number] }
+export interface Idea { name: string; bar: CustomBar; born?: readonly string[]; people?: PeopleId; power?: Power; want: readonly [number, number, number] }
 export const IDEAS = Object.keys(C.customs.list) as CustomId[];
 export const idea = (id: CustomId): Idea => C.customs.list[id];
 export const barOf = (id: CustomId): CustomBar => C.customs.list[id].bar;
 export const BAR_OF: Record<Tier, CustomBar> = { settlement: "extraction", community: "unity", city: "luxury" };
-export const invention = (s: GameState, id: CustomId) => s.invented?.find((v) => v.id === id);
+/** The half of the map a people started in. Small maps are all one. */
+export const sideOf = (s: GameState, p: number): 0 | 1 => s.map.sides?.[p] ?? 0;
+/** Where an Idea comes from, as far as a people knows: themselves, then their own half, then the other. */
+export const invention = (s: GameState, id: CustomId, p = -1) => { const all = (s.invented ?? []).filter((v) => v.id === id); return all.find((v) => v.by === p) ?? all.find((v) => p >= 0 && (v.side ?? 0) === sideOf(s, p)) ?? all[0]; };
+/** Whether somebody in a people's own half has had this thought. Each half can think of a thing once. */
+export const taken = (s: GameState, id: CustomId, p: number) => !!s.invented?.some((v) => v.id === id && (v.side ?? 0) === sideOf(s, p));
 
 // ---------- knowing and living by ----------
 /** The Ideas a people lives by. */
@@ -37,7 +42,7 @@ export function whyNotPractise(s: GameState, p: number, id: CustomId): string | 
 }
 /** Changes the state it is given. */
 export function practise(s: GameState, p: number, id: CustomId): CustomId | undefined {
-  const old = replaces(s, p, id), me = s.players[p], v = invention(s, id);
+  const old = replaces(s, p, id), me = s.players[p], v = invention(s, id, p);
   me.ideas = Math.max(0, me.ideas - practiseCost(s, p, id));
   me.customs = [...held(s, p).filter((h) => h !== old), id];
   if (v && v.by !== p && !v.takers.includes(p)) v.takers.push(p);
@@ -70,7 +75,7 @@ export const thinksAt = (x: Site) => C.customs.thinkAt[BAR_OF[x.tier]];
 const suits = (x: Site, id: CustomId) => !!idea(id).born?.some((b) => b === x.type || x.traits?.includes(b as "ford") || (b === "besieged" && x.besieged));
 /** What is left of a people's thoughts: whether it can still have one for this bar, and its own. */
 export function thoughtsLeft(s: GameState, p: number, bar: CustomBar): { any: boolean; own: CustomId | null } {
-  const mine = (s.invented ?? []).filter((v) => v.by === p), common = mine.filter((v) => !idea(v.id).people), here = common.filter((v) => barOf(v.id) === bar).length;
+  const mine = (s.invented ?? []).filter((v) => v.by === p && v.from === undefined), common = mine.filter((v) => !idea(v.id).people), here = common.filter((v) => barOf(v.id) === bar).length;
   const more = sitesOf(s, p).some((x) => x.buildings.length > 0 && !x.idle && extra("thought", x) > 0) && common.length === new Set(common.map((v) => barOf(v.id))).size;
   const own = IDEAS.find((id) => idea(id).people && idea(id).people === s.players[p].people && barOf(id) === bar);
   return { any: here === 0 || more, own: own && !invention(s, own) ? own : null };
@@ -78,15 +83,19 @@ export function thoughtsLeft(s: GameState, p: number, bar: CustomBar): { any: bo
 /** What a place could think of right now. Empty when its bar is too low, it has had its thought, or its people have none left. */
 export function thoughts(s: GameState, x: Site): CustomId[] {
   if (x.owner < 0 || x.wreck || x.thought || x.bar < thinksAt(x)) return [];
-  const bar = BAR_OF[x.tier], left = thoughtsLeft(s, x.owner, bar), free = left.any ? IDEAS.filter((id) => barOf(id) === bar && !idea(id).people && !invention(s, id)) : [];
+  const bar = BAR_OF[x.tier], left = thoughtsLeft(s, x.owner, bar), free = left.any ? IDEAS.filter((id) => barOf(id) === bar && !idea(id).people && idea(id).power === undefined && !taken(s, id, x.owner)) : [];
   const fit = free.filter((id) => suits(x, id));
   return [...(left.own ? [left.own] : []), ...(fit.length ? fit : free)];
+}
+/** An Idea's first home, whether it was thought of there or taught by a power. */
+export function bring(s: GameState, x: Site, id: CustomId, from?: Power) {
+  if (!x.knows?.includes(id)) (x.knows ??= []).push(id);
+  (s.invented ??= []).push({ id, by: x.owner, site: x.key, turn: s.turn, takers: [], ...(s.map.sides ? { side: sideOf(s, x.owner) } : {}), ...(from !== undefined ? { from } : {}) });
 }
 /** Changes the state it is given. The first Idea on a bar is taken up at once. */
 export function think(s: GameState, x: Site, id: CustomId): void {
   x.thought = true;
-  (x.knows ??= []).push(id);
-  (s.invented ??= []).push({ id, by: x.owner, site: x.key, turn: s.turn, takers: [] });
+  bring(s, x, id);
   for (const y of Object.values(s.sites)) if (y.owner === x.owner && y.hears) delete y.hears[id];
   if (!replaces(s, x.owner, id)) practise(s, x.owner, id);
 }

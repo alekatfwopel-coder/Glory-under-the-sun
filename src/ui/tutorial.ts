@@ -17,7 +17,7 @@ import { num } from "./working.ts";
  * The tutorial runs on the real engine and the real screens. Each lesson sets up its own position,
  * then walks through steps. A step with `done` waits for the player to do the thing; the rest have a Next button.
  */
-export type View = "map" | "ledger" | "ideas" | "faith" | "crisis";
+export type View = "map" | "ledger" | "ideas" | "faith" | "crisis" | "powers";
 export interface Ctx {
   g: GameState; sel: HexKey | null; army: number | null; view: View; dialog: boolean;
   /** A tooltip is open. */
