@@ -245,7 +245,8 @@ aside h3,.folk:has(:checked) b{color:#f2ce8d}
 
 /* The painted corners belong in the margins, outside the playable hexes. */
 @media(min-width:901px){
-  .board:not(.wide){container-type:size}
+  .board:not(.wide){container-type:size;overflow:clip}
+  .board:not(.wide)>svg{overflow:visible}
   @container (min-aspect-ratio: 5/4){
     .board:not(.wide)>svg{padding:3cqh 17cqw 5cqh;background:url("./valley/margins.webp?inline") center/100% 100% no-repeat}
   }
