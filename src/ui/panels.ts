@@ -1,10 +1,12 @@
+import { canBuild } from "./todo.ts";
+import { miniature, panorama, resource } from "./valley.ts";
 import { CONFIG as C } from "../config.ts";
 import * as F from "../engine/formulas.ts";
 import { cityOutlook, compare, treasury, type Path } from "../engine/forecast.ts";
 import { whyNot } from "../engine/game.ts";
 import * as R from "../engine/rules.ts";
 import type { Action, Army, GameState, Good, HexKey, PeopleId, Personality, Site } from "../engine/types.ts";
-import { good as icon, panorama, siteArt, works } from "./art.ts";
+import { good as icon, siteArt } from "./art.ts";
 import type { Chart } from "./chart.ts";
 import { mapColour, PANEL_COLOURS, panelColour } from "./colours.ts";
 import { invaderLine, invaders, powersStat, snub } from "./powers.ts";
@@ -18,7 +20,7 @@ import { landCard, landWords } from "./land.ts";
 import { held } from "../engine/ideas.ts";
 import { digCard, digLine } from "./crisis.ts";
 import { chronicleList, cardTitle, foreseen, memoryCard, onward, slotCard, troubleCard } from "./buildings.ts";
-import { fullName, offerOf, plan, slotsOpen, slotsUsed } from "../engine/build.ts";
+import { fullName, plan } from "../engine/build.ts";
 import { BAR, barWord, esc, few, GOOD, n0, n1, nt, pct, PERSONALITY, signed, TIER, turns, TYPE, TYPE_RULE } from "./text.ts";
 import { FLAGS, PEOPLE, PEOPLE_IDS, peopleFlag, peopleText, shortName } from "./peoples.ts";
 
@@ -109,7 +111,6 @@ export function overview(s: GameState, me: number, news: { text: string; hex?: H
     const stuck = waiting.find((w) => w.hex === x.key), coming = foreseen(s, x);
     if (stuck) todo.push({ hex: x.key, rank: 2, text: `Work in <b>${x.name}</b> is waiting for ${plan(stuck.id).good}.` });
     if (coming && x.bar >= 80 && !x.trouble) todo.push({ hex: x.key, rank: 3, text: `An oracle sees what is coming to <b>${x.name}</b>: ${coming}.` });
-    if (slotsUsed(x) < slotsOpen(x) && !x.wreck && offerOf(s, x).length > slotsUsed(x)) todo.push({ hex: x.key, rank: 5, text: `<b>${x.name}</b> has room for a building.` });
   }
   for (const a of R.armiesOf(s, me)) if (a.siege) { const x = s.sites[a.siege], f = R.siegeForecast(s, R.besiegers(s, a.siege), x); todo.push({ hex: a.siege, rank: 0, text: `Your siege of <b>${x.name}</b>: ${tip(pct(f[0]), `calc:wait:${x.key}:${R.besiegers(s, a.siege).map((y) => y.id).join("+")}:0`)} to take it today${f[1] > f[0] + 0.005 ? `, ${tip(pct(f[1]), `calc:wait:${x.key}:${R.besiegers(s, a.siege).map((y) => y.id).join("+")}:1`)} next turn` : ""}.` }); }
   for (const x of thinking(s, me)) todo.push({ hex: x.key, rank: -1, text: `A great thought is waiting in <b>${x.name}</b>.` });
@@ -120,10 +121,21 @@ export function overview(s: GameState, me: number, news: { text: string; hex?: H
   todo.sort((a, b) => a.rank - b.rank);
   const item = (t: { text: string; hex?: HexKey }) => `<li${t.hex ? ` data-hex-of="${t.hex}"` : ""}>${t.text}</li>`;
   const order = [...mine].sort((a, b) => ["city", "community", "settlement"].indexOf(a.tier) - ["city", "community", "settlement"].indexOf(b.tier) || b.bar - a.bar);
-  return `${news.length ? `<section><h2>Last turn</h2><ul class="news">${news.slice(-9).map(item).join("")}</ul></section>` : s.turn > 1 ? "" : `<section><h2>You lead the ${esc(s.players[me].name)}</h2>${s.players[me].people ? peopleText(s.players[me].people!) : ""}<p>Select one of your three Settlements on the map. Its panel compares advancing it now with waiting five turns, which is the decision the whole game turns on.</p><p>Spend materials on new sites early. Each one you own makes the next dearer.</p></section>`}
-  ${soon.length ? `<section><h2>If nothing changes</h2><ul class="news">${soon.map((x) => `<li>${x.long}</li>`).join("")}</ul></section>` : ""}
-  ${todo.length ? `<section><h2>Worth a look</h2><ul class="news">${todo.slice(0, 7).map(item).join("")}</ul></section>` : ""}
-  <section><h2>Your sites</h2><div class="sites">${order.map((x) => `<button data-do="select" data-arg="${x.key}" data-tip="site:${x.key}"><span>${x.name}</span><small>${TYPE[x.type]} ${TIER[x.tier]}</small>${miniBar(x)}<b>${n1(x.bar)}</b></button>`).join("")}</div></section>`;
+  const urgent = todo.filter((t) => t.rank <= 1);
+  const options = todo.filter((t) => t.rank > 1);
+  const people = s.players[me].people;
+  const first = s.turn === 1 && !news.length;
+  const rows = order.map((x) => `<button data-do="select" data-arg="${x.key}" data-tip="site:${x.key}">
+    <svg aria-hidden="true" viewBox="-32 -32 64 64">${miniature(x, mapColour(x.owner))}</svg>
+    <span>${esc(x.name)}</span><small>${TYPE[x.type]} ${TIER[x.tier]}${canBuild(s, me, x) ? " · Can build" : ""}</small>
+    ${miniBar(x)}<b>${barWord(x)}</b></button>`).join("");
+  return `${urgent.length ? `<section class="attention"><h2>Needs attention</h2><ul class="news">${urgent.map(item).join("")}</ul></section>` : ""}
+    ${first ? `<section class="opening"><h2>${esc(s.players[me].name)}</h2><p>Select a Settlement to compare advancing now with waiting five turns.</p></section>` : ""}
+    ${soon.length ? `<section><h2>If nothing changes</h2><ul class="news">${soon.map((x) => `<li>${x.long}</li>`).join("")}</ul></section>` : ""}
+    ${news.length ? `<section><h2>Last turn</h2><ul class="news">${news.slice(-9).map(item).join("")}</ul></section>` : ""}
+    ${options.length ? `<section><h2>Opportunities</h2><ul class="news">${options.map(item).join("")}</ul></section>` : ""}
+    <section><h2>Your sites</h2><div class="sites">${rows}</div></section>
+    ${first ? `<section class="heritage"><h2>Your people</h2>${people ? peopleText(people) : ""}<p>Spend materials on new sites early. Each one you own makes the next dearer.</p></section>` : ""}`;
 }
 const miniBar = (x: Site) => `<i class="track"><i class="${x.tier}" style="width:${Math.min(100, x.bar)}%"></i></i>`;
 
@@ -155,7 +167,7 @@ export function hexPanel(s: GameState, me: number, k: HexKey, army: Army | null,
   if (x) return `${army ? armyPart : ""}${sitePanel(s, me, x, charts)}${army ? "" : armyPart}`;
   if (h.spot && !R.hidden(s, me, k)) {
     const t = h.spot.type, cost = R.foundingCost(s, me, k), g = C.siteTypes[t].good, sources = R.pollutionSources(s, k).filter((q) => q.via !== "aquifer"), cut = R.pollutionCut(s, k), seep = R.seepInto(s, k);
-    return `${armyPart}<header>${thumb(works[t])}<div><h1>${h.spot.poor ? "Dry well" : `Unclaimed ${TYPE[t]}`}</h1><p>${icon(g)} ${GOOD[g]}</p></div><button class="quiet" data-do="close">Close</button></header>
+    return `${armyPart}<header>${thumb(resource(t))}<div><h1>${h.spot.poor ? "Dry well" : `Unclaimed ${TYPE[t]}`}</h1><p>${icon(g)} ${GOOD[g]}</p></div><button class="quiet" data-do="close">Close</button></header>
       ${landCard(h.spot)}<section><p>${h.spot.poor && t === "oasis" ? "It shares water with nobody. You see it now because you have nothing better in reach." : TYPE_RULE[t]}</p>${sources.length ? `<p class="bad">Already fouled by ${list(sources.map((q) => s.sites[q.from].name))}: output cut ${tip(pct(cut), `calc:dirt:${k}`)}.</p>` : ""}${seep > 0.05 ? `<p class="bad">Other oases here would push its Extraction up by ${tip(n1(seep), `calc:seep:${k}`)} a turn.</p>` : ""}
       ${row("Output at first", tip(`${n1(R.prospect(s, me, k, 0))} ${g} a turn`, `calc:first:${k}:0`))}${row("Output at 100", tip(n1(R.prospect(s, me, k, 100, true)), `calc:first:${k}:100:clean`))}
       <div class="btns">${doAct(s, me, `Found a Settlement for ${nt(cost)} materials`, { type: "found", site: k }, "go")}${R.plants(s, me) ? doAct(s, me, `Found a Community for ${nt(R.priceOf(s, me, { site: k, as: "community" }))} materials`, { type: "found", site: k, as: "community" }) : ""}</div>${R.plants(s, me) ? `<p class="fine">A Community founded outright has no debt and starts at ${C.peoples.antheriad.plants.unity}% Unity, but there is no Extraction to profit from. It makes a flat ${C.unity.communityOutput} ${g} a turn, before the land has its say, and eats ${C.food.community} grain. ${tip("Its price", `calc:found:${k}:community`)} is ${R.plants(s, me)} times that of a Settlement, and it can't become a City for its first ${C.peoples.antheriad.plants.settle} turns.</p>` : ""}<p class="fine">${tip("The price", `calc:found:${k}`)} rises by ${C.founding.costPerOwnedSite * (h.spot.poor ? C.hardGround.costMult : 1)} for every site you own.</p></section>`;

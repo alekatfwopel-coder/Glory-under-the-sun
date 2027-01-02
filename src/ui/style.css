@@ -1,4 +1,4 @@
-:root{--deep:#0e192e;--plum:#16263e;--lift:#223957;--line:#486079;--pale:#fff1d7;--soft:#c1cfdf;--gold:#ffd17b;--teal:#60d3ca;--bad:#ff9a8c;--sand:#eec583;
+:root{--deep:#101c3b;--plum:#16284d;--lift:#223c69;--line:#486079;--pale:#fff1d7;--soft:#c1cfdf;--gold:#ffd17b;--teal:#60d3ca;--bad:#ff9a8c;--sand:#eec583;
   --head:"Reem Kufi",ui-sans-serif,sans-serif;--body:"Alegreya Sans",ui-sans-serif,system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -61,7 +61,17 @@ i.hatch{background-image:repeating-linear-gradient(115deg,#0000 0 5px,#08132699 
 table{width:100%;border-collapse:collapse;margin-top:12px;line-height:1.2}th{text-align:start;font-weight:400;padding:6px 8px 6px 0}td,thead th{text-align:end;padding:6px 0 6px 8px;font-weight:700;white-space:nowrap}thead th{white-space:normal;color:var(--soft);font-weight:500;vertical-align:bottom}tbody tr{border-top:1px solid #425976}
 .win{color:var(--gold)}
 .news li{padding-block:3px}.link{min-height:0;border:0;background:none;padding:4px 0;text-align:start;font:inherit;width:100%}.link:hover:not(:disabled){background:none;text-decoration:underline}
-.sites button{display:grid;grid-template-columns:1fr 78px 32px;column-gap:10px;align-items:center;width:100%;border:0;background:none;padding:6px 0;text-align:start;border-radius:0}.sites button+button{border-top:1px solid #354961}.sites small{grid-row:2;color:var(--soft)}.sites .track{grid-area:1/2/3}.sites b{grid-area:1/3/3;text-align:end}
+.sites button{display:grid;grid-template-columns:52px 1fr 54px 60px;gap:3px 6px;align-items:center;width:100%;border:0;background:none;padding:9px 2px;text-align:start;border-radius:0}
+.sites button+button{border-top:1px solid #405375}
+.sites svg{width:50px;grid-area:1/1/3}
+.sites small{grid-area:2/2/3/5;color:var(--soft)}
+.sites .track{grid-area:1/3}.sites b{grid-area:1/4;text-align:end}
+.sites span{font:600 17px Georgia,serif;color:#ffdc96;overflow-wrap:anywhere}
+.sites button:hover{background:#264274}
+.opening,.attention{background:linear-gradient(125deg,#253d79,#142753);border-top:2px solid #e8bb69}
+.attention{border-inline-start:4px solid var(--bad)}
+.heritage{font-size:16px;color:var(--soft)}
+.heritage b{color:var(--pale)}
 .slots{display:flex;gap:8px;margin-bottom:10px}.slots li{flex:1;border:1.5px dashed var(--line);border-radius:4px;padding:8px 10px;color:var(--soft);font-size:15px}.slots .open{border-color:var(--gold);color:var(--pale)}.slots .full{border-style:solid;background:var(--lift);color:var(--pale);font-weight:700}
 summary{cursor:pointer;padding-block:8px;color:var(--soft)}.opt{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid #354961}.opt div{flex:1}.opt p{font-size:15px;color:var(--soft)}.opt button{white-space:nowrap}
 .three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}.three b{font:600 24px var(--head);display:block}.three small{color:var(--soft)}
@@ -78,7 +88,8 @@ dialog h1{margin-bottom:10px}dialog li{padding-block:3px}dialog ul:not(.warnlist
 .life{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-block:14px}.life h3{margin-top:8px}
 
 /* start */
-.start{--river:url("./river.webp?inline");min-height:100dvh;display:flex;align-items:center;position:relative;isolation:isolate}
+:root{--river:url("./river.webp?inline");--paper:url("./valley/paper.webp?inline")}
+.start{min-height:100dvh;display:flex;align-items:center;position:relative;isolation:isolate}
 .start::before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(90deg,#081329d9,#091530b8 37%,transparent 70%),var(--river) 80% center/cover}
 .title-page{width:min(52vw,720px);margin:48px 0 48px 3vw;text-align:center;color:#ffedc0;text-shadow:0 3px 12px #060f24}
 .title-page h1{font:normal clamp(80px,11vw,156px)/.94 Georgia,serif;text-transform:uppercase;letter-spacing:.035em}
@@ -204,14 +215,22 @@ dialog:has(.fork:nth-child(3)){width:min(960px,calc(100vw - 24px))}
 
 /* Gilt edges and lapis enamel */
 button.go{background:linear-gradient(#ffe4a2,#efb75a);border-color:#ffdf91;color:#241727;box-shadow:inset 0 0 0 2px #a4712f55,0 2px 5px #050c1a44}
-.top{border-bottom:1px solid #b48b4c;background:linear-gradient(#1d304d,var(--deep));font-variant-numeric:tabular-nums}
+.top{border-bottom:1px solid #b48b4c;background:linear-gradient(#213c75,var(--deep));font-variant-numeric:tabular-nums}
 .stat .ico{filter:drop-shadow(0 2px 2px #050b1f)}
 .stat b,.turn b{color:#ffe4a6}
 .calls.stat b{color:#241727}
 .todo button:not(.urgent){border:1px solid #63768a;background:#14253e}
 .todo button:not(.urgent):hover{background:#34516e}
-.board{background-color:#152439;background-image:radial-gradient(#edc17e22 1px,transparent 1px),repeating-linear-gradient(45deg,transparent 0 20px,#e2bc7910 20px 21px),repeating-linear-gradient(-45deg,transparent 0 20px,#e2bc7910 20px 21px);background-size:30px 30px,auto,auto;box-shadow:inset 0 0 60px #040c20}
-.vista{display:block;width:100%;border-bottom:2px solid #ce9e59}
+.board{
+  background:#f6deb2 var(--paper) center/cover;
+  border:clamp(10px,1.5vw,25px) solid #c19551;
+  border-image:var(--river) 48 round;
+  box-shadow:inset 0 0 35px #87430f33
+}
+.hex-lines{stroke-opacity:.13}
+.board:has(.army.ready:focus,.marks [stroke-dasharray]) .hex-lines{stroke-opacity:.4}
+.vista{display:block;width:100%;border-block:2px solid #ce9e59;background:#f6deb2 var(--paper) center/cover}
+.thumb{background:#f6deb2 var(--paper) center/cover}
 aside{border-inline-start:1px solid #9b804d;scrollbar-color:#637288 var(--deep)}
 aside h1,aside h2,dialog h1{font-family:Georgia,serif;color:#ffdda1}
 aside h2{font-size:22px}
@@ -222,4 +241,12 @@ aside h3,.folk:has(:checked) b{color:#f2ce8d}
 @media(prefers-reduced-motion:no-preference){
   .board:not(.wide) .current{animation:flow 8s linear 2}
   @keyframes flow{to{stroke-dashoffset:-72}}
+}
+
+/* The painted corners belong in the margins, outside the playable hexes. */
+@media(min-width:901px){
+  .board:not(.wide){container-type:size}
+  @container (min-aspect-ratio: 5/4){
+    .board:not(.wide)>svg{padding:3cqh 17cqw 5cqh;background:url("./valley/margins.webp?inline") center/100% 100% no-repeat}
+  }
 }
