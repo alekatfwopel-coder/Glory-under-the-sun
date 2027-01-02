@@ -193,30 +193,21 @@ export const CARD_LEGACIES = {
   exiles: scar("The Exiles", "of the Exiles", fx("unityDrain", -0.2, { in: Y })),
   newcomers: gift("The Newcomers", "of the Newcomers", fx("unityDrain", 0.2, { in: Y })),
   shutgate: scar("The Shut Gate", "of the Shut Gate", fx("ideas", -0.2, { in: Y })),
+  longsitting: scar("The Long Sitting", "of the Long Sitting", fx("output", -0.25, { in: C })),
+  twohouseholds: scar("The Broken Tablet", "of the Broken Tablet", fx("appetite", 0.5, { in: C })),
+  familytown: scar("The Closed Market", "of the Cousins", fx("bill", 0.08, { in: Y })),
   lostwell: scar("The Lost Well", "of the Lost Well", fx("appetite", 0.25, { in: Y })),
   oldcapital: scar("The Old Capital", "the Old", fx("luxuryGrowth", -0.5, { in: Y })),
   penitents: gift("The Penitents", "of the Penitents", fx("bill", -0.08, { in: Y })),
 } satisfies Record<string, Legacy>;
 
-/** `quiet` holds trouble off, `slack` halves output, `strike` stops Culture and `fine` adds a quarter to the bill, each for so many turns. */
+/** Troubles of a City. Those of younger places are stories, in stories.ts. `slack` halves output, `strike` stops Culture and `fine` adds a quarter to the bill, each for so many turns. */
 export interface Answer {
-  label: string; did: string; pay?: readonly ["grain" | "materials" | "gold", number]; halfBill?: boolean; bar?: number; downstream?: number;
-  quiet?: number; slack?: number; strike?: number; fine?: number; leaves?: keyof typeof CARD_LEGACIES; /** Gives up its creed. */ leavesCreed?: boolean;
+  label: string; did: string; pay?: readonly ["grain" | "materials" | "gold", number]; halfBill?: boolean; bar?: number; downstream?: number; /** Share of its army's health lost. */ army?: number;
+  slack?: number; strike?: number; fine?: number; leaves?: keyof typeof CARD_LEGACIES; /** Gives up its creed. */ leavesCreed?: boolean;
 }
 export interface Card { title: string; text: string; luxury?: number; /** Only where a creed is followed, and every time it grows this rich. */ creed?: boolean; answers: readonly [Answer, Answer] }
 export const CARDS = {
-  mine: { title: "A gallery has slumped", text: "There are men inside, and they are knocking.", answers: [
-    { label: "Dig them out", did: "dug the men out", pay: ["materials", 20], bar: -15 }, { label: "Seal it and go on", did: "sealed the gallery and went on digging", quiet: 4, leaves: "sealedshift" }] },
-  floodplain: { title: "White crust on the fields", text: "It is salt. The fields have been watered too long and rested too little.", answers: [
-    { label: "Let them lie", did: "let the fields lie", bar: -25, slack: 2 }, { label: "Sow anyway", did: "sowed the salted fields anyway", quiet: 4, leaves: "saltfields" }] },
-  canal: { title: "Silt has choked the channel", text: "The water is standing still, and it has begun to smell.", answers: [
-    { label: "Call everyone to dig", did: "called everyone out to dig", pay: ["grain", 20], bar: -15 }, { label: "Flush it downstream", did: "flushed the silt downstream", quiet: 4, downstream: 10, leaves: "foulreach" }] },
-  oasis: { title: "The well has gone brackish", text: "The camels refuse it. People are still drinking it.", answers: [
-    { label: "Ration it", did: "rationed the water", bar: -20, slack: 2 }, { label: "Dig deeper", did: "dug deeper for sweeter water", quiet: 4, leaves: "bitterwell" }] },
-  blood: { title: "Two families are at blood", text: "It began over a goat. Nobody remembers the goat.", answers: [
-    { label: "Pay the blood-price", did: "paid the blood-price", pay: ["gold", 20], bar: -15 }, { label: "Exile the weaker one", did: "drove a family into the desert", quiet: 4, leaves: "exiles" }] },
-  strangers: { title: "Strangers are camped at the gate", text: "They have children with them, and nothing to sell.", answers: [
-    { label: "Let them in", did: "let the strangers in", bar: -25, leaves: "newcomers" }, { label: "Drive them off", did: "drove the strangers off", quiet: 4, leaves: "shutgate" }] },
   workshops: { title: "The workshops have stopped", text: "No hammer has fallen all morning. They want to be paid like the people they work for.", luxury: 30, answers: [
     { label: "Pay them", did: "paid the workshops", halfBill: true }, { label: "Refuse", did: "turned the workshops away", strike: 2 }] },
   garden: { title: "The rich want the common well", text: "It would look very well in a garden.", luxury: 50, answers: [

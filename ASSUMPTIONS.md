@@ -27,7 +27,8 @@ Everything here is a guess made while building, not a design decision. Every num
 - **Food:** a Community eats 2 grain a turn, a City 3 + Luxury²/400. Ruined and free Cities eat nothing. Communities eat first, then armies, then Cities, smallest first.
 - **Hunger:** a Community's Unity stops growing and a City makes half its Culture. Ideas and the gold bill are not affected.
 - **Spoilage:** grain above 100 in store loses 5% of the excess each turn.
-- **City bills** are Luxury × (Luxury + 30) ÷ 40, as in the spec. They were ÷ 45 for a while, until buildings brought the lost gold back.
+- **City bills** are Luxury × (Luxury + 30) ÷ 50 since round 6, agreed with the designer. The spec had ÷ 40.
+- **Round 6** (stories, canals, crisis): Claude chose the calm after each answer, the costs of putting off, the words of the nine stories, the one trait of each dug hex, and that a canal can't be dug beside another people's place. Numbers are in config under `stories`, `digging` and `crisis`.
 - **Trouble at 100%:** costs 2 + 2n materials (grain in a Community) and cuts output 5% x n, where n is the turns spent there. Community feuds also wound its army.
 - **Armies:** one per Community or City, 25 grain or gold to raise, starting at half health, 2 hexes a turn. Away from home they lose health with distance, less with Unity, none at 90%.
 - **Battle:** strengths are compared after each swings by up to 15%. A beaten attacker or a beaten garrison goes straight home, losing 35% of its health and 5% more for each hex, and is gone if less than 12% is left. An army beaten in its own home is gone.

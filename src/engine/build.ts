@@ -1,5 +1,6 @@
 import { BUILDINGS, CARDS, type Building, type Card } from "../buildings.ts";
 import { CONFIG as C } from "../config.ts";
+import { chapterCard, STORIES, STORY_IDS, type Story, type StoryId } from "../stories.ts";
 import { extra, has, LEGACY, mod } from "./effects.ts";
 import { chance } from "./hash.ts";
 import { armiesOf, armyHomedAt, sitesOf } from "./rules.ts";
@@ -59,7 +60,7 @@ export function advanced(x: Site): Site {
     ...x, tier: x.tier === "settlement" ? "community" : "city", debt: x.bar * mod("inherits", x), bar: 0, resent: undefined, trouble: 0, unpaid: false, buildings: [], works: [],
     defunded: false, idle: false, lastPay: null, ...(left.length ? { legacies: [...(x.legacies ?? []), ...left] } : {}),
   };
-  delete next.eased; delete next.steadfast; delete next.fief; delete next.rooted; delete next.offer; delete next.card; delete next.quiet; delete next.slack;
+  delete next.eased; delete next.steadfast; delete next.fief; delete next.rooted; delete next.offer; delete next.card; delete next.plot; delete next.quiet; delete next.slack;
   if (next.tier === "community") next.bar = Math.min(100, extra("unityStart", next));
   const name = bynameOf(next);
   if (name) next.byname = name;
@@ -114,10 +115,17 @@ export function work(x: Site, paid: readonly BuildingId[]): { site: Site; done: 
 }
 
 // ---------- troubles with choices ----------
-/** The card a site's trouble or riches bring up at the end of this turn, if any. */
+/** What a place is asking, whether it is a City's trouble or a chapter of a story. */
+export const cardOf = (x: Site): Card | null => (!x.card ? null : x.card.id in STORIES ? chapterCard(x.card.id as StoryId, chapterOf(x, x.card.id as StoryId)) : CARDS[x.card.id as CardId]);
+export const chapterOf = (x: Site, id: StoryId) => Math.min(2, x.plot?.open.find((o) => o.id === id)?.at ?? 0);
+/** The card a City's riches bring up at the end of this turn, if any. */
 export function cardDue(x: Site): CardId | null {
-  if (x.owner < 0 || x.wreck || x.card) return null;
-  if (x.tier === "city") return (Object.keys(CARDS) as CardId[]).find((c) => { const { luxury: l, creed } = CARDS[c] as Card; return (!creed || x.creed !== undefined) && l !== undefined && x.bar >= l && !x.cards?.includes(c); }) ?? null;
-  if (x.trouble < 1 || (x.trouble - 1) % C.cards.every) return null;
-  return x.tier === "settlement" ? x.type : (x.cards ?? []).filter((c) => c === "blood" || c === "strangers").length % 2 ? "strangers" : "blood";
+  if (x.owner < 0 || x.wreck || x.card || x.tier !== "city") return null;
+  return (Object.keys(CARDS) as CardId[]).find((c) => { const { luxury: l, creed } = CARDS[c] as Card; return (!creed || x.creed !== undefined) && l !== undefined && x.bar >= l && !x.cards?.includes(c); }) ?? null;
+}
+/** The stories a place will have: its own land's if it has one, and others that fit its tier. Always the same for the same place. */
+export function storiesFor(s: GameState, x: Site): StoryId[] {
+  const fit = STORY_IDS.filter((id) => { const t: Story = STORIES[id]; return t.tier === x.tier && (!t.land || t.land === x.type); });
+  const own = (id: StoryId) => ((STORIES[id] as Story).land ? 0 : 1);
+  return fit.map((id) => ({ id, at: own(id) + chance(s.seed, x.key, x.tier, id) / 2 })).sort((a, b) => a.at - b.at).slice(0, C.stories.open).map((o) => o.id);
 }

@@ -66,7 +66,7 @@ export const CONFIG = {
     growth: 1, //             [prov]  per turn, suppressed by inherited Unity [prov]
     culturePerLuxury: 1 / 10, // [spec]
     costOffset: 30, //        [spec]  gold per turn = L × (L + offset) / divisor
-    costDivisor: 40, //       [spec]; was 45 for a while, until the buildings brought in more gold
+    costDivisor: 50, //       [spec] was 40; bills 20% lower since round 6, agreed with the designer
     ideasPerLuxury: 1 / 20, // [guess] Learning, spent on changing and copying Ideas
   },
 
@@ -362,8 +362,19 @@ export const CONFIG = {
   },
 
   /** Troubles that ask for a choice. The cards themselves are in buildings.ts. */
+  /** Three stories open when a place reaches 100, and every few turns one of them moves on. Their words are in stories.ts. [prov] */
+  stories: { open: 3, every: 5, settle: [40, 90, 160], // gold that closes a story at its first, second and third chapter
+    calm: 4, putOff: [4, 3, 0] }, // turns without trouble after settling, and after putting off each chapter
+  /** A canal starts this long and can be dug on from its end. Each further hex of the same canal costs `more` times the last. [prov] */
+  digging: { start: 2, gold: 80, materials: 40, more: 1.5 },
+  /** Ways out when the gold can't cover the Cities, each once in a match. [prov] */
+  crisis: {
+    letGo: { off: 0.25, turns: 10 }, //       one City goes free, and the others cost this much less for a while
+    strip: { share: 0.5, gold: 8 }, //        one City loses this share of its Luxury, for this much gold a point
+    levy: { gold: 200, extraction: 15, unity: 15 }, // added in every Settlement, lost in every Community
+    faithful: { faith: 30, off: 0.5, turns: 5 }, // Cities of your own creed
+  },
   cards: {
-    every: 5, //              [guess] turns between cards while a site stays at 100%
     fine: 0.25, //            [guess] added to the bill after a preacher is thrown out
     slack: 0.5, //            [guess] output while a field rests or a well is rationed
   },
@@ -443,6 +454,8 @@ export const CONFIG = {
       materialsNeed: 0.33,
     },
     landPull: 0.35, //        how much it wants a trait, for each point of the trait's worth
+    digBefore: 25, //         [guess] digs canals only with more turns left than this
+    letGoBefore: 15, //       [guess] lets a City go only with more turns left than this
     creedBefore: 20, // turns that must be left for a creed to be worth founding
     roughReturn: 1.3, //      founds on hard ground only if it should earn this many times what its price would sell for
     /** How many points sooner it hurries a place with this land towards being a City, or later if below zero. */

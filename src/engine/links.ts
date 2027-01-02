@@ -2,12 +2,13 @@ import { CONFIG as C } from "../config.ts";
 import { distance } from "./hex.ts";
 import type { GameMap, GameState, HexKey, Site } from "./types.ts";
 
+/** Digging a canal makes a new list of canals, so the distances are worked out afresh. */
 /** Which places hear from which: Ideas and creeds travel the same roads. */
-const WATER = new WeakMap<GameMap["rivers"], Map<HexKey, Map<HexKey, number>>>();
+const WATER = new WeakMap<GameMap["canals"], Map<HexKey, Map<HexKey, number>>>();
 /** Hexes along the river and its canals from one place to everywhere they reach. */
 function along(m: GameMap, k: HexKey): Map<HexKey, number> {
-  let all = WATER.get(m.rivers);
-  if (!all) WATER.set(m.rivers, (all = new Map()));
+  let all = WATER.get(m.canals);
+  if (!all) WATER.set(m.canals, (all = new Map()));
   const known = all.get(k);
   if (known) return known;
   const next = new Map<HexKey, HexKey[]>(), join = (a: HexKey, b: HexKey) => next.set(a, [...(next.get(a) ?? []), b]);

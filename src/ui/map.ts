@@ -79,7 +79,7 @@ export function viewBox(s: GameState): string {
   return `${-w} ${-h} ${2 * w} ${2 * h}`;
 }
 
-export interface View { selected: HexKey | null; army: number | null; me: number; foundMode: boolean; /** Show what each place believes. */ belief?: boolean; /** Mark places with room for a building. */ hints?: boolean }
+export interface View { selected: HexKey | null; army: number | null; me: number; foundMode: boolean; /** Show what each place believes. */ belief?: boolean; /** Mark places with room for a building. */ hints?: boolean; /** Where canals could be dug on, and which. */ digs?: Map<HexKey, number> }
 
 const ring = (x: Site) => {
   const r = 32, c = BAR_COLOURS[x.tier];
@@ -135,6 +135,7 @@ export function drawPieces(s: GameState, v: View): string {
       const can = v.foundMode && !["Must", "An en"].some((w) => foundWhy(s, v.me, k).startsWith(w));
       pieces += `<g transform="${at(k)}"><circle r="27" fill="#fff3da" fill-opacity="${can ? 0.75 : 0.28}" stroke="${can ? "#2c0f2b" : "#8a4f2a"}" stroke-width="${can ? 2.4 : 1.2}" stroke-dasharray="4 4"/><g transform="scale(.8) translate(0 1)" opacity="${can ? 1 : 0.62}">${works[h.spot.type]}</g>${h.spot.poor ? `<path d="M-15 17L-7 9L-10 2L0 -2L-3 -11" fill="none" stroke="#6b3420" stroke-width="2.4"/>` : ""}${landMarks(h.spot)}</g>`;
     }
+    if (v.digs?.has(k) && (k === v.selected || s.map.canals[v.digs.get(k)!].includes(v.selected ?? ""))) marks += `<g transform="${at(k)}"><polygon points="${INNER}" fill="#62c1c3" fill-opacity=".4" stroke="#1d6f78" stroke-width="2.5" stroke-dasharray="6 5"/></g>`;
     if (reach?.has(k) && k !== army!.hex) marks += `<g transform="${at(k)}"><polygon points="${INNER}" fill="#1fb5a5" fill-opacity=".28" stroke="#fff3da" stroke-width="2.5" stroke-dasharray="6 5"/></g>`;
     if (strike?.has(k)) marks += `<g transform="${at(k)}"><polygon points="${INNER}" fill="none" stroke="#c4102e" stroke-width="5"/></g>`;
     if (k === v.selected) marks += `<polygon points="${INNER}" transform="${at(k)}" fill="none" stroke="#2c0f2b" stroke-width="4"/><polygon points="${corners(S - 6.5)}" transform="${at(k)}" fill="none" stroke="#fff" stroke-width="2"/>`;
@@ -145,7 +146,7 @@ export function drawPieces(s: GameState, v: View): string {
     }
     const seen = h.spot && !R.hidden(s, v.me, k);
     const what = x ? `${x.name}, ${x.owner < 0 ? "free" : s.players[x.owner].name + ","} ${TIER[x.tier]}, ${barWord(x)}${landWords(x) ? `, ${landWords(x)}` : ""}${R.besiegers(s, k).length ? `, besieged, stores at ${n1(100 * (x.stores ?? 1))}%` : ""}${x.held ? `, hold for ${x.held.left} more turns` : ""}` : seen ? `Unclaimed ${TYPE[h.spot!.type]}${landWords(h.spot!) ? `, ${landWords(h.spot!)}` : ""}` : h.terrain;
-    const useful = x || seen || reach?.has(k) || strike?.has(k);
+    const useful = x || v.digs?.has(k) || seen || reach?.has(k) || strike?.has(k);
     hits += `<polygon points="${HEX}" transform="${at(k)}" data-hex="${k}"${useful ? ` role="button" tabindex="0" aria-label="${esc(what)}"` : ""}/>`;
   }
   // Click targets lie under the pieces' badges, but the pieces ignore the pointer except armies.

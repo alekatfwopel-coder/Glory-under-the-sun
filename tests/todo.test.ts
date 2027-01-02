@@ -22,7 +22,7 @@ it("reminds of an empty building slot only while something can be started there"
 it("reminds of answers, thoughts, creeds and pilgrimages, and of nothing once the match is over", () => {
   const s = match(), x = R.sitesOf(s, 0)[0];
   expect(ids(s)).not.toContain("creed");
-  x.card = { id: "mine", turn: 1 }; s.sites[R.sitesOf(s, 0)[1].key].bar = 95; Object.assign(R.sitesOf(s, 0)[2], { tier: "community", bar: 85 }); s.players[0].faith = 50;
+  x.card = { id: "knocking", turn: 1 }; s.sites[R.sitesOf(s, 0)[1].key].bar = 95; Object.assign(R.sitesOf(s, 0)[2], { tier: "community", bar: 85 }); s.players[0].faith = 50;
   expect(ids(s)).toEqual(expect.arrayContaining(["answer", "thought", "creed", "pilgrims"]));
   expect(reminderBar(s, 0)).toContain("A creed to found");
   s.over = true; expect(reminders(s, 0)).toEqual([]);

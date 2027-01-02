@@ -81,16 +81,6 @@ describe("buildings", () => {
 });
 
 describe("troubles with choices", () => {
-  it("come up at 100%, and an answer does what it says", () => {
-    const [s0, k] = given({ bar: 99 }), s = resolveTurn(s0);
-    expect(s.sites[k].card!.id).toBe("mine");
-    const dug = act(s, 0, { type: "answer", site: k, answer: 0 });
-    expect(dug.sites[k]).toMatchObject({ bar: 85, trouble: 0 });
-    const shut = act(s, 0, { type: "answer", site: k, answer: 1 });
-    expect(shut.sites[k].legacies).toEqual([{ id: "sealedshift", at: 1 }]);
-    let t = shut;
-    for (let i = 0; i < 4; i++) { expect(t.sites[k].trouble).toBe(0); t = resolveTurn(t); }
-  });
   it("every answer leaves something known", () => {
     for (const c of Object.values(CARDS)) for (const a of c.answers) if ("leaves" in a) expect(LEGACY[a.leaves as BuildingId]).toBeTruthy();
   });
