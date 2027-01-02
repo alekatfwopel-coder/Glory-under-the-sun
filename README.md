@@ -27,3 +27,4 @@ Needs Node 22.18 or later.
 - `scripts/peoples.ts`: plays each people against tribes with no gift (`npm run peoples`)
 - `docs/`: the design doc, the build prompt and the latest balance report
 - `ASSUMPTIONS.md`: what was guessed
+- `AGENTS.md`: a guide for coding agents, mainly for interface work
