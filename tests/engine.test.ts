@@ -35,7 +35,7 @@ describe("anchor numbers", () => {
     expect(F.extractionOutput(0)).toBe(10);
     expect(F.extractionOutput(100)).toBe(25);
   });
-  it.each([[10, 1, 10, 10], [25, 2.5, 34, 13.75], [50, 5, 100, 20], [100, 10, 325, 32.5], [150, 15, 675, 45], [200, 20, 1150, 57.5]])(
+  it.each([[10, 1, 8, 8], [25, 2.5, 28, 11], [50, 5, 80, 16], [100, 10, 260, 26], [150, 15, 540, 36], [200, 20, 920, 46]])(
     "Luxury %i gives %d Culture for %d gold", (l, culture, gold, rate) => {
       expect(F.culturePerTurn(l)).toBeCloseTo(culture);
       expect(Math.round(F.luxuryBill(l))).toBe(gold);
@@ -63,10 +63,10 @@ describe("the ledger", () => {
     expect(L.culture).toBeCloseTo(5);
   });
   it("forces a defund when it can't, for a fifth of the bill and no Culture, without a cooldown", () => {
-    const s = city(80), bill = F.luxuryBill(50), L = R.ledger(s, 0), n = resolveTurn(s);
+    const s = city(60), bill = F.luxuryBill(50), L = R.ledger(s, 0), n = resolveTurn(s);
     expect(Object.values(L.cityPay)).toEqual(["forced"]);
     expect(L.culture).toBe(0);
-    expect(L.after.gold).toBeCloseTo(80 - bill * C.defund.payShare);
+    expect(L.after.gold).toBeCloseTo(60 - bill * C.defund.payShare);
     const x = n.sites[first(s).key];
     expect(x.cooldown).toBe(0);
     expect(x.defunded).toBe(false);

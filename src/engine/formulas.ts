@@ -25,7 +25,7 @@ export const saleGold = (glut: number, n: number) => ((priceLevel(glut) - priceL
 export const buyGold = (glut: number, n: number, markup: number = C.trade.buyMarkup) => saleGold(glut - n, n) * markup;
 
 /** A City's gold bill, with what its people's customs do to it. */
-export const bill = (x: Site, habits: Habits) => luxuryBill(x.bar) * mod("bill", x, habits) * (x.fine ? 1 + C.cards.fine : 1);
+export const bill = (x: Site, habits: Habits) => luxuryBill(x.bar) * mod("bill", x, habits) * (x.fine ? 1 + C.cards.fine : 1) * (x.relief ? 1 - x.relief.off : 1);
 /** Grain a site's people eat in a turn. */
 export const appetite = (x: Site, habits: Habits) =>
   x.wreck || x.owner < 0 || x.tier === "settlement" ? 0 : (x.tier === "community" ? C.food.community : C.food.cityBase + (x.bar * x.bar) / C.food.luxurySquare) * mod("appetite", x, habits);
@@ -79,6 +79,7 @@ export function stepBars(site: Site, { seep, flood: water, hungry, habits = NONE
   const grace = s.trouble === 1 && s.tier === "community" ? wide("grace", habits) : 0;
   if (grace > (s.eased ?? 0)) { s.eased = (s.eased ?? 0) + 1; s.trouble = 0; } else if (s.eased && s.bar < troubleFrom(site)) delete s.eased;
   if (!s.trouble) s.unpaid = false;
+  if (s.relief) { if (s.relief.left > 1) s.relief = { ...s.relief, left: s.relief.left - 1 }; else delete s.relief; }
   for (const k of ["quiet", "slack", "strike", "fine"] as const) if (s[k]) { s[k]!--; if (!s[k]) delete s[k]; }
   return s;
 }

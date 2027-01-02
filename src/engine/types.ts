@@ -1,4 +1,5 @@
 import type { BUILDINGS, CARD_LEGACIES, CARDS } from "../buildings.ts";
+import type { StoryId } from "../stories.ts";
 
 export type Good = "grain" | "materials" | "gold";
 export type Tier = "settlement" | "community" | "city";
@@ -45,6 +46,8 @@ export interface GameMap {
   /** Ordered hex paths, for drawing. The river is one system and shares one flood. */
   rivers: HexKey[][];
   canals: HexKey[][];
+  /** Hexes each canal had before anybody dug. Older maps lack it, and had 3. */
+  canalStart?: number;
   starts: HexKey[][];
 }
 
@@ -111,7 +114,12 @@ export interface Site {
   legacies?: { id: LegacyId; at: number }[];
   byname?: string;
   /** A trouble waiting for an answer, and the troubles already seen. */
-  card?: { id: CardId; turn: number };
+  card?: { id: CardId | StoryId; turn: number };
+  /** What happens here while it stays at 100: the open stories, how many chapters of each were put off (or settled),
+   * turns until the next one, and the story about to end badly. */
+  plot?: { open: { id: StoryId; at: number; settled?: boolean }[]; wait: number; ending?: StoryId };
+  /** A bill made smaller by a crisis: the share taken off, and turns left. */
+  relief?: { off: number; left: number };
   cards?: CardId[];
   /** Turns left without trouble, at half output, without Culture, and with a dearer bill. */
   quiet?: number; slack?: number; strike?: number; fine?: number;
@@ -176,6 +184,8 @@ export interface Player {
   customs?: CustomId[];
   /** Who they are, and so what they are good at. The tutorial and older saves have none. */
   people?: PeopleId;
+  /** Ways out of a crisis already used. */
+  ways?: Way[];
   alive: boolean;
 }
 
@@ -221,6 +231,8 @@ export interface GameState {
   winner: number | null;
 }
 
+/** Ways out when the treasury is empty. */
+export type Way = "letGo" | "strip" | "levy" | "faithful";
 export type Choice = "occupy" | "sack" | "raid";
 export type Action =
   | { type: "advance"; site: HexKey }
@@ -231,6 +243,8 @@ export type Action =
   | { type: "abandon"; site: HexKey; building: BuildingId }
   | { type: "answer"; site: HexKey; answer: 0 | 1 }
   | { type: "defund"; site: HexKey }
+  | { type: "dig"; canal: number; to: HexKey }
+  | { type: "crisis"; way: Way; site?: HexKey }
   | { type: "sell"; good: "grain" | "materials"; amount: number }
   | { type: "buy"; good: "grain" | "materials"; amount: number }
   | { type: "think"; site: HexKey; id: CustomId }

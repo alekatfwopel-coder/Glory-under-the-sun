@@ -7,16 +7,16 @@ import type { GameMap, HexKey, SiteType, Spot, Terrain, TraitId } from "./types.
  * Builds one player's sector and rotates it, so every player has identical land.
  * River arms run from the centre to the edge between sectors and share one flood.
  */
-export function generateMap(rng: { rng: number }, players: 2 | 3): GameMap {
+export function generateMap(rng: { rng: number }, players: 2 | 3, canals: number = C.digging.start): GameMap {
   const land = { rng: rng.rng ^ 0x5eed };
   for (let attempt = 0; attempt < 500; attempt++) {
-    const m = tryGenerate(rng, players, land);
+    const m = tryGenerate(rng, players, land, canals);
     if (m) return m;
   }
   throw new Error("map generation failed");
 }
 
-function tryGenerate(rng: { rng: number }, players: 2 | 3, land: { rng: number }): GameMap | null {
+function tryGenerate(rng: { rng: number }, players: 2 | 3, land: { rng: number }, canals: number): GameMap | null {
   const R = C.map.radius + (players === 3 ? 1 : 0);
   const steps = 6 / players;
   const all: HexKey[] = [];
@@ -89,12 +89,14 @@ function tryGenerate(rng: { rng: number }, players: 2 | 3, land: { rng: number }
 
   const near = (ks: HexKey[]) => [...ks].sort((a, b) => distance(a, home) - distance(b, home))[0];
   const starts = [near(homeMines), canal[1], near(homeOases)];
+  // The canal is laid out in full, so the rest of the land never depends on how much of it is dug.
+  for (const k of canal.splice(canals + 1)) spots.delete(k);
   nameTheLand(land, spots, starts);
   // Hard ground: poor spots away from home.
   const rough = shuffle(land, [...free].filter((k) => distance(k, home) > 1 && distance(k, "0,0") > 2));
   C.hardGround.spots.forEach((type, i) => { if (rough[i]) spots.set(rough[i], { type, poor: true }); });
 
-  const map: GameMap = { radius: R, hexes: {}, rivers: arms, canals: [], starts: [] };
+  const map: GameMap = { radius: R, hexes: {}, rivers: arms, canals: [], canalStart: canals, starts: [] };
   for (const k of all) {
     const [hq, hr] = k.split(",").map(Number);
     map.hexes[k] = { q: hq, r: hr, terrain: river.has(k) ? "river" : "sand" };

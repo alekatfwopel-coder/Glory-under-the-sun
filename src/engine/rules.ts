@@ -5,7 +5,7 @@ import { causes, extra, GODS, habitsOf, has, keepsGod, mod, steps, wide, type Ca
 import * as F from "./formulas.ts";
 import { chance } from "./hash.ts";
 import { distance, neighbours } from "./hex.ts";
-import type { Army, BuildingId, GameState, Good, Goods, HexKey, Site } from "./types.ts";
+import type { Army, BuildingId, GameState, Good, Goods, HexKey, Site, TraitId, Way } from "./types.ts";
 
 // ---------- lookups ----------
 export const sitesOf = (s: GameState, p: number) => Object.values(s.sites).filter((x) => x.owner === p);
@@ -538,6 +538,44 @@ export const siegeShare = (s: GameState, x: Site) => (besiegers(s, x.key).length
 export const cultureOf = (s: GameState, x: Site) => F.cityCulture(x, pollutionCut(s, x.key), habitsOf(s, x.owner));
 export const mealOf = (s: GameState, x: Site) => F.appetite(x, habitsOf(s, x.owner));
 export const biteOf = (s: GameState, x: Site) => F.bite(x, habitsOf(s, x.owner));
+// ---------- an empty treasury ----------
+/** Cities the gold can't cover at the end of this turn. */
+export const shortOf = (s: GameState, p: number): HexKey[] => { const pay = ledger(s, p).cityPay; return Object.keys(pay).filter((k) => pay[k] === "forced" || pay[k] === "unpaid"); };
+export const stripGold = (x: Site) => x.bar * C.crisis.strip.share * C.crisis.strip.gold;
+/** Cities that follow the creed their own people founded. */
+export const faithfulCities = (s: GameState, p: number) => { const c = s.creeds?.findIndex((y) => y.by === p) ?? -1; return c < 0 ? [] : sitesOf(s, p).filter((x) => x.tier === "city" && x.creed === c); };
+export function whyNotWay(s: GameState, p: number, way: Way, k?: HexKey): string | null {
+  const me = s.players[p], cities = sitesOf(s, p).filter((x) => x.tier === "city"), x = k ? s.sites[k] : undefined;
+  if (me.ways?.includes(way)) return "You have done this once already.";
+  if (!s.creeds || !shortOf(s, p).length) return "Your gold covers your Cities.";
+  if (way === "letGo" || way === "strip") {
+    if (!x || x.owner !== p || x.tier !== "city") return "Choose one of your Cities.";
+    if (way === "letGo" && cities.length < 2) return "It is your only City.";
+    if (x.held || besiegers(s, x.key).length) return "Not while an army stands over it.";
+    return way === "strip" && x.wreck ? "There is nothing left in it." : null;
+  }
+  if (way === "levy") return sitesOf(s, p).some((y) => y.tier !== "city") ? null : "You have nobody left to tax.";
+  return !faithfulCities(s, p).length ? "None of your Cities follows a creed of your own." : (me.faith ?? 0) + 1e-9 < C.crisis.faithful.faith ? `Costs ${C.crisis.faithful.faith} Faith.` : null;
+}
+
+// ---------- digging canals ----------
+/** Hexes dug so far beyond the canal's first length. */
+export const dug = (s: GameState, c: number) => Math.max(0, s.map.canals[c].length - 1 - (s.map.canalStart ?? 3));
+export const digCost = (s: GameState, c: number) => { const m = Math.pow(C.digging.more, dug(s, c)); return { gold: C.digging.gold * m, materials: C.digging.materials * m }; };
+export const holdsOn = (s: GameState, p: number, c: number) => s.map.canals[c].some((k) => s.sites[k]?.owner === p && s.map.hexes[k].spot?.canal === c);
+/** Where the end of a canal could be led next: open land that isn't beside another people's place. */
+export function digs(s: GameState, p: number, c: number): HexKey[] {
+  const path = s.map.canals[c];
+  if (!path || !s.creeds || !holdsOn(s, p, c)) return [];
+  const foreign = (k: HexKey) => { const o = s.sites[k]?.owner; return o !== undefined && o >= 0 && o !== p; };
+  return neighbours(path[path.length - 1]).filter((k) => { const h = s.map.hexes[k], a = armyAt(s, k); return h && (h.terrain === "sand" || h.terrain === "hills") && !h.spot && !(a && a.owner !== p) && !neighbours(k).some(foreign); });
+}
+/** What digging will uncover there, always the same for the same hex. */
+export function dugLand(s: GameState, k: HexKey): TraitId {
+  const all = (Object.keys(C.land.traits) as TraitId[]).filter((t) => (C.land.traits[t].found as readonly string[]).includes("canal"));
+  return all[Math.floor(chance(s.seed, k, "dug") * all.length)];
+}
+
 /** The share of its bill a defunded City still needs. */
 export const defundShare = (s: GameState, x: Site) => C.defund.payShare * mod("defundShare", x, habitsOf(s, x.owner));
 

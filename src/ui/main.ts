@@ -9,6 +9,7 @@ import { drawLand, drawPieces, viewBox } from "./map.ts";
 import * as P from "./panels.ts";
 import { coachCard, lessonList, LESSONS, type Ctx, type Lesson, type View } from "./tutorial.ts";
 import { ideasPanel } from "./ideas.ts";
+import { crisisPanel, diggable, inCrisis } from "./crisis.ts";
 import { faithPanel } from "./faith.ts";
 import { reminderBar, reminders } from "./todo.ts";
 import { landWords } from "./land.ts";
@@ -27,6 +28,7 @@ let game: GameState | null = null, saved: Saved | null = null;
 let news: P2[] = [], sel: HexKey | null = null, army: number | null = null, view: View = "map";
 let choices: P.Choices = { me: PEOPLE_IDS[0], rivals: [{ temper: "balanced", people: "" }], seed: String(1 + Math.floor(Math.random() * 99999)) };
 let charts: P.Charts = {};
+let drawn: unknown = null;
 
 // ---------- tutorial state ----------
 interface Entry { step: number; game: GameState; sel: HexKey | null; army: number | null; view: View }
@@ -75,25 +77,28 @@ function render() {
   document.body.className = "playing";
   paint(game);
   if (!$(".board")) {
-    app.innerHTML = `<div class="top"></div><div class="alert" role="status" hidden></div><nav class="todo" aria-label="Things you can do" hidden></nav><div class="field"><div class="board"><svg viewBox="${viewBox(game)}" aria-label="Map"><g class="land">${drawLand(game)}</g><g class="live"></g></svg></div><aside></aside></div>`;
+    drawn = null;
+    app.innerHTML = `<div class="top"></div><div class="alert" role="status" hidden></div><nav class="todo" aria-label="Things you can do" hidden></nav><div class="field"><div class="board"><svg viewBox="${viewBox(game)}" aria-label="Map"><g class="land"></g><g class="live"></g></svg></div><aside></aside></div>`;
     // On a small screen the map is wider than the window, so start over the player's own land.
     const b = $(".board")!, home = R.sitesOf(game, ME)[0];
     if (home) { const [x] = centre(home.key), r = game.map.radius; b.scrollLeft = b.scrollWidth * (0.5 + x / (2 * Math.sqrt(3) * (r + 0.6))) - b.clientWidth / 2; }
   }
+  // Digging a canal is the only thing that changes the land.
+  if (drawn !== game.map.canals) { drawn = game.map.canals; $(".land")!.innerHTML = drawLand(game); }
   const s = game, focus = document.activeElement as HTMLElement | null;
   const again = focus?.dataset.do ? `[data-do="${focus.dataset.do}"][data-arg="${CSS.escape(focus.dataset.arg ?? "")}"]` : focus?.dataset.hex ? `[data-hex="${focus.dataset.hex}"]` : null;
   if (army !== null && !s.armies.some((a) => a.id === army && a.owner === ME)) army = null;
   $(".top")!.innerHTML = P.topBar(s, ME);
   const w = s.over ? [] : P.band(s, ME), alert = $(".alert")!;
   alert.hidden = !w.length;
-  alert.innerHTML = w.map((t) => `<p>${esc(t)}</p>`).join("") + (P.warnings(s, ME).some((t) => !t.startsWith("No army")) ? `<button data-do="ledger">Ledger</button>` : "");
+  alert.innerHTML = w.map((t) => `<p>${esc(t)}</p>`).join("") + (P.warnings(s, ME).some((t) => !t.startsWith("No army")) ? `<button data-do="ledger">Ledger</button>` : "") + (inCrisis(s, ME) ? `<button data-do="crisis">Ways out</button>` : "");
   const todo = $(".todo")!, chips = tut ? "" : reminderBar(s, ME);
   todo.hidden = !chips; todo.innerHTML = chips;
   const foundMode = s.players[ME].goods.materials >= R.foundingCost(s, ME) && army === null;
-  $(".live")!.innerHTML = drawPieces(s, { selected: sel, army, me: ME, foundMode, belief: view === "faith", hints: !tut });
+  $(".live")!.innerHTML = drawPieces(s, { selected: sel, army, me: ME, foundMode, belief: view === "faith", hints: !tut, digs: tut || army !== null ? undefined : diggable(s, ME) });
   const side = $("aside")!, cmd = s.armies.find((a) => a.id === army) ?? null;
   const tag = `${view}|${sel}|${army}`, keep = side.dataset.tag === tag ? side.scrollTop : 0;
-  side.innerHTML = view === "ledger" ? P.ledgerPanel(s, ME) : view === "ideas" ? ideasPanel(s, ME) : view === "faith" ? faithPanel(s, ME) : sel ? P.hexPanel(s, ME, sel, cmd, charts) : P.overview(s, ME, news);
+  side.innerHTML = view === "ledger" ? P.ledgerPanel(s, ME) : view === "ideas" ? ideasPanel(s, ME) : view === "faith" ? faithPanel(s, ME) : view === "crisis" ? crisisPanel(s, ME) : sel ? P.hexPanel(s, ME, sel, cmd, charts) : P.overview(s, ME, news);
   side.dataset.tag = tag;
   side.scrollTop = keep;
   mount(side);
@@ -257,16 +262,17 @@ function turnTo(to: Exclude<View, "map">) {
 }
 const verbs: Record<string, (arg: string) => void> = {
   act: (arg) => { closeDialog(); perform(JSON.parse(arg)); },
-  end: () => { if (!game) return; if (tut && !tut.lesson.steps[tut.step].endTurn) { refuse(); return; } const w = P.warnings(game, ME); if (w.length && !game.over) dialog(P.warnDialog(w)); else endTurn(); },
+  end: () => { if (!game) return; if (tut && !tut.lesson.steps[tut.step].endTurn) { refuse(); return; } const w = P.warnings(game, ME); if (w.length && !game.over) dialog(P.warnDialog(w, inCrisis(game, ME))); else endTurn(); },
   endNow: () => { closeDialog(); endTurn(); },
   ledger: () => turnTo("ledger"),
   ideas: () => turnTo("ideas"),
   faith: () => turnTo("faith"),
+  crisis: () => { closeDialog(); if (view !== "crisis") turnTo("crisis"); },
   alone: (on) => { const a = game?.armies.find((x) => x.id === army); if (game && a && sel) dialog(P.battleDialog(game, a, sel, on === "1")); },
   select: (k) => { sel = k; army = null; view = "map"; draw(); showHex(k); },
   /** Each press goes to the next place the reminder is about. */
   remind: (id) => { const at = game && reminders(game, ME).find((r) => r.id === id)?.at; if (at?.length) verbs.select(at[(at.indexOf(sel ?? "") + 1) % at.length]); },
-  remindPanel: (to) => { if (view !== to) turnTo(to as "ideas" | "faith"); },
+  remindPanel: (to) => { if (view !== to) turnTo(to as "ideas" | "faith" | "crisis"); },
   close: () => { if (view !== "map") view = "map"; else sel = null; army = null; draw(); },
   army: (id) => { if (id) pickArmy(Number(id)); else { army = null; draw(); } },
   menu: () => { if (game) dialog(tut ? P.tutorialMenu(tut.lesson.id) : P.menu(game)); },

@@ -1,6 +1,7 @@
-import { BUILDINGS, CARDS, type Answer, type Building, type Count, type Fx } from "../buildings.ts";
+import { STORIES, type Story, type StoryId } from "../stories.ts";
+import { BUILDINGS, type Answer, type Building, type Count, type Fx } from "../buildings.ts";
 import { CONFIG as C } from "../config.ts";
-import { advanced, again, bynameOf, leaves, offerFor, offerOf, plan, slotAt, slotsOpen, slotsUsed, started, installment, cardDue } from "../engine/build.ts";
+import { advanced, again, bynameOf, leaves, offerFor, offerOf, plan, slotAt, slotsOpen, slotsUsed, started, installment, cardOf, storiesFor, chapterOf } from "../engine/build.ts";
 import { has, LEGACY, type EffectKey } from "../engine/effects.ts";
 import { whyNot } from "../engine/game.ts";
 import * as R from "../engine/rules.ts";
@@ -203,24 +204,36 @@ function answerText(s: GameState, x: Site, o: Answer): string[] {
   if (o.leavesCreed) out.push("Its people give up their creed, and go back to their old god");
   if (o.halfBill) out.push(`Costs half its bill again, ${tip(`${n1(R.billOf(s, x) / 2)} gold`, `calc:half:${x.key}`)}`);
   if (o.bar) out.push(`${bar} ${o.bar > 0 ? "rises" : "falls"} by ${Math.abs(o.bar)}`);
-  if (o.quiet) out.push(`No trouble for ${turns(o.quiet)}, with ${bar} still at 100%`);
   if (o.slack) out.push(`Half its output for ${turns(o.slack)}`);
   if (o.strike) out.push(`No Culture for ${turns(o.strike)}`);
   if (o.fine) out.push(`Its next ${o.fine} bills are ${pct(C.cards.fine)} higher`);
+  if (o.army) { const a = R.armyHomedAt(s, x.key); out.push(a ? `The ${esc(a.name)} loses ${pct(o.army)} of its health` : "Its army would be hurt, if it had one"); }
   if (o.downstream) out.push(`Canal sites just downstream gain ${o.downstream} Extraction`);
   if (o.leaves) out.push(`Leaves the ${LEGACY[o.leaves].kind} <b>${bare(LEGACY[o.leaves].name)}</b>. ${legacyText(o.leaves)}`);
   return out;
 }
 export function troubleCard(s: GameState, me: number, x: Site): string {
-  if (!x.card) return "";
-  const c = CARDS[x.card.id], city = x.tier === "city", last = c.answers[1].label;
-  const col = (i: 0 | 1) => { const o = c.answers[i], a = { type: "answer", site: x.key, answer: i } as const, why = whyNot(s, me, a); return `<div class="fork"><ul>${answerText(s, x, o).map((t) => `<li>${t}</li>`).join("")}</ul><button data-do="act" data-arg="${esc(JSON.stringify(a))}"${why ? " disabled" : ""}>${o.label}</button>${why ? `<small class="why">${esc(why)}</small>` : ""}</div>`; };
-  return `<section class="decide card"><h2>${c.title}</h2><p>${c.text}</p><div class="forks">${col(0)}${col(1)}</div><p class="fine">${city ? (x.card.turn < s.turn ? `If you end this turn without an answer, it will be “${last}”.` : `You have until the end of next turn. Silence counts as “${last}”.`) : "Or say nothing and endure it. The trouble goes on as usual."}</p></section>`;
+  const c = cardOf(x), story = x.tier !== "city";
+  if (!c) return storyList(x);
+  const last = c.answers[1].label, at = story ? chapterOf(x, x.card!.id as StoryId) : 0, t: Story | null = story ? STORIES[x.card!.id as StoryId] : null;
+  const calm = (n: number) => (n ? [`No trouble for ${turns(n)}`] : ["Trouble goes on, and grows"]);
+  const then = (i: 0 | 1) => (!t ? [] : i === 0 ? ["Closes this story for good", ...calm(C.stories.calm)] : at < 2 ? [...calm(C.stories.putOff[at]), `Later comes the ${at === 0 ? "second" : "last"} chapter, which is worse`] : [...calm(C.stories.putOff[at]), `<b class="bad">In ${turns(C.stories.every)} it becomes a ${x.tier === "settlement" ? "Community" : "City"}, ready or not</b>`, `Leaves the scar <b>${bare(LEGACY[t.scar].name)}</b>. ${legacyText(t.scar)}`]);
+  const col = (i: 0 | 1) => { const o = c.answers[i], a = { type: "answer", site: x.key, answer: i } as const, why = whyNot(s, me, a); return `<div class="fork"><ul>${[...answerText(s, x, o), ...then(i)].map((w) => `<li>${w}</li>`).join("")}</ul><button data-do="act" data-arg="${esc(JSON.stringify(a))}"${why ? " disabled" : ""}>${o.label}</button>${why ? `<small class="why">${esc(why)}</small>` : ""}</div>`; };
+  return `<section class="decide card">${t ? `<p class="chapter">${t.name}, chapter ${at + 1} of 3</p>` : ""}<h2>${c.title}</h2><p>${c.text}</p><div class="forks">${col(0)}${col(1)}</div><p class="fine">${x.card!.turn < s.turn ? `If you end this turn without an answer, it will be “${last}”.` : `You have until the end of next turn. Silence counts as “${last}”.`}</p></section>${storyList(x)}`;
 }
-export const cardTitle = (x: Site) => (x.card ? CARDS[x.card.id].title : "");
-/** The trouble an oracle sees coming, if this place is about to have one. */
-export function foreseen(x: Site): string | null {
-  if (!has("foresight", x) || x.card) return null;
-  const c = cardDue({ ...x, trouble: 1, card: undefined });
-  return c && x.tier !== "city" ? CARDS[c].title : null;
+/** Where a place's stories stand, and how long it has. */
+function storyList(x: Site): string {
+  const p = x.plot, up = x.tier === "settlement" ? "Community" : "City";
+  if (!p || x.tier === "city") return "";
+  const seen = (o: { id: StoryId; at: number; settled?: boolean }) => o.at > 0 || !!o.settled || x.card?.id === o.id, full = x.trouble > 0 || !!x.quiet;
+  const word = (o: { id: StoryId; at: number; settled?: boolean }) => (o.settled ? "settled" : p.ending === o.id ? "about to end badly" : x.card?.id === o.id ? `chapter ${o.at + 1} of 3, waiting for you` : `chapter ${o.at} of 3 put off`);
+  const wait = p.wait + 1, when = p.ending || p.open.every((o) => o.settled)
+    ? `<p class="bad">${p.ending ? `It becomes a ${up} in ${turns(wait)}, with a scar. Advance it yourself before then and there is no scar.` : `Everything here is settled, and it wants to be a ${up}. It becomes one by itself in ${turns(wait)}.`}</p>`
+    : `<p>${full ? `The next chapter comes in ${turns(wait)}.` : "The stories wait while it is below 100, and go on from here when it is full again."}</p>`;
+  return `<section class="stories"><h2>What is stirring here</h2><ul>${p.open.map((o) => `<li class="${o.settled ? "done" : p.ending === o.id ? "bad" : ""}"><i class="pips" aria-hidden="true">${[0, 1, 2].map((n) => `<b class="${o.settled ? "ok" : n < o.at ? "on" : ""}"></b>`).join("")}</i>${seen(o) ? `<span>${STORIES[o.id].name}</span><small>${word(o)}</small>` : "<span>Something else</span><small>not yet begun</small>"}</li>`).join("")}</ul>${when}</section>`;
+}
+export const cardTitle = (x: Site) => cardOf(x)?.title ?? "";
+/** The first story an oracle sees coming, if this place is about to have one. */
+export function foreseen(s: GameState, x: Site): string | null {
+  return !has("foresight", x) || x.card || x.plot || x.tier === "city" ? null : storiesFor(s, x).map((id) => STORIES[id].name.toLowerCase()).join(", ");
 }

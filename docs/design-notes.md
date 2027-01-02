@@ -209,3 +209,12 @@ Reasons given by the designer. Keep in-game text consistent with them.
 - **Unity debt is parochialism.** Exclusive local loyalty resists the openness to many peoples that a great City needs. It has to loosen before Luxury can flourish.
 - **Every proper noun is a link** to its hex, and every term or worked-out number has a tooltip whose own terms open further tooltips (`src/ui/glossary.ts`, `src/ui/tips.ts`).
 - **Every figure shows its working**: the parts of the sum, the total, and why the rule is so (`src/ui/working.ts`). `tests/working.test.ts` plays whole matches and checks that each tooltip contains the figure it explains.
+
+## Round 6: stories, canals and the crisis (2027-01-02)
+
+- **Stories.** A place at 100 opens three stories of three chapters (`src/stories.ts`), and every five turns one moves on. Settling costs 40, 90 or 160 gold and closes the story. Putting off costs goods, output or army health. A third chapter put off ends in a forced advance with a scar. With all three settled the place advances by itself five turns later, without a scar. No answer lowers the bar, so the old trick of wearing down the debt before advancing is gone. Stories wait if the bar falls, and go on from there.
+- Each answer brings calm: 4 turns after settling, and 4, 3 and 0 after putting off the first, second and third chapter. Without the calm, the growing trouble cost punished staying twice, and rivals' gold income fell by more than half (Culture 273 a match, against 424 before).
+- **Canals** start two hexes long and are dug from the end: 80 gold and 40 materials, half as much again for each further hex of that canal. Each dug hex has one trait, fixed by the map number and shown beforehand. Not beside another people's place. Matches saved earlier keep their longer canals and start at the first price.
+- **Bills** are Luxury x (Luxury + 30) / 50, 20% lower.
+- **Crisis.** While the gold can't cover the Cities, four ways out are open, each once a match: let a City go, strip the palaces, tax the camps, ask the faithful.
+- Ten matches between three rivals: Culture 407 on average (424 over six matches before), gold in store peaks near 1,820 (2,490 before), and they end with about 4.2 Cities each (2.7 before). Late City turns left unpaid: 3% and 6% in the two halves (5% before). With the old bills, Culture was 360 against 391 over the same five matches. In five matches rivals taxed the camps 10 times, stripped palaces 9 times, let one City go and dug 5 canal hexes. They rarely let a story end badly (once).

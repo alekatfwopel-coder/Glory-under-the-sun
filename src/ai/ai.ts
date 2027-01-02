@@ -1,7 +1,8 @@
 import { CONFIG as C } from "../config.ts";
 import { habitsOf, keepsGod, mod } from "../engine/effects.ts";
 import * as F from "../engine/formulas.ts";
-import { offerOf, plan, slotsOpen, slotsUsed } from "../engine/build.ts";
+import type { StoryId } from "../stories.ts";
+import { chapterOf, offerOf, plan, slotsOpen, slotsUsed } from "../engine/build.ts";
 import { act, resolveTurn, whyNot } from "../engine/game.ts";
 import { distance, neighbours } from "../engine/hex.ts";
 import * as H from "../engine/faith.ts";
@@ -183,16 +184,18 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     const x = s.sites[k], o = x.tier === "settlement" && R.obelisk(s, x);
     if (o && (staying(x) ? x.bar >= 92 || left() < 25 : left() < 25) && s.players[p].goods.materials >= o.materials + (left() > 15 ? 30 : 0)) tryAct({ type: "obelisk", site: k });
   }
+  /** At 100 long enough for its stories to have begun, and a place that will advance by itself next turn. */
+  const full = (x: Site) => !!x.plot && x.bar >= F.troubleFrom(x), closing = (x: Site) => full(x) && x.plot!.wait < 1 && (!!x.plot!.ending || x.plot!.open.every((o) => o.settled));
   for (const { key: k } of R.sitesOf(s, p).sort((a, b) => b.bar + pull(b) - a.bar - pull(a))) {
     const x = s.sites[k];
     if (x.tier === "settlement") {
       const good = C.siteTypes[x.type].good, aim = aimOf(x);
       const spareGood = working(good) > (good === "materials" ? P.keepMines : C.ai.keepWorking[good]) && !(good === "grain" && grainTrend() < C.ai.farmsWanted);
       const spareSite = working() - 1 >= Math.max(C.ai.keepSettlements, P.settlementShare * R.sitesOf(s, p).length);
-      if ((x.bar >= aim && spareGood && spareSite) || x.trouble >= (spareGood ? 2 : 8)) tryAct({ type: "advance", site: k });
+      if ((x.bar >= aim && spareGood && spareSite) || (spareGood ? full(x) : closing(x))) tryAct({ type: "advance", site: k });
     } else if (x.tier === "community") {
       const cities = R.sitesOf(s, p).filter((y) => y.tier === "city").length;
-      if (left() > 8 && ((cities < P.maxCities && x.bar >= aimOf(x) && canFund()) || x.trouble >= (P.maxCities > 1 ? 2 : 6))) tryAct({ type: "advance", site: k });
+      if (left() > 8 && ((cities < P.maxCities && x.bar >= aimOf(x) && canFund()) || (P.maxCities > 1 ? full(x) : closing(x)))) tryAct({ type: "advance", site: k });
     }
   }
 
@@ -215,6 +218,12 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     return earned > R.foundingCost(s, p, k) * each("materials") * C.ai.roughReturn;
   };
   const rough = Object.keys(s.map.hexes).filter((k) => s.map.hexes[k].spot?.poor && !s.sites[k] && !R.hidden(s, p, k) && R.inFoundingRange(s, p, k) && repays(k));
+  // With gold to spare and no good land left in reach, it digs a canal on.
+  const fresh = Object.keys(s.map.hexes).some((k) => s.map.hexes[k].spot && !s.map.hexes[k].spot!.poor && !s.sites[k] && R.inFoundingRange(s, p, k));
+  if (!fresh && left() > C.ai.digBefore && canFund()) {
+    const best = s.map.canals.flatMap((_, canal) => { const cost = R.digCost(s, canal); return s.players[p].goods.gold < cost.gold * 2 ? [] : R.digs(s, p, canal).map((to) => ({ canal, to, score: C.land.traits[R.dugLand(s, to)].worth - cost.gold / 40 })); }).sort((a, b) => b.score - a.score)[0];
+    if (best) tryAct({ type: "dig", canal: best.canal, to: best.to });
+  }
   for (let i = 0; i < 2 && left() > 15; i++) {
     const mine = R.sitesOf(s, p).filter((x) => x.tier === "settlement");
     const have = (g: Good) => mine.filter((x) => C.siteTypes[x.type].good === g).length / Math.max(1, mine.length);
@@ -255,7 +264,11 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
       if (tryAct({ type: "build", site: k, building: b })) break;
     }
   }
-  for (const x of R.sitesOf(s, p)) if (x.card) tryAct({ type: "answer", site: x.key, answer: 0 });
+  for (const x of R.sitesOf(s, p)) if (x.card) {
+    // It settles a story only where it means to stay, and has gold to spare. A City's troubles it always answers.
+    const price = x.tier === "city" ? 0 : C.stories.settle[chapterOf(x, x.card.id as StoryId)], rich = x.tier === "city" || (s.players[p].goods.gold > price * 4 && canFund());
+    if (!(rich && tryAct({ type: "answer", site: x.key, answer: 0 }))) tryAct({ type: "answer", site: x.key, answer: 1 });
+  }
 
   // ---- Faith ----
   if (s.creeds) {
@@ -295,6 +308,16 @@ export function aiTurn(start: GameState, p: number, opts: AiOptions = {}): GameS
     const grown = L.income.filter((l) => l.good === "grain").reduce((t, l) => t + l.amount, 0);
     const short = Math.ceil(need - grown - s.players[p].goods.grain) + 1;
     if (short > 0) tryAct({ type: "buy", good: "grain", amount: Math.max(C.trade.lot, Math.min(short, R.affordable(s, "grain", L.after.gold, p))) });
+  }
+  // ---- An empty treasury: the mildest way out first ----
+  const short = () => R.shortOf(s, p).length > 0;
+  if (short()) {
+    const cities = () => R.sitesOf(s, p).filter((x) => x.tier === "city").sort((a, b) => b.bar - a.bar);
+    if (s.players[p].goods.materials > 60) tryAct({ type: "sell", good: "materials", amount: Math.floor(s.players[p].goods.materials - 30) });
+    tryAct({ type: "crisis", way: "faithful" });
+    if (short()) tryAct({ type: "crisis", way: "levy" });
+    if (short() && cities().length > 1) tryAct({ type: "crisis", way: "strip", site: cities()[0].key });
+    if (short() && cities().length > 3 && left() > C.ai.letGoBefore) tryAct({ type: "crisis", way: "letGo", site: cities()[cities().length - 1].key });
   }
   // An army that would take its City if it went unpaid is sent home in good time
   if (R.seizes(s, p)) for (const id of R.ledger(s, p).unpaidArmies) tryAct({ type: "disband", army: id });
