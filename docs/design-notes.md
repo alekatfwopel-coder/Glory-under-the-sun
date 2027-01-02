@@ -236,7 +236,7 @@ Reasons given by the designer. Keep in-game text consistent with them.
 - The West first took up to two Cities with its main army. With four players that cost its half clearly more than the East's sacking did, since a sacked City stays with its owner. It now takes one.
 - Winning the most envoys rarely wins the match: 14 of 72 with four players, 3 of 32 with eight.
 - Envoys alone cost about 11% of Culture with four players (383 against 429 over 20 matches), a little above the 5 to 10% the plan wanted.
-- A people singled out ends with about as much Culture as the others.
+- A people singled out ends with about as much Culture as the others with four players (334 against 331), and about 11% less with eight (332 against 373).
 - **Raiding rivals win too often in large matches:** 27 of 32 with eight players and 44 of 72 with four, holding about a third of the seats. Nearly all of their lead is conquest and war songs (about 130 Culture a match), because there are more weak neighbours to take. It is so without the powers too. Changing their reach or boldness made no difference, so it is left for a decision on the war rules.
 - The slowest turn with eight players took half a second in the browser.
 
