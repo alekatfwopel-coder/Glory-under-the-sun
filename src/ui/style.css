@@ -32,6 +32,7 @@ h1:focus{outline:none!important}
 .racer{display:flex;gap:8px;align-items:center;font-size:15px;line-height:1.15}.racer span{width:92px;white-space:nowrap}.racer b{width:32px;text-align:end}.gone{opacity:.45;text-decoration:line-through}
 .turn{display:flex;gap:10px;align-items:center;white-space:nowrap}.turn b{font:600 19px var(--head);display:block}.turn small{color:var(--soft)}.turn .quiet{padding:9px 6px}
 .alert{display:flex;gap:4px 20px;align-items:center;flex-wrap:wrap;padding:6px 16px;background:#c4102e;color:#fff;font-weight:500}.alert p{flex:1 1 300px}.alert button{background:#8d0a20;border-color:#fff8}
+.todo{display:flex;flex-wrap:wrap;gap:6px 8px;padding:6px 16px;background:#4a1f45}.todo[hidden]{display:none}.todo button{padding:4px 12px;min-height:32px;font-size:15px;border-radius:16px;border-color:transparent}.todo .urgent{background:var(--gold);color:#2c0f2b}
 .field{flex:1;min-height:0;display:flex;position:relative}
 .board{flex:1;background:#d79d5b;overflow:auto;display:flex}.board svg{display:block;width:100%;height:100%;margin:auto}
 aside{width:408px;flex:none;overflow-y:auto;background:var(--plum);overscroll-behavior:contain}
@@ -130,6 +131,8 @@ dialog .coach{position:static;width:auto;max-height:none;margin:-8px -8px 18px;b
 .soon{color:#ffb3a3;margin-top:6px}aside section h3{margin-top:12px}.btns.buy button{border-style:dashed}
 @media(max-width:900px){.ahead{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:0 14px;padding:0 6px}}
 
+@media(max-width:900px){.todo{flex-wrap:nowrap;overflow-x:auto;padding-inline:8px}.todo button{flex:none;min-height:40px}}
+.swatch{display:inline-block;width:12px;height:12px;border-radius:50%;margin-inline-end:6px;vertical-align:-1px}
 .stat.ripe{border-color:var(--gold)}.opt.kept b{color:var(--gold)}.opt.kept em{font-style:normal;color:var(--gold);font-weight:700}
 @media(max-width:900px){aside{scroll-margin-top:180px}}
 .opt .track{display:block;margin:6px 0}.opt button small{display:block;font-weight:400;font-size:12.5px}.opt .gift,.memory .gift,.opt .scar,.memory .scar{border-inline-start:3px solid var(--line);padding-inline-start:8px}.opt .gift,.memory .gift{border-color:#7cc36a}.opt .scar,.memory .scar{border-color:#ff7d6b}.memory li{margin:6px 0;font-size:15.5px}.offer{line-height:1.7}

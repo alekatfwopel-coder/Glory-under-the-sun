@@ -45,6 +45,8 @@ Everything here is a guess made while building, not a design decision. Every num
 - **Festival bonuses add up** rather than multiply: Kuhraz with Ancestor Songs makes 8 times the Culture, not 14.
 - **Creeds:** a City at 50 Luxury or more can't be converted. One that silences its preachers goes back to its old god. A people can found a creed in a place that already follows another. The preachers come back while the City stays rich.
 - **Poet-Princes of Zahren:** the page slowed Unity by 25%. It is 10%, because rivals leading them made about 15% less Culture than plain tribes.
+- **A defunded City** still costs 20% of its bill. The spec had 25%; the designer lowered it after playing, and may lower it again.
+- **Reminders** above the map only list things that can be done this turn. They are hidden in the lessons.
 - **Numbers** show one decimal on screen and up to three in tooltips. Things that can only be counted (turns, sites, prices set as whole numbers) have none, and Culture amounts below 1 show two.
 - **The tutorial and older saves:** lessons teach Ideas and Faith in their last steps. A saved match keeps its customs as Ideas and gains gods and Faith.
 - **Land traits:** numbers are the land page's, except copper, marble and pitch, which Claude redrew so that each moves the best time to advance (the first versions are kept as comments in config). Mine: incense loses 5% of its bonus for each turn above 60 Extraction; marble's double trouble covers lost output too; cedar's cheaper City repairs don't grow with Luxury, because a sacked City has none; one mine in each player's land also carries a common trait, such as high rock; the two starting sites that aren't mines carry none.

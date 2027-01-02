@@ -5,6 +5,7 @@ import * as F from "../engine/formulas.ts";
 import { whyNot } from "../engine/game.ts";
 import * as R from "../engine/rules.ts";
 import type { Action, Army, GameState, Site } from "../engine/types.ts";
+import { PANEL_COLOURS } from "./map.ts";
 import { esc, n1, nt, pct, signed, turns } from "./text.ts";
 
 /** Everything the player sees of Faith, of old gods and of creeds. */
@@ -19,6 +20,21 @@ export const upper = (t: string) => t[0].toUpperCase() + t.slice(1);
 export const GOD_TEXT = `As a Community its Unity grows ${eff(P.effects, 0)} faster, and its army fights ${pct(P.home)} stronger within ${P.within} hexes of home. As a City its old Unity drains ${eff(P.effects, 1)} slower, but a temple can turn ${P.temple.gold} gold a turn into ${P.temple.culture} Culture.`;
 export const CREED_TEXT = `Armies from believing places don't quarrel when they fight side by side, and are ${pct(K.order - 1)} stronger together, not ${pct(1 - C.war.hostOrder)} weaker. They tire ${pct(-K.tiring)} less far from home. In a City old Unity drains ${eff(K.effects, 0)} faster. But marching on a place of the same creed costs an army ${K.kin} Unity, and Luxury wears a creed away: at ${K.emptyAt} nothing is left of it.`;
 
+const dot = (o: number) => `<i class="swatch" style="background:${PANEL_COLOURS[o]}"></i>`;
+/** How each creed is doing: who follows it, where it goes next, and when. */
+function creedTrack(s: GameState, me: number): string {
+  if (!s.creeds?.length) return "";
+  const own = H.ownCreed(s, me), places = Object.values(s.sites).filter((x) => x.tier !== "settlement" && !x.wreck);
+  const moving = places.flatMap((x) => H.preaching(s, x).map((h) => { const had = x.belief?.[h.creed] ?? 0; return { x, h, had, left: h.rate > 0.05 ? Math.max(1, Math.ceil((100 - had) / h.rate - 1e-6)) : Infinity }; })).sort((a, b) => a.left - b.left);
+  const line = (m: (typeof moving)[number]) => `<div class="opt"><div><b>${m.x.name}</b><i class="track"><i style="width:${m.had}%;background:${PANEL_COLOURS[s.creeds![m.h.creed].by]}"></i></i><p>${m.x.owner === me ? "Yours" : esc(s.players[m.x.owner].name)}. Hears it from ${m.h.from.name}${m.h.preacher ? ", with a preacher" : ""}. ${m.left > C.match.turns - s.turn ? "Too slow to join before the match ends." : `Joins in about ${tip(turns(m.left), `calc:belief:${m.x.key}:${m.h.creed}`)}.`}</p></div></div>`;
+  const mine = moving.filter((m) => m.h.creed === own), lost = moving.filter((m) => m.h.creed !== own && m.x.owner === me);
+  const tally = s.creeds.map((c, i) => row(`${dot(c.by)}${esc(upper(c.name))}`, `${places.filter((x) => x.creed === i).length} of ${places.length} places`)).join("");
+  const won = own >= 0 ? s.creeds[own].won.length : 0;
+  return `<section><h2>Who believes what</h2>${tally}<p class="fine">While this panel is open, the map shows it too. A filled drop is a creed, in its founder's colour. An empty drop is an old god. A ring fills as a creed wins a place over.</p></section>
+    ${own >= 0 ? `<section><h2>Where your creed goes next</h2>${won ? `<p>It has earned you ${won * K.convert} Culture so far, from ${won} ${won === 1 ? "place" : "places"} of other peoples.</p>` : ""}${mine.length ? mine.slice(0, 6).map(line).join("") : "<p>Nowhere for now. Everyone within reach follows it, or your believers are too few or too rich to carry it farther.</p>"}</section>` : ""}
+    ${lost.length ? `<section><h2>Other creeds reaching you</h2>${lost.slice(0, 6).map(line).join("")}</section>` : ""}`;
+}
+
 export function faithPanel(s: GameState, me: number): string {
   const q = s.players[me], L = R.ledger(s, me), own = H.ownCreed(s, me), places = Object.values(s.sites).filter((x) => x.tier !== "settlement");
   const makers = R.sitesOf(s, me).filter((x) => F.faith(x) > 0).map((x) => row(x.name, tip(signed(F.faith(x)), `calc:faithat:${x.key}`))).join("");
@@ -26,6 +42,7 @@ export function faithPanel(s: GameState, me: number): string {
   const spot = R.sitesOf(s, me).filter((x) => x.tier === "community").sort((a, b) => H.creedPrice(s, a) - H.creedPrice(s, b) || b.bar - a.bar)[0];
   return `<header><div><h1>Faith</h1><p>What your people believe, and what it moves them to do</p></div><button class="quiet" data-do="close">Close</button></header>
     <section>${row("In store", tip(n1(q.faith ?? 0), "calc:faith:"))}${makers}${row("After this turn", tip(n1((q.faith ?? 0) + L.faith), "calc:faith:"))}<p class="fine">Communities make Faith from ${T.from}% Unity. Cities make none.</p></section>
+    ${creedTrack(s, me)}
     <section><h2>What it can do</h2>
     ${opt("Call a pilgrimage", `${T.pilgrimage.culture} Culture at once. Each one you call makes the next ${T.pilgrimage.more} Faith dearer.`, go(s, me, `${nt(H.pilgrimPrice(s, me))} Faith`, { type: "pilgrimage" }))}
     ${opt("Found a creed", own >= 0 ? `Your people founded ${esc(s.creeds![own].name)}. A people founds only one.` : `In a Community at ${T.found.unity}% Unity. It costs ${T.found.more} more for each creed already in the world, and half as much on a holy hill.${spot ? ` Nearest to it is ${spot.name}, at ${n1(spot.bar)}%.` : ""}`, own >= 0 ? "" : `<em>${tip(`${nt(spot ? H.creedPrice(s, spot) : T.found.cost + T.found.more * (s.creeds?.length ?? 0))} Faith`, `calc:creedprice:${spot?.key ?? ""}`)}</em>`)}
