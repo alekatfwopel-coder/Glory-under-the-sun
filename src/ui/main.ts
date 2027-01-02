@@ -320,6 +320,17 @@ const verbs: Record<string, (arg: string) => void> = {
   },
   tutNextLesson: () => { if (tut) { finishLesson(); startLesson(LESSONS[LESSONS.indexOf(tut.lesson) + 1].id); } },
   tutFinish: () => { finishLesson(); choices.rivals = [{ temper: "builder", people: "" }]; choices.many = 1; verbs.leave(""); },
+  setup: () => {
+    $(".title-page")!.hidden = true;
+    $(".intro")!.hidden = false;
+    $("input[name=me]:checked")!.focus({ preventScroll: true });
+    scrollTo(0, 0);
+  },
+  title: () => {
+    $(".intro")!.hidden = true;
+    $(".title-page")!.hidden = false;
+    $("[data-do=setup]")!.focus();
+  },
   start: () => {
     readChoices(); tut = null;
     const seed = Number(choices.seed) || 1, who = P.seats(choices);

@@ -4,7 +4,7 @@ import { cityOutlook, compare, treasury, type Path } from "../engine/forecast.ts
 import { whyNot } from "../engine/game.ts";
 import * as R from "../engine/rules.ts";
 import type { Action, Army, GameState, Good, HexKey, PeopleId, Personality, Site } from "../engine/types.ts";
-import { good as icon, siteArt, works } from "./art.ts";
+import { good as icon, panorama, siteArt, works } from "./art.ts";
 import type { Chart } from "./chart.ts";
 import { mapColour, PANEL_COLOURS, panelColour } from "./colours.ts";
 import { invaderLine, invaders, powersStat, snub } from "./powers.ts";
@@ -174,7 +174,7 @@ function bigBar(x: Site, habits: Habits): string {
 
 function sitePanel(s: GameState, me: number, x: Site, charts: Charts): string {
   const own = x.owner === me, who = x.owner < -1 ? `Held by ${x.owner === -3 ? "the East" : "the West"}` : x.owner < 0 ? "Free City" : own ? "Yours" : esc(shortName(s.players[x.owner]));
-  const head = `<header>${thumb(siteArt(x, mapColour(x.owner)))}<div><h1>${fullName(x).replace(x.name, `<span class="nm">${x.name}</span>`)}</h1><p>${flag(x.owner)} ${who} · ${TYPE[x.type]} ${TIER[x.tier]}</p>${landWords(x) ? `<p class="lands">${landWords(x)}</p>` : ""}</div><button class="quiet" data-do="close">Close</button></header>`;
+  const head = `${panorama(x, mapColour(x.owner))}<header><div><h1>${fullName(x).replace(x.name, `<span class="nm">${x.name}</span>`)}</h1><p>${flag(x.owner)} ${who} · ${TYPE[x.type]} ${TIER[x.tier]}</p>${landWords(x) ? `<p class="lands">${landWords(x)}</p>` : ""}</div><button class="quiet" data-do="close">Close</button></header>`;
   const facts = rightNow(s, x);
   let body = `<section>${bigBar(x, habitsOf(s, x.owner))}<ul class="facts">${facts.map((f) => `<li class="${f.bad ? "bad" : ""}">${f.text}</li>`).join("")}</ul></section>${own ? "" : landCard(x)}`;
   if (own) {
@@ -329,22 +329,22 @@ export function startScreen(c: Choices, saved: boolean, learnt: number): string 
     return `<label for="r${i + 1}" class="by-hand r${i + 1}">${word} rival<select id="r${i + 1}">${(Object.keys(PERSONALITY) as Personality[]).map((k) => `<option value="${k}"${k === r?.temper ? " selected" : ""}>${PERSONALITY[k].name}</option>`).join("")}</select></label><label for="q${i + 1}" class="by-hand r${i + 1}">Its people<select id="q${i + 1}"><option value="">By chance</option>${PEOPLE_IDS.map((p) => `<option value="${p}"${p === r?.people ? " selected" : ""}>${C.peoples[p].name}</option>`).join("")}</select></label>`;
   };
   const seedBox = `<label for="seed">Map number<input id="seed" inputmode="numeric" maxlength="9" value="${esc(c.seed)}"></label>`;
-  return `<main class="start">${poster()}<div class="intro"><h1>Glory Under the Sun</h1><p class="lead">Every City was once a mine. Found settlements, work them until they become a people, and crown them before the debt comes due.</p>
+  return `<main class="start">
+    <div class="title-page">
+      <div class="sun-seal" aria-hidden="true">☀</div>
+      <h1>Glory <span>Under the Sun</span></h1>
+      <p>Raise a people on the banks of the river.<br>Leave a legacy in stone.</p>
+    <div class="btns">${saved ? button("Continue your match", "resume", "", null, "go") : ""}${saved || learnt ? "" : button("Learn to play", "lessons", "", null, "go")}${button("New match", "setup", "", null, !saved && learnt ? "go" : "")}${saved || learnt ? button("Learn to play", "lessons") : ""}${button("Rules in brief", "help", "", null, "quiet")}</div></div>
+    <div class="intro" hidden>
+    <div class="setup-head"><h1>New match</h1>${button("Back", "title", "", null, "quiet")}</div>
     <div class="form"><fieldset class="folks"><legend>Your people</legend>${PEOPLE_IDS.map((p) => `<label class="folk" for="p-${p}"><input type="radio" name="me" id="p-${p}" value="${p}"${p === c.me ? " checked" : ""}>${peopleFlag(p)}<span><b>${C.peoples[p].name}</b><small>${PEOPLE[p].who}</small></span></label>`).join("")}</fieldset>
     <div id="mine" aria-live="polite">${mineText(c)}</div><label for="size">Rivals<select id="size">${SIZES.map(([n, t]) => `<option value="${n}"${n === c.many ? " selected" : ""}>${t}</option>`).join("")}</select></label>${seedBox}${rival(0)}${rival(1)}</div>
     <p class="fine" id="who">${rivalText(c)}</p>
-    <div class="btns">${saved ? button("Continue your match", "resume", "", null, "go") : ""}${saved || learnt ? "" : button("Learn to play", "lessons", "", null, "go")}${button("Start a new match", "start", "", null, !saved && learnt ? "go" : "")}${saved || learnt ? button("Learn to play", "lessons") : ""}${button("Rules in brief", "help", "", null, "quiet")}</div></div></main>`;
+    <div class="btns">${button("Start a new match", "start", "", null, "go")}${button("Rules in brief", "help", "", null, "quiet")}</div>
+    </div></main>`;
 }
 export const mineText = (c: Choices) => `${peopleText(c.me)}<p class="why">${PEOPLE[c.me].why}</p>`;
 export const rivalText = (c: Choices) => (c.many ?? 1) > 2 ? `Your rivals and their peoples follow from the map number. Two powers live beyond a map this size, one in the west and one in the east. They send envoys, take gifts, remember who gave what, and on turn ${C.powers.lands} they invade.` : [...new Set(rivalsOf(c).map((r) => r.temper))].map((r) => `<b>${PERSONALITY[r].name}.</b> ${PERSONALITY[r].text}`).join(" ");
-
-const poster = () => {
-  const rays = Array.from({ length: 24 }, (_, i) => `<path d="M0 0L${2000 * Math.cos((i * Math.PI) / 12)} ${2000 * Math.sin((i * Math.PI) / 12)}L${2000 * Math.cos(((i + 0.5) * Math.PI) / 12)} ${2000 * Math.sin(((i + 0.5) * Math.PI) / 12)}z"/>`).join("");
-  const c = (tier: Site["tier"], x: number, y: number, k: number, type: Site["type"]) => `<g transform="translate(${x} ${y}) scale(${k})">${siteArt({ tier, type, lastPay: "full", defunded: false, wreck: 0 } as Site, "#08827a")}</g>`;
-  return `<svg class="poster" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><rect width="1200" height="800" fill="#f2a541"/><g transform="translate(860 330)" fill="#f7bb5a">${rays}</g><circle cx="860" cy="330" r="150" fill="#fff0c4"/>
-    <path d="M0 520Q200 430 420 500T860 480T1200 450V800H0z" fill="#d9813f"/><path d="M0 600Q260 510 560 580T1200 530V800H0z" fill="#b9582f"/>
-    ${c("city", 860, 520, 5.4, "oasis")}<path d="M0 690Q300 590 640 640T1200 600V800H0z" fill="#7c2f3a"/>${c("community", 1050, 640, 2.7, "mine")}${c("settlement", 660, 660, 2.3, "oasis")}<path d="M0 760Q340 670 700 715T1200 690V800H0z" fill="#2c0f2b"/></svg>`;
-};
 
 export const help = () => `<h1>Rules in brief</h1><p>Have the most Culture after ${C.match.turns} turns. Only Cities make Culture, and every City starts as a Settlement.</p>
   <div class="life">${([["settlement", "Settlement", `Makes goods. <b>Extraction</b> climbs on its own and output climbs faster and faster with it. Above ${C.pollution.threshold} it fouls the neighbours, and at 100 trouble starts and keeps growing. Stories unfold there, which you can settle with gold or put off, until the place advances by itself.`], ["community", "Community", "Raises an army. <b>Unity</b> makes that army strong and tireless. The land you spoiled is hard to live around, so inherited Extraction holds Unity back until it drains."], ["city", "City", "Turns gold into Culture. <b>Luxury</b> never stops growing, and the bill grows faster than the Culture. Parochial loyalty resists the open life of a City, so inherited Unity holds Luxury back for a while."]] as const).map(([t, n, d]) => `<div>${thumb(siteArt({ tier: t, type: "mine", lastPay: "full", defunded: false, wreck: 0 } as Site, mapColour(0)))}<h3>${n}</h3><p>${d}</p></div>`).join("")}</div>

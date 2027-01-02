@@ -38,21 +38,43 @@ function arc(r: number, share: number): string {
   return `M0 ${-r}A${r} ${r} 0 ${a > Math.PI ? 1 : 0} 1 ${r * Math.sin(a)} ${-r * Math.cos(a)}`;
 }
 
+// Reuse the etched details across the map, including on eight-player boards.
+const atlas = `<defs>
+  <linearGradient id="sunlight" x2=".6" y2="1">
+    <stop stop-color="#ffefa9" stop-opacity=".4"/>
+    <stop offset=".48" stop-color="#ffdd89" stop-opacity=".1"/>
+    <stop offset="1" stop-color="#ac4625" stop-opacity=".21"/>
+  </linearGradient>
+  <g id="ridge" stroke-linejoin="round">
+    <path fill="#894130" opacity=".4" d="M-35 18Q-18 28 18 25L36 17 5 2Z"/>
+    <path fill="#df8748" stroke="#723329" stroke-width="1.6" d="M-35 16L-18 -20 -8 -7 5 -30 17 -12 21 -14 35 17 15 20 -3 17 -12 22Z"/>
+    <path fill="#813c36" d="M-18 -20L-8 -7 -15 8ZM5 -30L17 -12 13 -2 20 13 8 7 2 -8ZM21 -14L35 17 28 13Z"/>
+    <path fill="#ffcf81" d="M-35 16L-18 -20 -24 2 -25 -1ZM5 -30L-13 12 -4 0 -6 9 2 -8 6 -4Z"/>
+    <path stroke="#6e342c" stroke-width="1.3" fill="none" d="M-29 15l6 -9m-2 10l5 -7m8 9L-2 6m-5 11l4 -5m12 -8l5 10m-4 -3l2 5m8 -15l6 13m-4 -3l2 5"/>
+  </g>
+  <g id="dune">
+    <path fill="#c57b3e" opacity=".5" d="M-24 6Q-7 -11 7 -3L24 5Q3 0 -4 5L1 -2Q-8 -4 -24 6"/>
+    <path fill="none" stroke="#fff0b8" stroke-width="2" d="M-24 6Q-7 -11 7 -3L24 5"/>
+    <path stroke="#b57342" stroke-linecap="round" d="M-7 11h4m4 -1h9m4 2h2m-36 -12h2m1 -4h4"/>
+  </g>
+</defs>`;
+
 /** Land never changes during a match, so it is drawn once. */
 export function drawLand(s: GameState): string {
   const keys = Object.keys(s.map.hexes);
   const at = (k: HexKey) => `translate(${xy(k).map((v) => v.toFixed(1)).join(" ")})`;
-  const sands = ["#eec583", "#ebbd78", "#f1cb8d", "#e8b76f"];
+  const sands = ["#f0cb8a", "#ebba73", "#f6d696", "#edc27a"];
   let base = "", detail = "";
   for (const k of keys) {
     const t = s.map.hexes[k].terrain;
-    const fill = t === "river" ? "#b9bf6c" : t === "hills" ? "#d59a5c" : t === "mountain" ? "#c98a56" : sands[Math.floor(noise(k) * 4)];
+    const fill = t === "river" ? "#a8bc79" : t === "hills" ? "#d59a5c" : t === "mountain" ? "#c98a56" : sands[Math.floor(noise(k) * 4)];
     base += `<polygon points="${HEX}" transform="${at(k)}" fill="${fill}" stroke="${fill}"/>`;
     if (t === "sand" && (!s.map.hexes[k].spot || s.map.hexes[k].spot.poor)) {
-      const x = -20 + noise(k, 1) * 12, y = -10 + noise(k, 2) * 20;
-      detail += `<g transform="${at(k)}" fill="none" stroke="#cf9850" stroke-width="1.6" stroke-linecap="round" opacity=".75"><path d="M${x} ${y}q9 -9 18 -1q7 5 14 -2"/>${noise(k, 3) > 0.5 ? `<path d="M${x + 6} ${y + 11}q8 -7 15 -1"/>` : ""}</g>`;
+      const y = Math.round(noise(k, 2) * 18 - 9);
+      const size = (.48 + noise(k, 1) * .55).toFixed(2);
+      detail += `<g transform="${at(k)} translate(0 ${y}) scale(${size})" opacity=".72"><use href="#dune"/>${noise(k, 3) > .55 ? '<use href="#dune" transform="translate(-7 -12) scale(.55)"/>' : ""}</g>`;
     }
-    if (t === "mountain") detail += `<g transform="${at(k)}" stroke="#4a2024" stroke-width="1.2" stroke-linejoin="round"><path d="M-34 18L-14 -20L4 18z" fill="#a9643c"/><path d="M-14 -20L4 18H-10z" fill="#6f3629"/><path d="M-10 21L12 -28L34 21z" fill="#bd7546"/><path d="M12 -28L34 21H16L8 -4z" fill="#7a3c2c"/><path d="M12 -28l-6 13l5 -2l4 5l3 -3z" fill="#ffe6bd" stroke="none"/></g>`;
+    if (t === "mountain") detail += `<use href="#ridge" transform="${at(k)}"/>`;
     if (t === "hills" && !s.map.hexes[k].spot) detail += `<path transform="${at(k)}" d="M-24 10q10 -18 22 0q8 -12 20 0" fill="none" stroke="#9b5c33" stroke-width="2"/>`;
   }
   const aquifers = new Map<number, HexKey[]>();
@@ -64,13 +86,13 @@ export function drawLand(s: GameState): string {
   }
   const rivers = s.map.rivers.map((r) => {
     const d = curve(r);
-    return `<path d="${d}" stroke="#6f8f3f" stroke-width="25"/><path d="${d}" stroke="#23878f" stroke-width="17"/><path d="${d}" stroke="#4fb6ba" stroke-width="11"/><path d="${d}" stroke="#bfece4" stroke-width="1.5" stroke-dasharray="14 22"/>`;
+    return `<path d="${d}" stroke="#65814b" stroke-width="31" stroke-opacity=".55"/><path d="${d}" stroke="#456d55" stroke-width="24"/><path d="${d}" stroke="#ffdc91" stroke-width="20"/><path d="${d}" stroke="#135473" stroke-width="17"/><path d="${d}" stroke="#209eac" stroke-width="11"/><path d="${d}" class="current" stroke="#bfece4" stroke-width="1.5" stroke-dasharray="14 22"/>`;
   }).join("");
   const canals = s.map.canals.map((c) => `<path d="${curve(c)}" stroke="#1d6f78" stroke-width="9"/><path d="${curve(c)}" stroke="#62c1c3" stroke-width="5"/>` +
     c.slice(1).map((k, i) => { const [ax, ay] = xy(c[i]), [bx, by] = xy(k), a = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI;
       return `<path transform="translate(${(ax + bx) / 2} ${(ay + by) / 2}) rotate(${a})" d="M-5 -7L4 0L-5 7" stroke="#0c4d56" stroke-width="3"/>`; }).join("")).join("");
   const grid = keys.map((k) => `<polygon points="${HEX}" transform="${at(k)}"/>`).join("");
-  return `<g>${base}</g><g>${water}</g><g>${detail}</g><g fill="none" stroke-linecap="round" stroke-linejoin="round">${canals}${rivers}</g><g fill="none" stroke="#8a4f2a" stroke-opacity=".22">${grid}</g>`;
+  return `${atlas}<g>${base}</g><g fill="url(#sunlight)">${grid}</g><g>${water}</g><g>${detail}</g><g fill="none" stroke-linecap="round" stroke-linejoin="round">${canals}${rivers}</g><g fill="none" stroke="#8a4f2a" stroke-opacity=".28">${grid}</g>`;
 }
 export function viewBox(s: GameState): string {
   if (s.map.wide) { const w = Math.sqrt(3) * S * (s.map.wide.w + 0.6), h = 1.5 * S * s.map.wide.h + S + 6; return `${-w} ${-h} ${2 * w} ${2 * h}`; }
