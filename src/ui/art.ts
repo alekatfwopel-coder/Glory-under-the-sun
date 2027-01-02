@@ -63,3 +63,30 @@ export const good = (g: "grain" | "materials" | "gold" | "culture" | "ideas" | "
   }[g];
   return `<svg class="ico" viewBox="0 0 16 16" aria-hidden="true">${p}</svg>`;
 };
+
+/** The same miniature used on the board, set against its local landscape. */
+export function panorama(site: Site, flag: string): string {
+  const dry = site.type === "mine";
+  const horizon = dry
+    ? '<path fill="#924637" d="M0 85L50 38 67 49 90 20 129 66 164 74 280 73 355 25 400 55V98H0Z"/><path fill="#dc8246" d="M90 20L68 79 39 85ZM355 25L329 72 280 73Z"/>'
+    : '<path fill="#258888" d="M0 73H400V98H0Z"/><path stroke="#ffdfa2" stroke-width="2" d="M48 78h62m-33 5h61m-71 4h18m181 -8h93m-80 6h61"/>';
+  const houses = site.tier === "settlement" || site.wreck
+    ? ""
+    : [111,125,139,251,265,279].map((x, i) => house(x, 85, 13, 10 + (i * 7) % 16)).join("");
+  return `<svg class="vista" viewBox="0 0 400 112" aria-hidden="true">
+    <defs><linearGradient id="dawn" x2="0" y2="1"><stop stop-color="#cd6043"/><stop offset=".62" stop-color="#ffdb86"/></linearGradient></defs>
+    <path fill="url(#dawn)" d="M0 0H400V112H0Z"/>
+    <circle cx="116" cy="44" r="31" fill="#fff2b1"/><circle cx="116" cy="44" r="36" fill="none" stroke="#ffeabc"/>
+    <path fill="#c16a49" d="M0 28L31 51 50 45 100 65 162 48 231 63 311 32 341 47 400 17V90H0Z"/>
+    <path fill="#79404a" d="M0 42L79 71 142 62 214 73 267 57 311 64 400 39V81H0Z"/>
+    ${horizon}
+    <path fill="#e69e55" d="M0 78Q60 103 137 82T400 81V112H0Z"/>
+    ${houses}
+    <path fill="#ffce7a" d="M0 100Q184 68 400 99V112H0Z"/>
+    <ellipse cx="215" cy="92" rx="89" ry="6" fill="#b36442"/>
+    <g transform="translate(200 64) scale(2.12)">${siteArt(site, flag)}</g>
+    <path fill="#432239" d="M0 76Q49 93 162 112H0ZM400 73Q369 95 257 112H400Z"/>
+    <g style="filter:brightness(.45)">${pal(27,94,57)}${pal(61,101,38)}${pal(364,94,66)}${pal(326,103,43)}</g>
+    <path fill="none" stroke="#572938" stroke-width="1.6" d="M250 21q5 -1 8 4q2 -6 8 -6m5 12q4 0 6 3q2 -5 7 -5"/>
+  </svg>`;
+}
