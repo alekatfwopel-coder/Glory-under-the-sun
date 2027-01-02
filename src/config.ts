@@ -389,7 +389,7 @@ export const CONFIG = {
     dislike: { rep: 0.6, rich: 30, near: 10, far: -15, clear: 10 }, // `clear`: how far ahead of the third to be singled out
     loan: { gold: 250, owed: 350, rep: -30 },
     signs: 50, lands: 60, ends: 80,
-    west: { main: 1.3, second: 0.8, band: 0.5, garrison: 0.45, takes: [2, 1], waits: 3, camps: 7, storms: 0.8 },
+    west: { main: 1.3, second: 0.8, band: 0.5, garrison: 0.35, takes: [1, 1], waits: 3, camps: 7, storms: 0.8 },
     east: { main: 1.2, second: 0.7, band: 0.5, garrison: 0, takes: [2, 1], waits: 0, camps: 0, storms: 0.55 },
     floor: 14, //              no main army is weaker than this, however weak the half it lands in
     helpSong: 2, //            Culture for beating an invader who came for somebody else, once the army is home

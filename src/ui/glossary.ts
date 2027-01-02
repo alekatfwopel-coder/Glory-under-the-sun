@@ -148,7 +148,7 @@ export function lookUp(s: GameState | null, key: string): Tip | null {
   }
   if (kind === "power") {
     const w = Number(a) as 0 | 1, next = PW.nextVisit(s.turn, w);
-    return s.powers ? { title: w ? "The East" : "The West", body: `<p>${w ? "Horse people from beyond the last well. They come fast, sack what they find and ride on." : "Castle-builders from across the sea. They come slowly, take Cities by siege and stay."}</p>${line("What they think of you", num(`${n1(PW.reputation(s, w, ME))} of 100`, `calc:rep:${w}`))}${next !== null ? line("Next envoy", next === s.turn ? "here now" : `turn ${next}`) : ""}${line("They land", `turn ${C.powers.lands}`)}` } : null;
+    return s.powers ? { title: w ? "The East" : "The West", body: `<p>${w ? "Horse people from beyond the last well. They come fast, sack what they find and ride on." : "Castle-builders from across the sea. They come slowly, take Cities by siege and stay."}</p>${line("What they think of you", num(`${n1(PW.reputation(s, w, ME))} of 100`, `calc:rep:${w}`))}${next !== null ? line("Next envoy", next === s.turn ? "here now" : `turn ${next}`) : ""}${s.turn <= C.powers.ends ? line(s.turn < C.powers.lands ? "They land" : "They go home after", `turn ${s.turn < C.powers.lands ? C.powers.lands : C.powers.ends}`) : ""}` } : null;
   }
   if (kind === "creed") { const c = s.creeds?.[Number(a)]; return c ? { title: esc(upper(c.name)), body: `<p>A creed the ${esc(s.players[c.by].name)} founded in ${s.sites[c.site].name} on turn ${c.turn}.</p>${line("Places that follow it", String(Object.values(s.sites).filter((x) => x.creed === Number(a)).length))}${line("Won from other peoples", String(c.won.length))}<p>${CREED_TEXT}</p>` } : null; }
   if (kind === "calc") return working(s, a, rest);

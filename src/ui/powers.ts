@@ -98,7 +98,7 @@ export function powersStat(s: GameState, me: number): string {
   if (!s.powers) return "";
   const now = W.envoyOn(s.turn), next = W.nextVisit(s.turn), big = now !== null ? "Envoy here" : next !== null ? `Envoy ${next}` : s.turn < P.lands ? `Landing ${P.lands}` : s.turn <= P.ends ? "Invasion" : "At peace";
   const rep = W.POWERS.map((w) => `<u>${w ? "E" : "W"} ${Math.round(W.reputation(s, w, me))}</u>`).join(" ");
-  return `<button class="stat${now !== null && !s.players[me].bid ? " calls" : ""}" data-do="powers" data-tip="calc:envoy:" aria-label="The two powers. ${big}."><svg class="ico" viewBox="0 0 16 16"><path d="M3 1V15" stroke="#fff3da" stroke-width="1.6"/><path d="M4 2H13L10.500 5L13 8H4z" fill="${now !== null ? "#f7c62f" : "#b9c4d4"}"/></svg><span><b>${big}</b><small>${rep}</small></span></button>`;
+  return `<button class="stat envoys${now !== null && !s.players[me].bid ? " calls" : ""}" data-do="powers" data-tip="calc:envoy:" aria-label="The two powers. ${big}."><svg class="ico" viewBox="0 0 16 16"><path d="M3 1V15" stroke="currentColor" stroke-width="1.6"/><path d="M4 2H13L10.5 5L13 8H4z" fill="${now !== null ? "#c1121f" : "#b9c4d4"}"/></svg><span><b>${big}</b><small>${rep}</small></span></button>`;
 }
 /** What the end of the turn would cost a player who forgot the envoy. */
 export const snub = (s: GameState, me: number): string[] => { const w = s.powers && !s.over ? W.envoyOn(s.turn) : null; return w !== null && (s.players[me].bid ?? 0) < P.least ? [`An envoy of ${NAME[w]} is here and you have offered ${s.players[me].bid ? `less than ${P.least} gold` : "nothing"}. They will remember it: ${signed(P.rep.bottom, nt)} reputation.`] : []; };

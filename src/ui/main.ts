@@ -87,7 +87,7 @@ function render() {
     const b = $(".board")!, home = R.sitesOf(game, ME)[0];
     b.classList.toggle("wide", !!game.map.wide);
     camera = game.map.wide ? new Camera($(".board svg") as unknown as SVGSVGElement, viewBox(game)) : null;
-    if (camera && home) camera.show(...xy(home.key), 2);
+    if (camera && home) camera.show(...heart(game), 2);
     if (!camera && home) { const [x] = centre(home.key), r = game.map.radius; b.scrollLeft = b.scrollWidth * (0.5 + x / (2 * Math.sqrt(3) * (r + 0.6))) - b.clientWidth / 2; }
   }
   // Digging a canal is the only thing that changes the land.
@@ -216,6 +216,8 @@ function endTurn() {
   if (s.over) dialog(P.endDialog(s, ME, charts));
   else { const hit = s.events.slice(from).filter((e) => e.players.includes(ME) && ["sack", "occupy", "secede", "battle", "hunger", "raid", "siege", "power"].includes(e.kind)); if (hit.length) toast(hit.map((e) => tell(e).text).join(" ")); }
 }
+/** The middle of your land. */
+const heart = (s: GameState): [number, number] => { const at = R.sitesOf(s, ME).map((x) => xy(x.key)); return [at.reduce((t, a) => t + a[0], 0) / at.length, at.reduce((t, a) => t + a[1], 0) / at.length]; };
 /** What to tell after a turn. With many players, most of what happens elsewhere stays there. */
 function pickNews(s: GameState, from: number): GameEvent[] {
   const all = s.events.slice(from).filter((e) => e.players.includes(ME));
@@ -283,8 +285,8 @@ const verbs: Record<string, (arg: string) => void> = {
   ledger: () => turnTo("ledger"),
   ideas: () => turnTo("ideas"),
   faith: () => turnTo("faith"),
-  powers: () => turnTo("powers"),
-  zoom: (how) => { const h = game && R.sitesOf(game, ME)[0]; if (how === "in") camera?.zoom(1.4); else if (how === "out") camera?.zoom(1 / 1.4); else if (how === "home" && h) camera?.show(...xy(h.key), 2); else camera?.all(); },
+  powers: () => { if ($<HTMLDialogElement>("dialog")?.open && view === "powers") closeDialog(); else turnTo("powers"); },
+  zoom: (how) => { const h = game && R.sitesOf(game, ME)[0]; if (how === "in") camera?.zoom(1.4); else if (how === "out") camera?.zoom(1 / 1.4); else if (how === "home" && h) camera?.show(...heart(game!), 2); else camera?.all(); },
   bid: () => { const n = Math.floor(Number($<HTMLInputElement>("#bid")?.value)); if (Number.isFinite(n)) perform({ type: "bid", gold: Math.max(0, n) }); },
   crisis: () => { closeDialog(); if (view !== "crisis") turnTo("crisis"); },
   alone: (on) => { const a = game?.armies.find((x) => x.id === army); if (game && a && sel) dialog(P.battleDialog(game, a, sel, on === "1")); },

@@ -35,7 +35,9 @@ export class Camera {
   private scale() { const b = this.svg.getBoundingClientRect(); return Math.min(b.width / (this.full[2] / this.k), b.height / (this.full[3] / this.k)) || 1; }
   private apply() {
     const [fx, fy, fw, fh] = this.full, w = fw / this.k, h = fh / this.k, in_ = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-    this.x = in_(this.x, fx, fx + fw); this.y = in_(this.y, fy, fy + fh);
+    // The edge of the window stops at the edge of the map, unless the whole map fits.
+    const b = this.svg.getBoundingClientRect(), s = this.scale(), mx = Math.min(fw, b.width / s) / 2, my = Math.min(fh, b.height / s) / 2;
+    this.x = in_(this.x, fx + mx, fx + fw - mx); this.y = in_(this.y, fy + my, fy + fh - my);
     this.svg.setAttribute("viewBox", `${this.x - w / 2} ${this.y - h / 2} ${w} ${h}`);
   }
   /** Zooms about a point of the window, or about the middle. */

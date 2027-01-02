@@ -154,4 +154,7 @@ dialog:has(.fork:nth-child(3)){width:min(960px,calc(100vw - 24px))}
 .calls{background:var(--gold)!important;color:#2c0f2b}.calls.stat u,.calls.stat em{color:#4a1f45}
 .bid{display:flex;gap:8px;margin-top:10px}.bid input{max-width:130px;font-size:20px;font-weight:700}
 .grudges{display:grid;gap:5px;margin:4px 0 10px}.grudges .racer b{width:40px}
-@media(max-width:900px){.board.wide{height:62vh;max-height:none}.board.wide svg{width:100%;height:100%}}
+@media(max-width:900px){.zoom{display:flex;inset-inline-end:8px;top:8px}.board.wide{height:62vh;max-height:none}.board.wide svg{width:100%;height:100%}}
+@media(min-width:901px){.top:has(.envoys){gap:10px}.top:has(.envoys) .race{flex:none;width:210px;min-width:0}.top:has(.envoys) .racer span{width:112px}.top:has(.envoys) .racer b{width:44px}.top:has(.envoys) .stats{min-width:0}}
+@media(min-width:901px) and (max-width:1680px){.top:has(.envoys) .stat em{display:none}.top:has(.envoys) .stat{padding:4px 6px}}
+@media(max-width:900px){.top:has(.envoys) .race{width:100%;grid-template-columns:1fr 1fr;gap:4px 12px}.top:has(.envoys) .racer span{width:auto;flex:1}.top:has(.envoys) .racer .track{display:none}.top:has(.envoys) .racer b{width:auto}}
