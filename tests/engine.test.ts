@@ -62,7 +62,7 @@ describe("the ledger", () => {
     expect(Object.values(L.cityPay)).toEqual(["full"]);
     expect(L.culture).toBeCloseTo(5);
   });
-  it("forces a defund when it can't, for 25% and no Culture, without a cooldown", () => {
+  it("forces a defund when it can't, for a fifth of the bill and no Culture, without a cooldown", () => {
     const s = city(80), bill = F.luxuryBill(50), L = R.ledger(s, 0), n = resolveTurn(s);
     expect(Object.values(L.cityPay)).toEqual(["forced"]);
     expect(L.culture).toBe(0);

@@ -1,3 +1,5 @@
+import { preaching } from "../engine/faith.ts";
+import { canBuild } from "./todo.ts";
 import { CONFIG as C } from "../config.ts";
 import { whyNot } from "../engine/game.ts";
 import { centre, parse } from "../engine/hex.ts";
@@ -77,7 +79,7 @@ export function viewBox(s: GameState): string {
   return `${-w} ${-h} ${2 * w} ${2 * h}`;
 }
 
-export interface View { selected: HexKey | null; army: number | null; me: number; foundMode: boolean }
+export interface View { selected: HexKey | null; army: number | null; me: number; foundMode: boolean; /** Show what each place believes. */ belief?: boolean; /** Mark places with room for a building. */ hints?: boolean }
 
 const ring = (x: Site) => {
   const r = 32, c = BAR_COLOURS[x.tier];
@@ -93,9 +95,27 @@ const siegeMark = (s: GameState, x: Site) => {
     (x.held ? `<g transform="translate(23 -25)"><circle r="9" fill="#fff3da" stroke="#2c0f2b" stroke-width="1.6"/><text y="4.5" style="fill:#2c0f2b" class="num">${x.held.left}</text></g>` : "");
 };
 
+/** A hammer: there is room for a building here, and something to put in it. */
+const roomMark = `<g transform="translate(23 -24)"><circle r="9.5" fill="#f7c62f" stroke="#2c0f2b" stroke-width="1.6"/><path d="M-1.4 -1V6H1.4V-1zM-5.5 -5.5H4L6 -3.5V-1H-5.5z" fill="#2c0f2b"/></g>`;
+
+/** The belief map: a creed has its founder's colour, an old god none, and a ring fills as a creed wins a place over. */
+function beliefMark(s: GameState, x: Site, at: string): string {
+  if (x.tier === "settlement" || x.wreck || !s.creeds) return "";
+  const c = x.creed === undefined ? null : s.creeds[x.creed], next = preaching(s, x).sort((a, b) => (x.belief?.[b.creed] ?? 0) - (x.belief?.[a.creed] ?? 0))[0];
+  const drop = "M0 -11C5 -4 8 0 8 4A8 8 0 0 1 -8 4C-8 0 -5 -4 0 -11z", seat = c?.site === x.key;
+  return `<g transform="${at}"><circle r="24" fill="#fff3da" stroke="${next ? "#cdb58e" : c ? MAP_COLOURS[c.by] : "#8a6a4a"}" stroke-width="5"/>${next ? `<path d="${arc(24, (x.belief?.[next.creed] ?? 0) / 100)}" fill="none" stroke="${MAP_COLOURS[s.creeds[next.creed].by]}" stroke-width="5"/>` : ""}<g transform="translate(0 1) scale(1.35)"><path d="${drop}" fill="${c ? MAP_COLOURS[c.by] : "none"}" stroke="${c ? "none" : "#8a6a4a"}" stroke-width="1.6"/>${seat ? `<circle cy="4" r="2.6" fill="#fff3da"/>` : ""}</g></g>`;
+}
+/** Lines from each believing place to those its creed is winning over. */
+function preachers(s: GameState): string {
+  return Object.values(s.sites).flatMap((x) => preaching(s, x).map((h) => {
+    const [ax, ay] = xy(h.from.key), [bx, by] = xy(x.key), d = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / d, uy = (by - ay) / d, ex = bx - ux * 30, ey = by - uy * 30, c = MAP_COLOURS[s.creeds![h.creed].by];
+    return `<g fill="none" stroke-linecap="round"><path d="M${ax.toFixed(1)} ${ay.toFixed(1)}L${ex.toFixed(1)} ${ey.toFixed(1)}" stroke="#fff3da" stroke-width="8"/><path d="M${ax.toFixed(1)} ${ay.toFixed(1)}L${ex.toFixed(1)} ${ey.toFixed(1)}" stroke="${c}" stroke-width="4" stroke-dasharray="2 8"/></g><path transform="translate(${ex.toFixed(1)} ${ey.toFixed(1)}) rotate(${((Math.atan2(uy, ux) * 180) / Math.PI).toFixed(1)})" d="M4 0L-9 -7V7z" fill="${c}" stroke="#fff3da" stroke-width="1.5"/>`;
+  })).join("");
+}
+
 export function drawPieces(s: GameState, v: View): string {
   const at = (k: HexKey) => `translate(${xy(k).map((n) => n.toFixed(1)).join(" ")})`;
-  let land = "", stains = "", pieces = "", marks = "", hits = "";
+  let faith = "", land = "", stains = "", pieces = "", marks = "", hits = "";
   const army = s.armies.find((a) => a.id === v.army && a.owner === v.me);
   const reach = army ? R.reachable(s, army) : null, strike = army ? R.targets(s, army) : null;
 
@@ -109,7 +129,8 @@ export function drawPieces(s: GameState, v: View): string {
       const hot = R.extractionIn(x) > F.foulsFrom(x, habitsOf(s, x.owner)) && x.type !== "oasis";
       const troubled = x.trouble > 0, broke = x.owner === v.me ? x.lastPay === "forced" || x.lastPay === "unpaid" || x.defunded : false;
       pieces += `<g transform="${at(k)}">${ring(x)}${hot ? smoke : ""}<g transform="scale(${x.tier === "city" ? 1.12 : x.tier === "community" ? 1 : 0.94})">${siteArt(x, x.owner < 0 ? "#fff3da" : MAP_COLOURS[x.owner])}</g>` +
-        `${troubled ? unrest : broke ? unpaidMark : ""}<g transform="translate(0 28)"><rect x="-17" y="-8" width="34" height="16" rx="3" fill="#2c0f2b"/><text y="4.5" class="num">${barWord(x)}</text></g>${landMarks(x)}${siegeMark(s, x)}</g>`;
+        `${troubled ? unrest : broke ? unpaidMark : ""}<g transform="translate(0 28)"><rect x="-17" y="-8" width="34" height="16" rx="3" fill="#2c0f2b"/><text y="4.5" class="num">${barWord(x)}</text></g>${landMarks(x)}${siegeMark(s, x)}${v.hints && !v.belief && x.owner === v.me && !troubled && !broke && !x.held && canBuild(s, v.me, x) ? roomMark : ""}</g>`;
+      if (v.belief) faith += beliefMark(s, x, at(k));
     } else if (h.spot && !R.hidden(s, v.me, k)) {
       const can = v.foundMode && !["Must", "An en"].some((w) => foundWhy(s, v.me, k).startsWith(w));
       pieces += `<g transform="${at(k)}"><circle r="27" fill="#fff3da" fill-opacity="${can ? 0.75 : 0.28}" stroke="${can ? "#2c0f2b" : "#8a4f2a"}" stroke-width="${can ? 2.4 : 1.2}" stroke-dasharray="4 4"/><g transform="scale(.8) translate(0 1)" opacity="${can ? 1 : 0.62}">${works[h.spot.type]}</g>${h.spot.poor ? `<path d="M-15 17L-7 9L-10 2L0 -2L-3 -11" fill="none" stroke="#6b3420" stroke-width="2.4"/>` : ""}${landMarks(h.spot)}</g>`;
@@ -128,6 +149,6 @@ export function drawPieces(s: GameState, v: View): string {
     hits += `<polygon points="${HEX}" transform="${at(k)}" data-hex="${k}"${useful ? ` role="button" tabindex="0" aria-label="${esc(what)}"` : ""}/>`;
   }
   // Click targets lie under the pieces' badges, but the pieces ignore the pointer except armies.
-  return `<g>${land}${stains}</g><g class="marks">${marks}</g><g class="hits">${hits}</g><g class="pieces">${pieces}</g>`;
+  return `<g>${land}${stains}</g><g class="marks">${marks}</g><g class="hits">${hits}</g><g class="pieces">${pieces}</g><g class="pieces">${v.belief ? preachers(s) + faith : ""}</g>`;
 }
 const foundWhy = (s: GameState, p: number, k: HexKey) => whyNot(s, p, { type: "found", site: k }) ?? "";

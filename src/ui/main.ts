@@ -10,6 +10,7 @@ import * as P from "./panels.ts";
 import { coachCard, lessonList, LESSONS, type Ctx, type Lesson, type View } from "./tutorial.ts";
 import { ideasPanel } from "./ideas.ts";
 import { faithPanel } from "./faith.ts";
+import { reminderBar, reminders } from "./todo.ts";
 import { landWords } from "./land.ts";
 import { seat } from "./glossary.ts";
 import { paint, PEOPLE_IDS, shortName } from "./peoples.ts";
@@ -74,7 +75,7 @@ function render() {
   document.body.className = "playing";
   paint(game);
   if (!$(".board")) {
-    app.innerHTML = `<div class="top"></div><div class="alert" role="status" hidden></div><div class="field"><div class="board"><svg viewBox="${viewBox(game)}" aria-label="Map"><g class="land">${drawLand(game)}</g><g class="live"></g></svg></div><aside></aside></div>`;
+    app.innerHTML = `<div class="top"></div><div class="alert" role="status" hidden></div><nav class="todo" aria-label="Things you can do" hidden></nav><div class="field"><div class="board"><svg viewBox="${viewBox(game)}" aria-label="Map"><g class="land">${drawLand(game)}</g><g class="live"></g></svg></div><aside></aside></div>`;
     // On a small screen the map is wider than the window, so start over the player's own land.
     const b = $(".board")!, home = R.sitesOf(game, ME)[0];
     if (home) { const [x] = centre(home.key), r = game.map.radius; b.scrollLeft = b.scrollWidth * (0.5 + x / (2 * Math.sqrt(3) * (r + 0.6))) - b.clientWidth / 2; }
@@ -86,8 +87,10 @@ function render() {
   const w = s.over ? [] : P.band(s, ME), alert = $(".alert")!;
   alert.hidden = !w.length;
   alert.innerHTML = w.map((t) => `<p>${esc(t)}</p>`).join("") + (P.warnings(s, ME).some((t) => !t.startsWith("No army")) ? `<button data-do="ledger">Ledger</button>` : "");
+  const todo = $(".todo")!, chips = tut ? "" : reminderBar(s, ME);
+  todo.hidden = !chips; todo.innerHTML = chips;
   const foundMode = s.players[ME].goods.materials >= R.foundingCost(s, ME) && army === null;
-  $(".live")!.innerHTML = drawPieces(s, { selected: sel, army, me: ME, foundMode });
+  $(".live")!.innerHTML = drawPieces(s, { selected: sel, army, me: ME, foundMode, belief: view === "faith", hints: !tut });
   const side = $("aside")!, cmd = s.armies.find((a) => a.id === army) ?? null;
   const tag = `${view}|${sel}|${army}`, keep = side.dataset.tag === tag ? side.scrollTop : 0;
   side.innerHTML = view === "ledger" ? P.ledgerPanel(s, ME) : view === "ideas" ? ideasPanel(s, ME) : view === "faith" ? faithPanel(s, ME) : sel ? P.hexPanel(s, ME, sel, cmd, charts) : P.overview(s, ME, news);
@@ -261,6 +264,9 @@ const verbs: Record<string, (arg: string) => void> = {
   faith: () => turnTo("faith"),
   alone: (on) => { const a = game?.armies.find((x) => x.id === army); if (game && a && sel) dialog(P.battleDialog(game, a, sel, on === "1")); },
   select: (k) => { sel = k; army = null; view = "map"; draw(); showHex(k); },
+  /** Each press goes to the next place the reminder is about. */
+  remind: (id) => { const at = game && reminders(game, ME).find((r) => r.id === id)?.at; if (at?.length) verbs.select(at[(at.indexOf(sel ?? "") + 1) % at.length]); },
+  remindPanel: (to) => { if (view !== to) turnTo(to as "ideas" | "faith"); },
   close: () => { if (view !== "map") view = "map"; else sel = null; army = null; draw(); },
   army: (id) => { if (id) pickArmy(Number(id)); else { army = null; draw(); } },
   menu: () => { if (game) dialog(tut ? P.tutorialMenu(tut.lesson.id) : P.menu(game)); },

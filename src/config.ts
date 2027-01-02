@@ -71,9 +71,9 @@ export const CONFIG = {
   },
 
   defund: {
-    payShare: 0.25, //        [spec]
+    payShare: 0.2, //         [spec] was 0.25, lowered by the designer on 2027-01-02
     cooldown: 5, //           [guess] turns before the toggle can be used again
-    secessionChance: 0.5, //  [spec]  per turn, when even the 25% can't be paid
+    secessionChance: 0.5, //  [spec]  per turn, when even that share can't be paid
   },
 
   /**
