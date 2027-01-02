@@ -14,8 +14,10 @@ Needs Node 22.18 or later.
     npm install
     npm run dev          # play at the address it prints
     npx tsc --noEmit     # type check
-    npx vitest run tests/glossary.test.ts tests/working.test.ts tests/todo.test.ts tests/tutorial.test.ts tests/powers.test.ts
-                         # the tests closest to the interface, for while you work
+    npx vitest run tests/working.test.ts tests/todo.test.ts tests/tutorial.test.ts tests/powers.test.ts
+                         # quick tests close to the interface, for while you work
+    npx vitest run tests/glossary.test.ts
+                         # opens every tooltip of a long match; over a minute; run after changing text or tooltips
     npm test             # all tests, a minute or two; run once before a pull request
     npm run build        # type check, then one self-contained file, dist/index.html
 
